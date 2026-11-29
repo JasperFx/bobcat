@@ -73,11 +73,11 @@ public sealed class ImportMergeTests : IDisposable
         return yaml;
     }
 
-    private ImportFileWriter import(string yaml, bool force = false)
+    private ImportFileWriter import(string yaml, bool force = false, bool strongTypedIds = false)
     {
         var board = EmlangReader.Read(yaml);
         var result = EmlangImport.ToCurated(board, "Shelter", "Shelter");
-        var generated = CSharpModelWriter.Write(result.Model, "Shelter", null, perChapter: true);
+        var generated = CSharpModelWriter.Write(result.Model, "Shelter", null, perChapter: true, strongTypedIds);
 
         var writer = new ImportFileWriter(force);
         writer.WriteStubs(app, generated.StubFiles);
@@ -347,6 +347,91 @@ public sealed class ImportMergeTests : IDisposable
         differs.Message.ShouldContain("The board says slice ConfirmAppointment decides against Appointment; its declaration in BookingModel.cs says it decides against Visit.");
         differs.Fix.ShouldBe("In BookingModel.cs, give slice ConfirmAppointment nothing (the chapter's ForAggregate default, Appointment, applies) in place of .Against(\"Visit\").");
         differs.Override.ShouldBe("--aggregate ConfirmAppointment=Visit");
+    }
+
+    /// <summary>
+    /// bobcat#865: <c>--strong-typed-ids</c> writes the chapter default as one chained statement,
+    /// <c>model.ForAggregate&lt;Appointment&gt;().IdentifiedBy&lt;AppointmentId&gt;();</c>, and the merge read only a
+    /// statement whose outer call was made on the builder itself, so the default went unread and every command
+    /// slice relying on it was reported as differing from the board.
+    /// </summary>
+    [Fact]
+    public void a_chapter_default_chained_with_identified_by_is_read_so_a_slice_relying_on_it_does_not_differ()
+    {
+        import(Full, strongTypedIds: true);
+        var path = Path.Combine(app, "Features", "Booking", "BookingModel.cs");
+        File.ReadAllText(path).ShouldContain("model.ForAggregate<Appointment>().IdentifiedBy<AppointmentId>();");
+        var before = snapshot();
+
+        var writer = import(Full, strongTypedIds: true);
+
+        snapshot().ShouldBe(before);
+        writer.Callouts.ShouldNotContain(x => x.Code == ImportCalloutCodes.SliceAggregateDiffers);
+        writer.Callouts.ShouldNotContain(x => x.Code.StartsWith("merged-"));
+    }
+
+    [Fact]
+    public void a_flat_chapter_default_is_still_read_so_a_slice_relying_on_it_does_not_differ()
+    {
+        import(Full);
+        var path = Path.Combine(app, "Features", "Booking", "BookingModel.cs");
+        File.ReadAllText(path).ShouldContain("model.ForAggregate<Appointment>();");
+
+        var writer = import(Full);
+
+        writer.Callouts.ShouldNotContain(x => x.Code == ImportCalloutCodes.SliceAggregateDiffers);
+    }
+
+    [Fact]
+    public void a_changed_aggregate_is_still_reported_under_a_chained_chapter_default()
+    {
+        import(Full, strongTypedIds: true);
+        var path = Path.Combine(app, "Features", "Booking", "BookingModel.cs");
+        var edited = File.ReadAllText(path).Replace("model.Command<ConfirmAppointment>()", "model.Command<ConfirmAppointment>().Against(\"Visit\")");
+        edited.ShouldContain("model.ForAggregate<Appointment>().IdentifiedBy<AppointmentId>();");
+        File.WriteAllText(path, edited);
+
+        var writer = import(Full, strongTypedIds: true);
+
+        File.ReadAllText(path).ShouldBe(edited);
+        var differs = writer.Callouts.Single(x => x.Code == ImportCalloutCodes.SliceAggregateDiffers);
+        differs.Slice.ShouldBe("ConfirmAppointment");
+        differs.Message.ShouldContain("The board says slice ConfirmAppointment decides against Appointment; its declaration in BookingModel.cs says it decides against Visit.");
+        differs.Fix.ShouldBe("In BookingModel.cs, give slice ConfirmAppointment nothing (the chapter's ForAggregate default, Appointment, applies) in place of .Against(\"Visit\").");
+    }
+
+    /// <summary>
+    /// Every builder-level verb returns the builder, so a hand-edited definition may chain them all into one
+    /// statement; the chapter and domain defaults are read off that chain like the aggregate.
+    /// </summary>
+    [Fact]
+    public async Task a_chapter_and_domain_chained_onto_the_aggregate_default_are_read_as_the_defaults()
+    {
+        import(withoutReminder(), strongTypedIds: true);
+        var path = Path.Combine(app, "Features", "Booking", "BookingModel.cs");
+        var text = File.ReadAllText(path);
+        text.ShouldContain("        model.InChapter(\"Booking\");\n");
+        var chained = text
+            .Replace("        model.InChapter(\"Booking\");\n", "")
+            .Replace("model.ForAggregate<Appointment>().IdentifiedBy<AppointmentId>();",
+                "model.InChapter(\"Booking\").InDomain(\"Shelter\").ForAggregate<Appointment>().IdentifiedBy<AppointmentId>();")
+            .Replace("model.Command<ConfirmAppointment>()", "model.Command<ConfirmAppointment>().InChapter(\"Confirming\")");
+        chained.ShouldContain("model.InChapter(\"Booking\").InDomain(\"Shelter\").ForAggregate<Appointment>().IdentifiedBy<AppointmentId>();");
+        File.WriteAllText(path, chained);
+
+        var writer = import(Full, strongTypedIds: true);
+
+        writer.Callouts.ShouldNotContain(x => x.Code == ImportCalloutCodes.SliceAggregateDiffers);
+
+        // The reopening statement repeats the declaration's own chapter, because the default read off the chain is another
+        File.ReadAllText(path).ShouldContain("""
+                    model.Slice("ConfirmAppointment")
+                        .InChapter("Confirming")
+                        .Emits<ReminderScheduled>();
+            """.Replace("\r", ""));
+        var confirm = (await buildModel()).Slices.Single(x => x.Name == "ConfirmAppointment");
+        confirm.Chapter.ShouldBe("Confirming");
+        confirm.Hotspots.ShouldNotContain(x => x.Origin == HotspotOrigin.SourceDisagreement);
     }
 
     [Fact]

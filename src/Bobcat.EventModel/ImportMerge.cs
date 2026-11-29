@@ -399,12 +399,15 @@ public static class ImportMerge
                 $"{definitions[0].Identifier.ValueText} has no Configure(EventModelBuilder) method with a block body, so {sliceNames(missing)} could not be declared in it. Declare {(missing.Count == 1 ? "it" : "them")} by hand."));
         }
 
-        // What the definition says on the builder itself, which a slice added to it must agree with
+        // What the definition says on the builder itself, which a slice added to it must agree with: every call
+        // of a statement chained off the builder and opening no slice (bobcat#865: the strong-typed-ids import
+        // writes `model.ForAggregate<A>().IdentifiedBy<AId>();`, one statement, and every builder verb returns the
+        // builder, so the default may sit anywhere along such a chain)
         var parameter = method.ParameterList.Parameters[0].Identifier.ValueText;
-        var top = body.Statements.OfType<ExpressionStatementSyntax>()
-            .Select(x => x.Expression).OfType<InvocationExpressionSyntax>()
-            .Where(x => x.Expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver }
-                        && receiver.Identifier.ValueText == parameter)
+        var top = body.Statements
+            .Select(x => builderChain(x, parameter))
+            .Where(x => x is not null && !IsOpener(x[0]))
+            .SelectMany(x => x!)
             .ToList();
         string? said(string verb) => top.Where(x => memberName((MemberAccessExpressionSyntax)x.Expression) == verb).Select(Named).FirstOrDefault(x => x is not null);
 
@@ -935,6 +938,29 @@ public static class ImportMerge
             Opener = opener, Pattern = pattern, TriggerLabel = label, TriggerKind = kind, TriggerCall = triggerCall, StartsStream = starts,
             Against = against, NoAggregate = noAggregate, Decider = decider, AggregateCalls = aggregateCalls, Chapter = chapter, Domain = domain
         };
+    }
+
+    /// <summary>
+    /// The calls a statement chains off the builder parameter, innermost first — <c>model.ForAggregate&lt;A&gt;()</c>
+    /// then <c>.IdentifiedBy&lt;AId&gt;()</c> for <c>model.ForAggregate&lt;A&gt;().IdentifiedBy&lt;AId&gt;();</c> — or null
+    /// for a statement that is not an invocation chain starting at the builder.
+    /// </summary>
+    private static IReadOnlyList<InvocationExpressionSyntax>? builderChain(StatementSyntax statement, string parameter)
+    {
+        if (statement is not ExpressionStatementSyntax { Expression: InvocationExpressionSyntax outer }) return null;
+
+        var chain = new List<InvocationExpressionSyntax>();
+        ExpressionSyntax current = outer;
+        while (current is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call)
+        {
+            chain.Add(call);
+            current = access.Expression;
+        }
+
+        if (current is not IdentifierNameSyntax receiver || receiver.Identifier.ValueText != parameter) return null;
+
+        chain.Reverse();
+        return chain;
     }
 
     internal static string? openerName(StatementSyntax statement)
