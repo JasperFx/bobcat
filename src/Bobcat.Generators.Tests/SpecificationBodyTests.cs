@@ -358,6 +358,29 @@ public class SpecificationBodyTests
     }
 
     [Fact]
+    public void an_anonymous_http_body_names_no_subject_but_keeps_its_constants()
+    {
+        var body = bodyOf(
+            """
+            [BobcatFeature("Accounts")]
+            public class accounts : ScenarioBase
+            {
+                [Fact, BobcatSlice(SliceName = "Deposits")]
+                public async Task a_deposit_is_posted_anonymously()
+                {
+                    await WhenPosted(new { Amount = 10m, Memo = "rent" }, "/accounts/deposit");
+                    ThenEvents(typeof(FundsDeposited));
+                }
+            }
+            """);
+
+        var act = body.Act.ShouldNotBeNull();
+        act.Kind.ShouldBe(SpecificationActKind.HttpRequest);
+        act.Subject.ShouldBeNull();
+        act.Values.ShouldBe(new Dictionary<string, string> { ["Amount"] = "10", ["Memo"] = "rent" });
+    }
+
+    [Fact]
     public void a_read_act_is_a_read_model_queried()
     {
         var body = bodyOf(

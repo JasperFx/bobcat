@@ -397,7 +397,9 @@ internal static class SpecificationBodies
 
             case "HttpRequest":
                 act.Subject = command;
-                act.Values = commandValues;
+                // WhenPosted(new { Amount = 10 }, route): no command to name, but the anonymous body's constants still say
+                // what was sent
+                act.Values = command is null && own is not null ? anonymousBodyValues(own) : commandValues;
                 act.Method = roles.HttpMethod ?? "POST";
                 act.Route = roles.TriggerRoute;
                 break;
@@ -475,6 +477,18 @@ internal static class SpecificationBodies
         }
     }
 
+    /// <summary>The constants of the first explicit argument that is an anonymous object, or none.</summary>
+    private static Values anonymousBodyValues(IInvocationOperation operation)
+    {
+        foreach (var argument in operation.Arguments)
+        {
+            if (argument.ArgumentKind != ArgumentKind.Explicit) continue;
+            if (unwrap(argument.Value) is IAnonymousObjectCreationOperation) return valuesOf(argument.Value);
+        }
+
+        return Values.None;
+    }
+
     /// <summary>The constants carried by the one explicit argument whose value is a <paramref name="type"/>, or none.</summary>
     private static Values valuesOfAnArgumentTyped(IInvocationOperation operation, string type, Compilation compilation)
     {
@@ -526,7 +540,7 @@ internal static class SpecificationBodies
 
     /// <summary>
     /// The named constants one argument value carries: a <c>new T(…)</c>'s constant arguments by parameter name
-    /// and its initializer's constant assignments, a <c>Specify&lt;T&gt;().With(x =&gt; x.Member, constant)</c>
+    /// and its initializer's constant assignments, an anonymous object's, a <c>Specify&lt;T&gt;().With(x =&gt; x.Member, constant)</c>
     /// chain's pairs, or a <c>Tagged(value, …)</c>'s inner value. Nothing for a <c>typeof</c>, a variable or a
     /// value nothing constant reaches.
     /// </summary>
@@ -556,6 +570,16 @@ internal static class SpecificationBodies
                         };
                         if (member is not null && constantText(assignment.Value) is { } text) pairs.Add((member, text));
                     }
+                }
+
+                break;
+
+            // An anonymous body (WhenPosted(new { Amount = 10 }, route)): its initializer's constants, by member name
+            case IAnonymousObjectCreationOperation anonymous:
+                foreach (var assignment in anonymous.Initializers.OfType<ISimpleAssignmentOperation>())
+                {
+                    if (assignment.Target is IPropertyReferenceOperation property && constantText(assignment.Value) is { } text)
+                        pairs.Add((property.Property.Name, text));
                 }
 
                 break;
