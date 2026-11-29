@@ -862,6 +862,22 @@ assembly on disk (Bobcat's own `SpecificationBindings.In` was removed in 1.0.0-r
 `EventModelSpecifications.Link` joins those onto an assembled Event Model by command type (and domain,
 for a command several modules handle), so an `EventModelDefinition` needs no `LinksToSpecification`.
 
+Since Bobcat 1.3 (JasperFx 3.18) each entry also carries the example the test states, as a
+`SpecificationBody`: the events it arranges and the stream they are on, the one act (the message
+received or published, the HTTP request with its verb and route, the read model queried, time passing,
+the scheduled run), and the outcomes (events emitted, a read model, a refusal, a message caused, a
+consistency boundary, nothing emitted), each with the values the test writes as literals --
+`Specify<Deposit>().With(x => x.Amount, 10m)` and `new AccountOpened(id, "Ann")` give `Amount: 10` and
+`Owner: Ann`; a variable gives nothing. The same body rides the generated Event Model source's
+`SpecificationDescriptor`, so a console that receives the run draws the example under the slice. A test
+whose act the body has no words for (`WhenActing`, `WhenTracked`) carries no body rather than a guessed
+one, and assertions the body has no kind for (`ThenHandled`, a saga step) are simply not in it.
+
+<!-- JEREMY: the role-less steps (ForTenant, GivenTheTimeIs, WhenTimePasses, WhenScheduledMessagesAreExecuted,
+ThenRefusedWith, ThenNoEvents, ThenTheConsistencyBoundaryIs and the two concurrent-event steps) are matched by their
+WolverineFx.Bobcat method names, since nothing on them says what they are to the Event Model; the role-stamped
+steps are read from their attributes as before. Say if you would rather stamp those steps too. -->
+
 Wolverine's `describe-event-model` (and the `event-model` export) runs that join: pass `--specs` the
 built spec assembly, once per spec project, and the model it describes carries each slice's
 specifications. A command several slices could own shows up as an `UnresolvedSpecification` hotspot.
@@ -876,6 +892,16 @@ method name read back as a sentence. That's why the example `ALikeIsRecorded` is
 the board's own spelling would bind to a scenario no run ever reports, and every slice would stay
 unproven with all of its specs green. An example that the board attaches to no slice is linked under a
 feature named for its chapter, and the report flags that it binds to nothing.
+
+Each link also carries the example itself, as the `SpecificationBody` JasperFx 3.18 puts on the
+descriptor: what the board gives, the command (or HTTP request) it sends, and the events, read model or
+refusal it expects, with the values the board wrote. The definition above shows the shape -- the body is
+built with JasperFx's own factories (`SpecificationActDescriptor.MessageReceived`,
+`SpecificationOutcomeDescriptor.EventEmitted`, …), names the types as the stubs beside it are named,
+and leaves out every member the board did not state. This is the Declared rung: once the specification
+exists, the body the spec project's own manifest states for the same identity replaces it, and the two
+are never a disagreement. A re-import leaves an existing link alone, body and all, as it leaves every
+other statement; the `--url` push carries the same bodies with the model.
 
 ### Nothing regenerates these files
 

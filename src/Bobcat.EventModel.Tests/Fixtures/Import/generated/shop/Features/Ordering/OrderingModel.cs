@@ -31,7 +31,12 @@ public class OrderingModel : EventModelDefinition
         model.Command<CancelOrder>()
             .Emits<OrderCancelled>()
             .OnStream<Order>()
-            .LinksToSpecification("CancelOrder/an order is cancelled");
+            .LinksToSpecification("CancelOrder/an order is cancelled", new SpecificationBody
+            {
+                GivenEvents = [new GivenEventDescriptor("OrderPlaced")],
+                Act = SpecificationActDescriptor.MessageReceived("CancelOrder"),
+                Outcomes = [SpecificationOutcomeDescriptor.EventEmitted("OrderCancelled")],
+            });
 
         // From chapter 'Ordering', actor 'Member'.
         model.View<OrderSummary>()

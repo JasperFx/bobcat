@@ -145,6 +145,13 @@ internal static class MarkerCommentSpecs
         public ProjectedRoles.Reading Roles = new();
 
         /// <summary>
+        /// bobcat#862: the example the test's steps state, as the C# constructing its <c>SpecificationBody</c>
+        /// (<see cref="SpecificationBodies.Lower"/>), or null when they cannot be lowered. Read once the bound command
+        /// is adopted, so the body's act is the slice's.
+        /// </summary>
+        public string? Body;
+
+        /// <summary>
         /// The scenario vocabulary calls in the test body (bobcat#625), for the preview only — they are
         /// not planned steps, because nothing numbers them for the recorder.
         /// </summary>
@@ -266,6 +273,7 @@ internal static class MarkerCommentSpecs
             // bobcat#681: [BobcatSpec(typeof(AddBook))] over an act that names no command but passes an AddBook
             var boundSlice = GeneratorSliceTags.Slice(scenario.Tags.Count > 0 ? scenario.Tags : spec.Tags);
             scenario.Roles.AdoptBoundCommand(boundSlice);
+            scenario.Body = SpecificationBodies.Lower(method, ctx.SemanticModel, scenario.Roles, ct);
             if (scenario.Roles.WrappedAct is { } wrapped)
             {
                 spec.Problems.Add(new MarkedProblem

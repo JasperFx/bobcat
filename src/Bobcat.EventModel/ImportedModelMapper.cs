@@ -138,7 +138,9 @@ public static class ImportedModelMapper
         var feature = slice.Specifications?.Feature ?? slice.Name;
         var specifications = slice.Specifications?.Scenarios
             .Where(x => !string.IsNullOrWhiteSpace(x.Name))
-            .Select(x => new SpecificationDescriptor($"{feature}/{x.Name}"))
+            // bobcat#862: the example the board gave rides the link, named as the stubs are, exactly as the
+            // written definition's LinksToSpecification(identity, body) says it
+            .Select(x => new SpecificationDescriptor($"{feature}/{x.Name}") { Body = SpecificationBodySource.For(x) })
             .ToList() ?? [];
 
         // bobcat#849: what the generated Decides / Reads…By / UntaggedProjection calls build

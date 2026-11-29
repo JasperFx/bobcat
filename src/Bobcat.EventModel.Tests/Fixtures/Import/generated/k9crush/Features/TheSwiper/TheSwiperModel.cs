@@ -26,7 +26,12 @@ public class TheSwiperModel : EventModelDefinition
             .OnStream<Dog>()
             .Emits<DogPassed>()
             .OnStream<Dog>()
-            .LinksToSpecification("SwipeOnDog/a like is recorded");
+            .LinksToSpecification("SwipeOnDog/a like is recorded", new SpecificationBody
+            {
+                GivenEvents = [new GivenEventDescriptor("DogLiked")],
+                Act = SpecificationActDescriptor.MessageReceived("SwipeOnDog"),
+                Outcomes = [SpecificationOutcomeDescriptor.EventEmitted("DogLiked")],
+            });
 
         // From chapter 'TheSwiper', actor 'System'.
         // ⚠ no example says whether it starts the MutualMatch stream, so it is assumed to append to one.
@@ -44,7 +49,10 @@ public class TheSwiperModel : EventModelDefinition
             .On<DogLiked>()
             .On<DogPassed>()
             .On<MutualMatchDetected>()
-            .LinksToSpecification("MatchList/matches show");
+            .LinksToSpecification("MatchList/matches show", new SpecificationBody
+            {
+                Outcomes = [SpecificationOutcomeDescriptor.ReadModel("MatchList", SpecificationReadModelShape.Single, SpecificationMatchMode.Subset)],
+            });
 
         // The fields the board declares, so the model carries them before the code does (jasperfx#1299).
         // Once a type has members, what the code says wins; a field declared here that the code lacks is a hotspot.

@@ -30,9 +30,17 @@ hands Bobcat the JSON to publish. Without JasperFx.Events, no Event Model is gen
 The runtime packages are unchanged from 1.1: `net9.0;net10.0;net11.0`, no JasperFx or Wolverine. What moves is the
 tooling (bobcat#776), with the Critter Stack .NET 11 release train:
 
-- **`Bobcat.EventModel` and the `bobcat` tool are built against JasperFx / JasperFx.Events 3.17.0 and the
+- **`Bobcat.EventModel` and the `bobcat` tool are built against JasperFx / JasperFx.Events 3.18.0 and the
   WolverineFx 7.0 packages.** An `import-event-model` consumer is therefore on JasperFx 3, which means Wolverine 7
   and Marten 10 beside it. Until Wolverine 7 is released the pin is its current prerelease from nuget.org.
+  JasperFx 3.18 puts the example a specification states on the descriptor (`SpecificationBody`, bobcat#862):
+  the import writes it into each `LinksToSpecification`, and the generated manifest and Event Model source
+  carry it for every spec whose steps can be lowered. A consumer on an older JasperFx compiles as before; the
+  generator probes for the type and emits no body without it.
+
+<!-- JEREMY: 3.18.0 is not on nuget.org yet; the repo pins 3.18.0-local.1 from the committed packs under
+artifacts/local-feed through nuget.config. Move the two pins to 3.18.0 and delete nuget.config and the two
+packs before the release. -->
 - **`Bobcat.EventModel` targets `net10.0;net11.0`.** JasperFx 3 ships no `net9.0` assembly, so neither can a package
   that references it. The four runner adapters, `Bobcat` and `Bobcat.Supervisor` keep `net9.0`.
 - **The `bobcat` tool still rolls forward.** Built for .NET 10, `RollForward=Major`, so it starts on a machine with

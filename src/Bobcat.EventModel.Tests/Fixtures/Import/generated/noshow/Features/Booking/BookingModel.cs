@@ -22,7 +22,11 @@ public class BookingModel : EventModelDefinition
             .StartsStream<Appointment>()
             .Emits<AppointmentBooked>()
             .OnStream<Appointment>()
-            .LinksToSpecification("BookAppointment/booked");
+            .LinksToSpecification("BookAppointment/booked", new SpecificationBody
+            {
+                Act = SpecificationActDescriptor.MessageReceived("BookAppointment"),
+                Outcomes = [SpecificationOutcomeDescriptor.EventEmitted("AppointmentBooked")],
+            });
 
         // From chapter 'Booking', actor 'Staff'.
         // ⚠ inferred: decides against Appointment — its examples give Appointment events before it appends; 'Appointment' is the subject 2 of its 2 events share.
@@ -30,7 +34,12 @@ public class BookingModel : EventModelDefinition
             .Against<Appointment>()
             .Emits<AppointmentMissed>()
             .OnStream<Appointment>()
-            .LinksToSpecification("RecordAppointmentNoShow/missed");
+            .LinksToSpecification("RecordAppointmentNoShow/missed", new SpecificationBody
+            {
+                GivenEvents = [new GivenEventDescriptor("AppointmentBooked")],
+                Act = SpecificationActDescriptor.MessageReceived("RecordAppointmentNoShow"),
+                Outcomes = [SpecificationOutcomeDescriptor.EventEmitted("AppointmentMissed")],
+            });
 
         // The fields the board declares, so the model carries them before the code does (jasperfx#1299).
         // Once a type has members, what the code says wins; a field declared here that the code lacks is a hotspot.

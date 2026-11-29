@@ -1074,6 +1074,7 @@ public static class CSharpModelWriter
         writer.WriteLine("// set of reported guesses, so a wrong guess is a one-line edit here rather than a re-import.");
         writer.BlankLine();
         if (needsSystem(shapes, model)) writer.WriteLine("using System;");
+        if (needsCollections(model.Slices)) writer.WriteLine("using System.Collections.Generic;");
         writer.WriteLine("using JasperFx.Events.EventModeling;");
         foreach (var chapter in layout.Namespaces.Where(x => x != ns)) writer.WriteLine($"using {chapter};");
         writer.BlankLine();
@@ -1163,6 +1164,13 @@ public static class CSharpModelWriter
     /// <summary>Whether a definition's shapes or tags name a <c>System</c> type (<c>Guid</c>, <c>DateOnly</c>…), so it needs the using.</summary>
     private static bool needsSystem(IEnumerable<WrittenShape> shapes, ImportedEventModel model)
         => needsSystem(shapes) || model.Tags.Values.Any(x => x is "Guid" or "DateTimeOffset" or "DateOnly" or "TimeSpan");
+
+    /// <summary>
+    /// Whether a specification body written for one of these slices carries values (bobcat#862), written as a
+    /// <c>Dictionary&lt;string, string&gt;</c>, so the definition needs <c>using System.Collections.Generic;</c>.
+    /// </summary>
+    private static bool needsCollections(IEnumerable<CuratedSlice> slices)
+        => slices.Any(s => s.Specifications?.Scenarios.Any(x => SpecificationBodySource.For(x) is { } body && SpecificationBodySource.NeedsCollections(body)) == true);
 
     /// <summary>Whether a definition's shapes name a <c>System</c> type (<c>Guid</c>, <c>DateOnly</c>…), so it needs the using.</summary>
     private static bool needsSystem(IEnumerable<WrittenShape> shapes)
@@ -1259,6 +1267,7 @@ public static class CSharpModelWriter
             writer.WriteLine("// set of reported guesses, so a wrong guess is a one-line edit here rather than a re-import.");
             writer.BlankLine();
             if (needsSystem(chapterShapes, model)) writer.WriteLine("using System;");
+            if (needsCollections(slices)) writer.WriteLine("using System.Collections.Generic;");
             writer.WriteLine("using JasperFx.Events.EventModeling;");
             foreach (var other in layout.Namespaces.Where(x => x != chapterNs)) writer.WriteLine($"using {other};");
             writer.BlankLine();
@@ -1578,8 +1587,15 @@ public static class CSharpModelWriter
 
             foreach (var scenario in specifications.Scenarios)
             {
-                if (scenario.Name is { Length: > 0 })
-                    calls.Add($".LinksToSpecification(`{escape(feature)}/{escape(scenario.Name)}`)");
+                if (scenario.Name is not { Length: > 0 }) continue;
+
+                // bobcat#862: a scenario the board gave carries its example as a SpecificationBody, built with
+                // JasperFx's factories so the definition reads as the example does; one no board gave links by
+                // identity alone, as before
+                var identity = $"{feature}/{scenario.Name}";
+                calls.Add(SpecificationBodySource.For(scenario) is { } body
+                    ? SpecificationBodySource.LinkCall(identity, body)
+                    : $".LinksToSpecification(`{escape(identity)}`)");
             }
         }
 

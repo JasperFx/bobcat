@@ -171,6 +171,23 @@ Bobcat is the first real implementation of `IEventModelDefinitionSource` anywher
     rides `SpecificationBindingDescriptor.ResolvedTypes` from `SpecificationManifest` — gated on the
     property existing in the consumer's JasperFx. The manifest prefers the role-stamped act over its
     name-based `inferCommand`, which stays as the fallback for a vocabulary with no roles.
+  - **`Body` (bobcat#862, JasperFx 3.18's `SpecificationBody`)** rides both — the manifest entry and the
+    emitter's `SpecificationDescriptor` — gated on `SpecificationBodies.BodyTypeName` existing. The generator's
+    `SpecificationBodies.Lower` reads the SAME walk as `ProjectedRoles` for what each step says: `ArrangedEvent` →
+    a given on the `Aggregate`/`Context` stream, `Context`/`ArrangedReadModel` → context, the LAST act (its kind and
+    trigger from the `Reading`, so the body's act is the slice's: `Command` → MessageReceived/MessagePublished
+    told apart by name, an `Http` trigger → HttpRequest, a read trigger → ReadModelQueried), `Event` → EventEmitted,
+    `ReadModel` without a read trigger → ReadModel (Partial when an expected document gives values, else Single;
+    Subset), `Message` → MessageCaused (`Scheduled` by name). The role-less WolverineFx.Bobcat steps are matched by
+    exact name (`ForTenant`, `GivenTheDateIs`/`GivenTheTimeIs`, `WhenTimePasses`/`WhenTheClockAdvancesBy`,
+    `WhenScheduledMessagesAreExecuted`, `ThenRefusedWith`/`ThenRefusedWithProblem`/`ThenNotFound`, `ThenNoEvents`,
+    `ThenTheConsistencyBoundaryIs`, `ThenAConcurrentEventWould[Not]Conflict`) — a bounded softening like
+    `inferCommand`. Values are constants only (`Specify<T>().With`, `new T(…)` by parameter name, object and
+    anonymous initializers; enums by member name, `null` as `NULL`). An act with no kind (`WhenActing`,
+    `WhenTracked`, an unreadable helper) leaves the body **null**; unknown assertions are left out. The import's
+    half is `Bobcat.EventModel.Scenarios.SpecificationBodies.From(ScenarioModel, names)` (one-to-one, enums by
+    name), written by `SpecificationBodySource` into `LinksToSpecification(identity, body)` and set by
+    `ImportedModelMapper`; type names there are the stubs' (`SpecificationBodySource.StubName`).
   - **`TriggeredBy` on `[BobcatSlice]` / `[BobcatSpec]` is the trigger label** (#463), read like
     `Pending` rather than as a tag (no second copy of `GeneratorSliceTags` to keep in step). Method
     beats class regardless of fold order (#258, via `TriggerLabelDeclaredOnScenario`); a method

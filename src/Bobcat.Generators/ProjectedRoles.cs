@@ -358,7 +358,7 @@ internal static class ProjectedRoles
             {
                 // bobcat#681: a project's own helper that declares nothing but calls an act IS the act. Before, the
                 // act vanished with it and a spec that only asserted afterwards read as a View
-                if (!isDeferred(invocation, body)
+                if (!IsDeferred(invocation, body)
                     && wrappedAct(operation.TargetMethod, compilation, ct, visiting, depth, ref cyclic) is { } inner)
                 {
                     adoptWrapped(operation, invocation, inner, reading, compilation);
@@ -371,7 +371,7 @@ internal static class ProjectedRoles
             foreach (var role in roles)
             {
                 if (role.ConstructorArguments.Length < 2) continue;
-                if (roleWordOf(role.ConstructorArguments[0]) is not { } word) continue;
+                if (RoleWordOf(role.ConstructorArguments[0]) is not { } word) continue;
                 if (role.ConstructorArguments[1].Value is not string from) continue;
                 if (word == EventModelEmitter.Command) declaresAct = true;
 
@@ -386,7 +386,7 @@ internal static class ProjectedRoles
             // The act is the LAST act call, and its trigger comes with it: an HTTP call that only arranged state
             // must not make a message-driven slice an HTTP one. A call in a local function or a lambda is not one
             // the test is known to make, or to make last: its roles count, but it never becomes the act
-            if (isDeferred(invocation, body)) continue;
+            if (IsDeferred(invocation, body)) continue;
 
             if (command is not null)
             {
@@ -394,7 +394,7 @@ internal static class ProjectedRoles
                 reading.Act = command;
                 readTrigger(operation, reading, compilation);
             }
-            else if (read is not null && isReadTrigger(operation.TargetMethod))
+            else if (read is not null && IsReadTrigger(operation.TargetMethod))
             {
                 // bobcat#501: a read-only act — GET/HEAD plus a read role, no command. The trigger attribute is
                 // what tells it from an assertion: ThenReadModel<T> carries the same role and no trigger
@@ -434,7 +434,7 @@ internal static class ProjectedRoles
         foreach (var argument in operation.Arguments)
         {
             if (argument.ArgumentKind == ArgumentKind.DefaultValue) continue;
-            foreach (var type in typesOf(argument.Value, compilation))
+            foreach (var type in TypesOf(argument.Value, compilation))
                 if (!reading.UnstampedActTypes.Contains(type)) reading.UnstampedActTypes.Add(type);
         }
     }
@@ -618,11 +618,11 @@ internal static class ProjectedRoles
     /// bobcat#501: whether the method declares a read-only HTTP trigger — <c>[EventModelTrigger(ActTrigger.Http,
     /// HttpMethod = "GET")]</c> or <c>"HEAD"</c>. An unset verb is POST, so it is not a read.
     /// </summary>
-    private static bool isReadTrigger(IMethodSymbol method)
+    internal static bool IsReadTrigger(IMethodSymbol method)
     {
         var trigger = AttributesOf(method, TriggerAttributeName).Attributes.FirstOrDefault();
         if (trigger is null || trigger.ConstructorArguments.Length == 0) return false;
-        if (enumMemberName(trigger.ConstructorArguments[0]) != "Http") return false;
+        if (EnumMemberName(trigger.ConstructorArguments[0]) != "Http") return false;
 
         var verb = trigger.NamedArguments.FirstOrDefault(x => x.Key == "HttpMethod").Value.Value as string;
         return string.Equals(verb, "GET", StringComparison.OrdinalIgnoreCase)
@@ -642,7 +642,7 @@ internal static class ProjectedRoles
         var trigger = AttributesOf(operation.TargetMethod, TriggerAttributeName).Attributes.FirstOrDefault();
         if (trigger is null || trigger.ConstructorArguments.Length == 0) return;
 
-        reading.TriggerKind = enumMemberName(trigger.ConstructorArguments[0]);
+        reading.TriggerKind = EnumMemberName(trigger.ConstructorArguments[0]);
         if (reading.TriggerKind is null) return;
 
         // Only an HTTP act has a route and a verb
@@ -681,7 +681,7 @@ internal static class ProjectedRoles
     }
 
     /// <summary>Whether the call sits in a local function or a lambda / anonymous method within the body.</summary>
-    private static bool isDeferred(SyntaxNode invocation, SyntaxNode body)
+    internal static bool IsDeferred(SyntaxNode invocation, SyntaxNode body)
     {
         for (var node = invocation.Parent; node is not null && node != body; node = node.Parent)
             if (node is LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)
@@ -718,10 +718,10 @@ internal static class ProjectedRoles
         return (null, new List<AttributeData>());
     }
 
-    private static string? roleWordOf(TypedConstant constant)
-        => enumMemberName(constant) is { } name && RoleWords.TryGetValue(name, out var word) ? word : null;
+    internal static string? RoleWordOf(TypedConstant constant)
+        => EnumMemberName(constant) is { } name && RoleWords.TryGetValue(name, out var word) ? word : null;
 
-    private static string? enumMemberName(TypedConstant constant)
+    internal static string? EnumMemberName(TypedConstant constant)
     {
         if (constant.Type is not INamedTypeSymbol { TypeKind: TypeKind.Enum } enumType) return null;
 
@@ -739,7 +739,7 @@ internal static class ProjectedRoles
         for (var i = 0; i < definition.TypeParameters.Length; i++)
         {
             if (definition.TypeParameters[i].Name != from) continue;
-            if (i < operation.TargetMethod.TypeArguments.Length && typeArgumentOrNull(operation.TargetMethod.TypeArguments[i], compilation) is { } type)
+            if (i < operation.TargetMethod.TypeArguments.Length && TypeArgumentOrNull(operation.TargetMethod.TypeArguments[i], compilation) is { } type)
                 yield return type;
             yield break;
         }
@@ -751,7 +751,7 @@ internal static class ProjectedRoles
             // An omitted optional argument is the parameter's default, which names nothing
             if (argument.ArgumentKind == ArgumentKind.DefaultValue) yield break;
 
-            foreach (var type in typesOf(argument.Value, compilation)) yield return type;
+            foreach (var type in TypesOf(argument.Value, compilation)) yield return type;
             yield break;
         }
 
@@ -764,7 +764,7 @@ internal static class ProjectedRoles
             for (var i = 0; i < parameters.Length; i++)
             {
                 if (parameters[i].Name != from) continue;
-                if (i < type.TypeArguments.Length && typeArgumentOrNull(type.TypeArguments[i], compilation) is { } supplied)
+                if (i < type.TypeArguments.Length && TypeArgumentOrNull(type.TypeArguments[i], compilation) is { } supplied)
                     yield return supplied;
                 yield break;
             }
@@ -777,9 +777,9 @@ internal static class ProjectedRoles
     /// <c>IReadOnlyList&lt;T&gt;</c>, any one-element <c>IEnumerable&lt;T&gt;</c> — names its element type. An
     /// application type that happens to be enumerable is its own element, and a dictionary or a string names nothing.
     /// </summary>
-    private static string? typeArgumentOrNull(ITypeSymbol type, Compilation compilation)
-        => qualifiedOrNull(type, compilation)
-           ?? (elementTypeOf(type) is { } element ? qualifiedOrNull(element, compilation) : null);
+    internal static string? TypeArgumentOrNull(ITypeSymbol type, Compilation compilation)
+        => QualifiedOrNull(type, compilation)
+           ?? (elementTypeOf(type) is { } element ? QualifiedOrNull(element, compilation) : null);
 
     private static ITypeSymbol? elementTypeOf(ITypeSymbol type)
     {
@@ -802,7 +802,7 @@ internal static class ProjectedRoles
     }
 
     /// <summary>The application types one argument value names, unwrapping Bobcat's own wrappers.</summary>
-    private static IEnumerable<string> typesOf(IOperation? value, Compilation compilation)
+    internal static IEnumerable<string> TypesOf(IOperation? value, Compilation compilation)
     {
         while (value is IConversionOperation conversion) value = conversion.Operand;
         while (value is IParenthesizedOperation parenthesized) value = parenthesized.Operand;
@@ -811,19 +811,19 @@ internal static class ProjectedRoles
         switch (value)
         {
             case ITypeOfOperation typeOf:
-                if (qualifiedOrNull(typeOf.TypeOperand, compilation) is { } operand) yield return operand;
+                if (QualifiedOrNull(typeOf.TypeOperand, compilation) is { } operand) yield return operand;
                 yield break;
 
             // params, an explicit array, or a collection expression: every element is a value
             case IArrayCreationOperation { Initializer: { } initializer }:
                 foreach (var element in initializer.ElementValues)
-                foreach (var type in typesOf(element, compilation))
+                foreach (var type in TypesOf(element, compilation))
                     yield return type;
                 yield break;
 
             case ICollectionExpressionOperation collection:
                 foreach (var element in collection.Elements)
-                foreach (var type in typesOf(element is ISpreadOperation spread ? spread.Operand : element, compilation))
+                foreach (var type in TypesOf(element is ISpreadOperation spread ? spread.Operand : element, compilation))
                     yield return type;
                 yield break;
         }
@@ -831,34 +831,34 @@ internal static class ProjectedRoles
         if (value.Type is not INamedTypeSymbol named)
         {
             // An array variable of a concrete type: its element type is the role
-            if (value.Type is IArrayTypeSymbol { ElementType: var element } && qualifiedOrNull(element, compilation) is { } elementType)
+            if (value.Type is IArrayTypeSymbol { ElementType: var element } && QualifiedOrNull(element, compilation) is { } elementType)
                 yield return elementType;
             yield break;
         }
 
-        if (isBobcatType(named, "Specified`1") || isBobcatType(named, "ExpectedValue`1"))
+        if (IsBobcatType(named, "Specified`1") || IsBobcatType(named, "ExpectedValue`1"))
         {
             // Specify<T>()…With(…) and Expect.Value(x): the type the partial object or expectation is about
-            if (qualifiedOrNull(named.TypeArguments[0], compilation) is { } specified) yield return specified;
+            if (QualifiedOrNull(named.TypeArguments[0], compilation) is { } specified) yield return specified;
             yield break;
         }
 
-        if (isBobcatType(named, "TaggedValue"))
+        if (IsBobcatType(named, "TaggedValue"))
         {
             // Tagged(new SeatReserved(…), tags): the tagged value is the first argument
             if (value is IInvocationOperation { Arguments.Length: > 0 } tagged)
             {
                 var first = tagged.Arguments.FirstOrDefault(x => x.Parameter?.Ordinal == 0) ?? tagged.Arguments[0];
-                foreach (var type in typesOf(first.Value, compilation)) yield return type;
+                foreach (var type in TypesOf(first.Value, compilation)) yield return type;
             }
 
             yield break;
         }
 
-        if (qualifiedOrNull(named, compilation) is { } concrete) yield return concrete;
+        if (QualifiedOrNull(named, compilation) is { } concrete) yield return concrete;
     }
 
-    private static bool isBobcatType(INamedTypeSymbol type, string metadataName)
+    internal static bool IsBobcatType(INamedTypeSymbol type, string metadataName)
         => type.OriginalDefinition.MetadataName == metadataName
            && type.ContainingNamespace?.ToDisplayString() == "Bobcat";
 
@@ -868,7 +868,7 @@ internal static class ProjectedRoles
     /// interface, a type parameter or an unresolved type — none of those is a fact about the slice. Never a
     /// type the generated code could not name either (see <see cref="IsNameable"/>).
     /// </summary>
-    private static string? qualifiedOrNull(ITypeSymbol type, Compilation compilation)
+    internal static string? QualifiedOrNull(ITypeSymbol type, Compilation compilation)
     {
         if (type is not INamedTypeSymbol named) return null;
         if (!IsNameable(named, compilation)) return null;
