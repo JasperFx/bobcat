@@ -1074,6 +1074,7 @@ public static class CSharpModelWriter
         writer.WriteLine("// set of reported guesses, so a wrong guess is a one-line edit here rather than a re-import.");
         writer.BlankLine();
         if (needsSystem(shapes, model)) writer.WriteLine("using System;");
+        if (needsCollections(model.Slices)) writer.WriteLine("using System.Collections.Generic;");
         writer.WriteLine("using JasperFx.Events.EventModeling;");
         foreach (var chapter in layout.Namespaces.Where(x => x != ns)) writer.WriteLine($"using {chapter};");
         writer.BlankLine();
@@ -1168,6 +1169,18 @@ public static class CSharpModelWriter
     private static bool needsSystem(IEnumerable<WrittenShape> shapes)
         => shapes.SelectMany(x => x.Fields).Any(f => f.ElementType is "Guid" or "DateTimeOffset" or "DateOnly" or "TimeSpan");
 
+    /// <summary>Whether a definition's specification bodies (bobcat#861) carry values, written as dictionaries, so it needs <c>System.Collections.Generic</c>.</summary>
+    private static bool needsCollections(IEnumerable<CuratedSlice> slices)
+        => slices.SelectMany(x => x.Specifications?.Scenarios ?? [])
+            .Any(x => x.Model is { } example && Scenarios.SpecificationBodies.SourceNeedsCollections(BodyOf(example)));
+
+    /// <summary>
+    /// A board example as the body the import writes and pushes (bobcat#861): its types named as the stubs are, so
+    /// a step's subject is the type the canvas draws.
+    /// </summary>
+    public static JasperFx.Events.EventModeling.SpecificationBody BodyOf(Scenarios.ScenarioModel example)
+        => Scenarios.SpecificationBodies.ToBody(example, x => Identifiers.Sanitize(Emlang.EmlangImport.PascalName(x)));
+
     /// <summary>One type's <c>model.Shape&lt;T&gt;()</c> statement, the shape the additive re-import appends too.</summary>
     internal static string ShapeStatement(WrittenShape shape, IReadOnlyCollection<string> stubbed, StrongTypedIds ids)
     {
@@ -1259,6 +1272,7 @@ public static class CSharpModelWriter
             writer.WriteLine("// set of reported guesses, so a wrong guess is a one-line edit here rather than a re-import.");
             writer.BlankLine();
             if (needsSystem(chapterShapes, model)) writer.WriteLine("using System;");
+            if (needsCollections(slices)) writer.WriteLine("using System.Collections.Generic;");
             writer.WriteLine("using JasperFx.Events.EventModeling;");
             foreach (var other in layout.Namespaces.Where(x => x != chapterNs)) writer.WriteLine($"using {other};");
             writer.BlankLine();
@@ -1578,8 +1592,14 @@ public static class CSharpModelWriter
 
             foreach (var scenario in specifications.Scenarios)
             {
-                if (scenario.Name is { Length: > 0 })
-                    calls.Add($".LinksToSpecification(`{escape(feature)}/{escape(scenario.Name)}`)");
+                if (scenario.Name is not { Length: > 0 }) continue;
+
+                // bobcat#861 / jasperfx#1300: the example itself rides the link as the Declared rung's body, so the
+                // canvas draws the slice's given/when/then before any specification exists. A scenario no board
+                // gave (a curated one) links by identity alone, as before.
+                calls.Add(scenario.Model is { } example
+                    ? $".LinksToSpecification(`{escape(feature)}/{escape(scenario.Name)}`, {Scenarios.SpecificationBodies.ToSource(BodyOf(example))})"
+                    : $".LinksToSpecification(`{escape(feature)}/{escape(scenario.Name)}`)");
             }
         }
 

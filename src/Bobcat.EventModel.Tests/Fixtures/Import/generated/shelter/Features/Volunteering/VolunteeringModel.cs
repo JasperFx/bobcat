@@ -26,28 +26,68 @@ public class VolunteeringModel : EventModelDefinition
             .StartsStream<VolunteerApplication>()
             .Emits<VolunteerApplicationSubmitted>()
             .OnStream<VolunteerApplication>()
-            .LinksToSpecification("ApplyToVolunteer/submitted");
+            .LinksToSpecification("ApplyToVolunteer/submitted", new SpecificationBody
+            {
+                Act = SpecificationActDescriptor.MessageReceived("ApplyToVolunteer"),
+                Outcomes =
+                [
+                    SpecificationOutcomeDescriptor.EventEmitted("VolunteerApplicationSubmitted"),
+                ],
+            });
 
         // From chapter 'Volunteering', actor 'Admin'.
         // ⚠ inferred: decides against VolunteerApplication — its examples give VolunteerApplication events before it appends; 'VolunteerApplication' is the subject 3 of its 4 events share.
         model.Command<ReviewVolunteerApplication>()
             .Emits<VolunteerApplicationReviewed>()
             .OnStream<VolunteerApplication>()
-            .LinksToSpecification("ReviewVolunteerApplication/reviewed");
+            .LinksToSpecification("ReviewVolunteerApplication/reviewed", new SpecificationBody
+            {
+                GivenEvents =
+                [
+                    new GivenEventDescriptor("VolunteerApplicationSubmitted"),
+                ],
+                Act = SpecificationActDescriptor.MessageReceived("ReviewVolunteerApplication"),
+                Outcomes =
+                [
+                    SpecificationOutcomeDescriptor.EventEmitted("VolunteerApplicationReviewed"),
+                ],
+            });
 
         // From chapter 'Volunteering', actor 'Admin'.
         // ⚠ inferred: decides against VolunteerApplication — its examples give VolunteerApplication events before it appends; 'VolunteerApplication' is the subject 3 of its 4 events share.
         model.Command<ApproveVolunteer>()
             .Emits<VolunteerApproved>()
             .OnStream<VolunteerApplication>()
-            .LinksToSpecification("ApproveVolunteer/approved");
+            .LinksToSpecification("ApproveVolunteer/approved", new SpecificationBody
+            {
+                GivenEvents =
+                [
+                    new GivenEventDescriptor("VolunteerApplicationReviewed"),
+                ],
+                Act = SpecificationActDescriptor.MessageReceived("ApproveVolunteer"),
+                Outcomes =
+                [
+                    SpecificationOutcomeDescriptor.EventEmitted("VolunteerApproved"),
+                ],
+            });
 
         // From chapter 'Volunteering', actor 'Admin'.
         // ⚠ inferred: decides against VolunteerApplication — its examples give VolunteerApplication events before it appends; 'VolunteerApplication' is the subject 3 of its 4 events share.
         model.Command<RejectVolunteerApplication>()
             .Emits<VolunteerApplicationRejected>()
             .OnStream<VolunteerApplication>()
-            .LinksToSpecification("RejectVolunteerApplication/rejected");
+            .LinksToSpecification("RejectVolunteerApplication/rejected", new SpecificationBody
+            {
+                GivenEvents =
+                [
+                    new GivenEventDescriptor("VolunteerApplicationReviewed"),
+                ],
+                Act = SpecificationActDescriptor.MessageReceived("RejectVolunteerApplication"),
+                Outcomes =
+                [
+                    SpecificationOutcomeDescriptor.EventEmitted("VolunteerApplicationRejected"),
+                ],
+            });
 
         // From chapter 'Volunteering', actor 'Staff'.
         // ⚠ starts the HomeCheck stream? It is inferred to decide against HomeCheck, but the only HomeCheck events its examples give first, ApplicationReviewed, come from chapter 'ShelterReviewsApplication', which was not imported. If it starts the stream, import with --starts-stream RequestHomeCheck=HomeCheck.
@@ -55,7 +95,18 @@ public class VolunteeringModel : EventModelDefinition
             .Against<HomeCheck>()
             .Emits<HomeCheckRequested>()
             .OnStream<HomeCheck>()
-            .LinksToSpecification("RequestHomeCheck/requested");
+            .LinksToSpecification("RequestHomeCheck/requested", new SpecificationBody
+            {
+                GivenEvents =
+                [
+                    new GivenEventDescriptor("ApplicationReviewed"),
+                ],
+                Act = SpecificationActDescriptor.MessageReceived("RequestHomeCheck"),
+                Outcomes =
+                [
+                    SpecificationOutcomeDescriptor.EventEmitted("HomeCheckRequested"),
+                ],
+            });
 
         // From chapter 'Volunteering', actor 'Volunteer'.
         // ⚠ inferred: decides against HomeCheck — its examples give HomeCheck events before it appends; 'HomeCheck' is the subject 2 of its 3 events share.
@@ -66,7 +117,19 @@ public class VolunteeringModel : EventModelDefinition
             .Against<VolunteerApplication>()
             .Emits<HomeCheckAssignmentAccepted>()
             .OnStream<HomeCheck>()
-            .LinksToSpecification("AcceptHomeCheckAssignment/accepted");
+            .LinksToSpecification("AcceptHomeCheckAssignment/accepted", new SpecificationBody
+            {
+                GivenEvents =
+                [
+                    new GivenEventDescriptor("HomeCheckRequested"),
+                    new GivenEventDescriptor("VolunteerApproved"),
+                ],
+                Act = SpecificationActDescriptor.MessageReceived("AcceptHomeCheckAssignment"),
+                Outcomes =
+                [
+                    SpecificationOutcomeDescriptor.EventEmitted("HomeCheckAssignmentAccepted"),
+                ],
+            });
 
         // The fields the board declares, so the model carries them before the code does (jasperfx#1299).
         // Once a type has members, what the code says wins; a field declared here that the code lacks is a hotspot.

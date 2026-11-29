@@ -264,6 +264,158 @@ public enum ActTrigger
 /// Like <see cref="EventModelRoleAttribute"/>, it reaches an <c>override</c> but not a method that hides or
 /// forwards to the attributed one: such a wrapper must re-declare it.
 /// </para>
+/// <para>
+/// <b>With a <see cref="ActKind"/> it also says what kind of act the step is (bobcat#861)</b>, for the
+/// specification body the generator carries onto the Event Model: <c>WhenTimePasses(TimeSpan duration)</c> is
+/// <c>[EventModelAct(ActKind.TimeAdvances, From = nameof(duration))]</c>, <c>WhenScheduledMessagesAreExecuted()</c>
+/// is <c>[EventModelAct(ActKind.ScheduledMessagesExecute)]</c>, and <c>WhenPublished(object message)</c> carries
+/// <c>[EventModelAct(ActKind.MessagePublished)]</c> beside its <see cref="SliceRole.Command"/> role. Without a kind,
+/// the body derives one from what else the act declares: a command behind an HTTP trigger is an HTTP request, a
+/// command otherwise is a message received, a read act is a read model queried, and an act stating nothing of the
+/// kind stays off the body rather than being guessed.
+/// </para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
-public sealed class EventModelActAttribute : Attribute;
+public sealed class EventModelActAttribute : Attribute
+{
+    /// <summary>An act whose kind the body derives from its roles and trigger, or leaves unsaid.</summary>
+    public EventModelActAttribute()
+    {
+    }
+
+    /// <param name="kind">What kind of act the step is, for the specification body (bobcat#861).</param>
+    public EventModelActAttribute(ActKind kind) => Kind = kind;
+
+    /// <summary>The kind of act, when declared; null leaves it to the roles and trigger to say.</summary>
+    public ActKind? Kind { get; }
+
+    /// <summary>
+    /// The value parameter carrying the act's subject where no role names it — write it with <c>nameof</c>: the
+    /// span for <see cref="ActKind.TimeAdvances"/>, the event for <see cref="ActKind.ForeignEventReceived"/>. Its
+    /// compile-time constant is written into the body; a value that is not constant leaves the body's slot empty.
+    /// </summary>
+    public string? From { get; set; }
+}
+
+/// <summary>
+/// What kind of act a scenario step is (bobcat#861): the value of <see cref="EventModelActAttribute.Kind"/>, and
+/// the member of the same name on JasperFx's <c>SpecificationActKind</c> that the generator stamps onto the
+/// specification body. Read by member name, like <see cref="ActTrigger"/>, so core references no JasperFx.
+/// </summary>
+public enum ActKind
+{
+    /// <summary>A message (a command) handled: <c>WhenReceived</c>.</summary>
+    MessageReceived,
+
+    /// <summary>A message published to the bus: <c>WhenPublished</c>.</summary>
+    MessagePublished,
+
+    /// <summary>An HTTP request: the verb, route and body the trigger and the command role give.</summary>
+    HttpRequest,
+
+    /// <summary>A read model queried: a read act (bobcat#501).</summary>
+    ReadModelQueried,
+
+    /// <summary>Time advancing by the span <see cref="EventModelActAttribute.From"/> names: <c>WhenTimePasses</c>.</summary>
+    TimeAdvances,
+
+    /// <summary>An event from another system entering a translation slice.</summary>
+    ForeignEventReceived,
+
+    /// <summary>The scheduled messages executing: <c>WhenScheduledMessagesAreExecuted</c>.</summary>
+    ScheduledMessagesExecute,
+}
+
+/// <summary>
+/// Declares what a <c>Then</c> step of the scenario vocabulary asserts when no <see cref="SliceRole"/> can say it
+/// (bobcat#861) — a refusal, that nothing was emitted, a consistency boundary — so the specification body the
+/// generator carries onto the Event Model shows the step beside the events and read models the roles already give.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Read from metadata, never by method name</b>, like <see cref="EventModelRoleAttribute"/>: the vocabulary lives
+/// in other packages, and the attribute travels with the method. It reaches an <c>override</c> but not a method
+/// that hides or forwards to the attributed one.
+/// </para>
+/// <code>
+/// [EventModelOutcome(OutcomeKind.Refusal, nameof(reason), Mentioning = nameof(mentioning))]
+/// public void ThenRefusedWith(string reason, params object[] mentioning)
+///
+/// [EventModelOutcome(OutcomeKind.NothingEmitted)]
+/// public void ThenNoEvents()
+///
+/// [EventModelRole(SliceRole.Message, nameof(T))]
+/// [EventModelOutcome(OutcomeKind.MessageScheduled)]
+/// public void ThenMessageScheduled&lt;T&gt;()
+/// </code>
+/// <para>
+/// A value the body shows (<see cref="From"/>, <see cref="Mentioning"/>) is written only when it is a compile-time
+/// constant at the call; anything else leaves the slot empty rather than guessing.
+/// </para>
+/// </remarks>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
+public sealed class EventModelOutcomeAttribute : Attribute
+{
+    /// <param name="kind">What the step asserts.</param>
+    public EventModelOutcomeAttribute(OutcomeKind kind) => Kind = kind;
+
+    /// <param name="kind">What the step asserts.</param>
+    /// <param name="from">
+    /// The value parameter carrying the step's subject — write it with <c>nameof</c>: a refusal's reason, a boundary
+    /// expectation's query, the event that would or would not conflict.
+    /// </param>
+    public EventModelOutcomeAttribute(OutcomeKind kind, string from)
+    {
+        Kind = kind;
+        From = from;
+    }
+
+    /// <summary>What the step asserts.</summary>
+    public OutcomeKind Kind { get; }
+
+    /// <summary>The value parameter carrying the step's subject, when the kind has one.</summary>
+    public string? From { get; }
+
+    /// <summary>
+    /// For a refusal: the (usually <c>params</c>) parameter carrying the values the reason mentions — write it with
+    /// <c>nameof</c>. Constants among them reach the body; the rest are left out.
+    /// </summary>
+    public string? Mentioning { get; set; }
+}
+
+/// <summary>
+/// What a <c>Then</c> step asserts beyond what a <see cref="SliceRole"/> names (bobcat#861): the value of
+/// <see cref="EventModelOutcomeAttribute.Kind"/>.
+/// </summary>
+public enum OutcomeKind
+{
+    /// <summary>The act was refused by a rule or the state: <c>ThenRefusedWith</c>.</summary>
+    Refusal,
+
+    /// <summary>The act was refused as invalid input.</summary>
+    ValidationRefusal,
+
+    /// <summary>The act was refused over HTTP, answered as problem details.</summary>
+    ProblemDetailsRefusal,
+
+    /// <summary>The act was refused because the stream or document does not exist.</summary>
+    NotFoundRefusal,
+
+    /// <summary>The act succeeded and appended nothing: <c>ThenNoEvents</c>, dcb.events' <c>then nothing</c>.</summary>
+    NothingEmitted,
+
+    /// <summary>For a DCB slice, the boundary query the act read: <c>ThenTheConsistencyBoundaryIs</c>.</summary>
+    BoundaryExpectation,
+
+    /// <summary>An event that would conflict with the boundary the act read, folded into its boundary expectation.</summary>
+    WouldConflict,
+
+    /// <summary>An event that would not conflict with the boundary the act read, folded into its boundary expectation.</summary>
+    WouldNotConflict,
+
+    /// <summary>
+    /// The message the step's <see cref="SliceRole.Message"/> role names was scheduled rather than sent:
+    /// <c>ThenMessageScheduled</c>.
+    /// </summary>
+    MessageScheduled,
+}

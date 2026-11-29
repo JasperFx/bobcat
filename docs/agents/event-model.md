@@ -170,7 +170,46 @@ Bobcat is the first real implementation of `IEventModelDefinitionSource` anywher
   - `Specifications[].ResolvedTypes` (#107's join target) is filled here, and the same list
     rides `SpecificationBindingDescriptor.ResolvedTypes` from `SpecificationManifest` — gated on the
     property existing in the consumer's JasperFx. The manifest prefers the role-stamped act over its
-    name-based `inferCommand`, which stays as the fallback for a vocabulary with no roles.
+    name-based `inferCommand`, which stays as the fallback for a vocabulary with no roles. **The manifest reads
+    `[BobcatSpec(typeof(X))]` / `[BobcatTheory]` as a slice binding too (bobcat#861)**, as `sliceTags` does, so a
+    one-attribute spec with no act is listed; before, only `[BobcatSlice]` was.
+  - **Specification bodies (bobcat#861, jasperfx#1300, JasperFx 3.18).** `SpecificationBodies.Read` turns a test into
+    JasperFx's `SpecificationBody`, emitted on both `SpecificationDescriptor.Body` (the generated source,
+    `Contract.Body`) and `SpecificationBindingDescriptor.Body` (the manifest, `CarriesBody`), each gated on the
+    member existing. It reads **`Reading.StatedCalls`** — the non-deferred calls `ProjectedRoles.read` already bound
+    whose method carries a role, trigger, act or outcome attribute — and never walks or binds on its own
+    (`GeneratorPerformanceBenchmark` pins the binding count). The fold rules: `ArrangedEvent` → `GivenEvents`, on the
+    stream the same call's `Aggregate`/`Context` names; `ArrangedReadModel` → `Context` with its values; a `Context`
+    arranged with no events → `Context`; the act is the fold's act (`Reading.Act`/`ReadAct`/`UnstampedAct`, after
+    `AdoptBoundCommand`), its kind from `[EventModelAct(ActKind.X)]`, else `ReadModelQueried` for a read act,
+    `HttpRequest` (verb, `TriggerRoute`, the command as `Subject`) for an HTTP trigger, `MessageReceived` for a command,
+    and **null for an act stating none of those** (`WhenActing`) — a wrong act is believed where a missing one is
+    noticed; `Event` → `EventEmitted` (stream = the call's `Aggregate`); `ReadModel` on a non-act call → `ReadModel`
+    (`Partial`/`Subset` with values, else `Single`); `Message` → `MessageCaused` (`Scheduled` with
+    `[EventModelOutcome(OutcomeKind.MessageScheduled)]`); `[EventModelOutcome]` → `Refusal` (reason/kind/mentioned
+    constants), `NothingEmitted`, `BoundaryExpectation` (query constant; `WouldConflict`/`WouldNotConflict` fold their
+    event types into it); `Pending = true` → `Status.Pending`. **Values are compile-time constants only** —
+    `new T(…)` by ctor parameter name plus initializer assignments, `Specify<T>().With(x => x.M, c)` / `.With("M", c)`,
+    `Tagged(v, …)`'s inner value; enums by member name, `NULL` for null — and a variable or `Guid.NewGuid()` is left out;
+    the one exception is `TimeAdvances.By`, which takes the argument's source text (a span is never a constant). Off
+    the body: an arranging command, `Document` (a `GivenReceived` and an asserted document look alike), `Aggregate`
+    alone, `Clock`/`Tenant`/`Actor` (no vocabulary attribute says them yet). An empty body (nothing stated, not
+    pending) is not emitted. The two attributes are core's (`EventModelRoleAttribute.cs`): `ActKind` mirrors
+    `SpecificationActKind` by member name and `OutcomeKind` names the refusal kinds (`Refusal`/`ValidationRefusal`/
+    `ProblemDetailsRefusal`/`NotFoundRefusal` → `SpecificationRefusalKind`); `StatesEventModel` counts an outcome
+    attribute, so such a method is preview vocabulary too. **WolverineFx.Bobcat's vocabulary does not declare them yet**
+    — that is the Wolverine follow-up; until it does a real suite's body carries givens, the act, events, read
+    models and messages but no refusals or boundaries. **Rungs:** the generated source stays Declared (its default
+    provenance), so in `bobcat ui` two Declared halves union by identity and the FIRST entry's body wins, the other
+    side's filling a body-less entry (`carrySpecificationBodies`); "Specified replaces Declared" happens through
+    `EventModelSpecifications.Link` (the manifest join in Wolverine's `describe-event-model --specs`), where the
+    Specified LIST wins the role outright — a board example no spec answers drops off the linked slice with a
+    `SourceDisagreement` on `Specifications`, as a body-less link always did (#995). Whether the
+    generated source should claim its `Specifications` role as Specified is open (it would also turn a differing
+    link list into a disagreement hotspot). Tests: `SpecificationBodyTests` (generator), `SpecificationBodyMappingTests`
+    (import: `Scenarios.SpecificationBodies.ToBody`/`ToScenario`, the writer's `LinksToSpecification(identity, body)`
+    with collection expressions and `using System.Collections.Generic;` when a body has values, the `--url` mapper),
+    `EventModelStoreTests` (the console's merge). The bridge JSON pin gained `body`.
   - **`TriggeredBy` on `[BobcatSlice]` / `[BobcatSpec]` is the trigger label** (#463), read like
     `Pending` rather than as a tag (no second copy of `GeneratorSliceTags` to keep in step). Method
     beats class regardless of fold order (#258, via `TriggerLabelDeclaredOnScenario`); a method

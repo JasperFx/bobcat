@@ -28,7 +28,14 @@ public class BookingModel : EventModelDefinition
             .StartsStream<Appointment>()
             .Emits<HomeCheckAppointmentProposed>()
             .OnStream<Appointment>()
-            .LinksToSpecification("ProposeHomeCheckAppointment/home check proposed");
+            .LinksToSpecification("ProposeHomeCheckAppointment/home check proposed", new SpecificationBody
+            {
+                Act = SpecificationActDescriptor.MessageReceived("ProposeHomeCheckAppointment"),
+                Outcomes =
+                [
+                    SpecificationOutcomeDescriptor.EventEmitted("HomeCheckAppointmentProposed"),
+                ],
+            });
 
         // From chapter 'Booking', actor 'System'.
         // ⚠ inferred: starts the Appointment stream — no example gives it an earlier Appointment event; 'Appointment' is the subject 3 of its 3 events share.
@@ -38,7 +45,14 @@ public class BookingModel : EventModelDefinition
             .StartsStream<Appointment>()
             .Emits<FosterHandoverAppointmentProposed>()
             .OnStream<Appointment>()
-            .LinksToSpecification("ProposeFosterHandoverAppointment/foster proposed");
+            .LinksToSpecification("ProposeFosterHandoverAppointment/foster proposed", new SpecificationBody
+            {
+                Act = SpecificationActDescriptor.MessageReceived("ProposeFosterHandoverAppointment"),
+                Outcomes =
+                [
+                    SpecificationOutcomeDescriptor.EventEmitted("FosterHandoverAppointmentProposed"),
+                ],
+            });
 
         // #region confirm-appointment
         // From chapter 'Booking', actor 'Member'.
@@ -46,7 +60,18 @@ public class BookingModel : EventModelDefinition
         model.Command<ConfirmAppointment>()
             .Emits<AppointmentConfirmed>()
             .OnStream<Appointment>()
-            .LinksToSpecification("ConfirmAppointment/confirmed");
+            .LinksToSpecification("ConfirmAppointment/confirmed", new SpecificationBody
+            {
+                GivenEvents =
+                [
+                    new GivenEventDescriptor("HomeCheckAppointmentProposed"),
+                ],
+                Act = SpecificationActDescriptor.MessageReceived("ConfirmAppointment"),
+                Outcomes =
+                [
+                    SpecificationOutcomeDescriptor.EventEmitted("AppointmentConfirmed"),
+                ],
+            });
         // #endregion confirm-appointment
 
         // From chapter 'Booking', actor 'Staff'.
@@ -54,7 +79,18 @@ public class BookingModel : EventModelDefinition
         model.Command<CancelAppointment>()
             .Emits<AppointmentCancelled>()
             .OnStream<Appointment>()
-            .LinksToSpecification("CancelAppointment/cancelled");
+            .LinksToSpecification("CancelAppointment/cancelled", new SpecificationBody
+            {
+                GivenEvents =
+                [
+                    new GivenEventDescriptor("AppointmentConfirmed"),
+                ],
+                Act = SpecificationActDescriptor.MessageReceived("CancelAppointment"),
+                Outcomes =
+                [
+                    SpecificationOutcomeDescriptor.EventEmitted("AppointmentCancelled"),
+                ],
+            });
 
         // The fields the board declares, so the model carries them before the code does (jasperfx#1299).
         // Once a type has members, what the code says wins; a field declared here that the code lacks is a hotspot.

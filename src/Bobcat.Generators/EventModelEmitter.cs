@@ -189,7 +189,8 @@ internal static class EventModelEmitter
         /// <c>ReadsFrom</c> on anything else — before a command, a stored document is a lookup it decides against.
         /// </summary>
         public readonly List<string> ArrangedReadModels = new();
-        public readonly List<(string Identity, List<string> Types)> Specifications = new();
+        /// <summary>Each specification: its identity, its resolved types, and its body (bobcat#861) when the test states one.</summary>
+        public readonly List<(string Identity, List<string> Types, SpecificationBodies.Body? Body)> Specifications = new();
         public readonly List<string> PendingSpecifications = new();
     }
 
@@ -426,7 +427,7 @@ internal static class EventModelEmitter
             // claiming an identity the model lacks) and the slice it names is not a hole (a
             // declared behaviour no test covers). It is one declaration, not yet answered.
             if (scenario.Pending) slice.PendingSpecifications.Add(identity);
-            else slice.Specifications.Add((identity, roles.ResolvedTypes()));
+            else slice.Specifications.Add((identity, roles.ResolvedTypes(), scenario.Body is { IsEmpty: false } ? scenario.Body : null));
         }
     }
 
@@ -521,7 +522,7 @@ internal static class EventModelEmitter
     /// </summary>
     internal sealed class Contract
     {
-        public static readonly Contract Latest = new() { Query = true, RouteName = true, Bridge = true };
+        public static readonly Contract Latest = new() { Query = true, RouteName = true, Bridge = true, Body = true };
 
         public bool Query;
         public bool RouteName;
@@ -532,6 +533,13 @@ internal static class EventModelEmitter
         /// compiling.
         /// </summary>
         public bool Bridge;
+
+        /// <summary>
+        /// Whether the compilation's JasperFx has <c>SpecificationDescriptor.Body</c> (jasperfx#1300, 3.18), so each
+        /// specification's body (bobcat#861) can ride the descriptor. Probed, so a consumer on an older JasperFx
+        /// keeps compiling.
+        /// </summary>
+        public bool Body;
     }
 
     /// <summary>The type the publishing bridge registers with (bobcat#744).</summary>
@@ -734,7 +742,7 @@ internal static class EventModelEmitter
         if (readsFrom.Count > 0)
             sb.AppendLine($"            ReadsFrom = {typeDescriptorList(readsFrom)},");
         sb.AppendLine($"            PublishedMessages = {typeDescriptorList(slice.Messages)},");
-        sb.AppendLine($"            Specifications = {specifications(slice)},");
+        sb.AppendLine($"            Specifications = {specifications(slice, contract)},");
         sb.AppendLine($"            Hotspots = {hotspots(slice)}");
         sb.AppendLine("        };");
         return sb.ToString();
@@ -805,13 +813,15 @@ internal static class EventModelEmitter
         return null;
     }
 
-    private static string specifications(SliceModel slice)
+    private static string specifications(SliceModel slice, Contract contract)
     {
         if (slice.Specifications.Count == 0)
             return $"global::System.Array.Empty<global::{Ns}.SpecificationDescriptor>()";
 
+        // bobcat#861: the body rides the descriptor only where this JasperFx has the member
         var items = slice.Specifications.Select(spec =>
-            $"new global::{Ns}.SpecificationDescriptor({literal(spec.Identity)}, {typeDescriptorList(spec.Types)})");
+            $"new global::{Ns}.SpecificationDescriptor({literal(spec.Identity)}, {typeDescriptorList(spec.Types)})"
+            + (contract.Body && spec.Body is not null ? $" {{ Body = {SpecificationBodies.Emit(spec.Body)} }}" : ""));
         return $"new global::{Ns}.SpecificationDescriptor[] {{ {string.Join(", ", items)} }}";
     }
 
