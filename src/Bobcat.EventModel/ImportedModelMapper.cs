@@ -136,9 +136,10 @@ public static class ImportedModelMapper
         IReadOnlyList<TypeDescriptor> types(List<string> names) => names.Select(type).ToList();
 
         var feature = slice.Specifications?.Feature ?? slice.Name;
+        // bobcat#861: the example rides the link as its body, named as the generated definition names it
         var specifications = slice.Specifications?.Scenarios
             .Where(x => !string.IsNullOrWhiteSpace(x.Name))
-            .Select(x => new SpecificationDescriptor($"{feature}/{x.Name}"))
+            .Select(x => new SpecificationDescriptor($"{feature}/{x.Name}") { Body = x.Model is { } example ? CSharpModelWriter.BodyOf(example) : null })
             .ToList() ?? [];
 
         // bobcat#849: what the generated Decides / Reads…By / UntaggedProjection calls build

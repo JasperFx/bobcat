@@ -145,6 +145,12 @@ internal static class MarkerCommentSpecs
         public ProjectedRoles.Reading Roles = new();
 
         /// <summary>
+        /// What the test gives, does and expects (bobcat#861), read off the same vocabulary calls as
+        /// <see cref="Roles"/> once a bound command was adopted; emitted as the specification's body.
+        /// </summary>
+        public SpecificationBodies.Body Body = new();
+
+        /// <summary>
         /// The scenario vocabulary calls in the test body (bobcat#625), for the preview only — they are
         /// not planned steps, because nothing numbers them for the recorder.
         /// </summary>
@@ -237,7 +243,7 @@ internal static class MarkerCommentSpecs
                 OpensRecording = featuresRecord || HasScenarioAttribute(declaration) || HasScenarioAttribute(method),
                 DeclaredAsSpec = method.AttributeLists.SelectMany(list => list.Attributes)
                     .Any(a => IsSpecAttribute(ShortName(a.Name.ToString()))),
-                Pending = isPending(method),
+                Pending = IsPending(method),
                 Rows = SpecRowConstants.Read(method, ctx.SemanticModel, ct)
             };
 
@@ -266,6 +272,7 @@ internal static class MarkerCommentSpecs
             // bobcat#681: [BobcatSpec(typeof(AddBook))] over an act that names no command but passes an AddBook
             var boundSlice = GeneratorSliceTags.Slice(scenario.Tags.Count > 0 ? scenario.Tags : spec.Tags);
             scenario.Roles.AdoptBoundCommand(boundSlice);
+            scenario.Body = SpecificationBodies.Read(method, ctx.SemanticModel, scenario.Roles, scenario.Pending, ct);
             if (scenario.Roles.WrappedAct is { } wrapped)
             {
                 spec.Problems.Add(new MarkedProblem
@@ -527,7 +534,7 @@ internal static class MarkerCommentSpecs
     /// <see cref="GeneratorSliceTags"/> would have meant a new tag to carry something no slice has an
     /// opinion about.
     /// </remarks>
-    private static bool isPending(MemberDeclarationSyntax node)
+    internal static bool IsPending(MemberDeclarationSyntax node)
         => node.AttributeLists
             .SelectMany(list => list.Attributes)
             .Where(a => IsSpecAttribute(ShortName(a.Name.ToString())))
@@ -538,7 +545,7 @@ internal static class MarkerCommentSpecs
 
     /// <summary>
     /// <c>TriggeredBy = "…"</c> on this member's <c>[BobcatSlice]</c> or <c>[BobcatSpec]</c> (bobcat#463).
-    /// Read on its own rather than as a tag, like <see cref="isPending"/>: it is prose for the canvas, and
+    /// Read on its own rather than as a tag, like <see cref="IsPending"/>: it is prose for the canvas, and
     /// routing it through <see cref="GeneratorSliceTags"/> would add a tag to carry something no slice
     /// grouping reads.
     /// </summary>
@@ -571,7 +578,7 @@ internal static class MarkerCommentSpecs
     /// <summary>
     /// <c>Name = "…"</c> on this method's <c>[BobcatSpec]</c> (bobcat#489). Read with the semantic model
     /// so a <c>const</c> or a <c>nameof</c> works, with the literal as the fallback for a compilation
-    /// that cannot bind the attribute — matched by name, like <see cref="isPending"/>, because the
+    /// that cannot bind the attribute — matched by name, like <see cref="IsPending"/>, because the
     /// generator references no runner.
     /// </summary>
     private static string? explicitNameOf(MethodDeclarationSyntax method, SemanticModel model, CancellationToken ct)

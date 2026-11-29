@@ -658,8 +658,23 @@ list read model instead of hard-coding `WhenReceived`.
 
 Three decisions of record: a list read model's rows are the **exact set, in any order**; an empty list
 (`expectEmptyList`) is "no items", not "nothing asserted"; and a source with its own match mode (prooph
-board's `match`) is honoured when present. The record is shaped to project onto JasperFx's
-`SpecificationDescriptor` later, so a console can draw a declared slice's examples before any spec exists.
+board's `match`) is honoured when present.
+
+**The example rides the definition as the specification's body** (bobcat#861, JasperFx 3.18). Each link the
+import writes carries the example itself -- `LinksToSpecification("RegisterUser/registers", new SpecificationBody
+{ … })` over JasperFx's `SpecificationActDescriptor` and `SpecificationOutcomeDescriptor` factories -- and the
+`--url` push carries the same body on each `SpecificationDescriptor`, so a console draws a declared slice's
+given/when/then under it before any spec file exists. The mapping is one to one: each act and outcome above is the
+JasperFx kind of the same name, the body's one `Subject` stands in for the message, HTTP body, read model or event,
+the status, rule, note, clock, tenant and actor go by name, and the values stay the board's text. Types are named
+as the stubs are (`UserRegistered`, not `User Registered`); reasons, rules and values are never renamed. A body
+with values writes dictionaries, so the definition gains `using System.Collections.Generic;` -- a re-import adds the
+using to an older definition when a new slice needs it. Once specifications exist, the join (`EventModelSpecifications.Link`,
+below) puts their bodies on the Specified rung, which wins the slice's whole link list: a spec's own body replaces
+the board's for the same identity, and an example the board has that no spec answers is reported as a disagreement
+over the links, exactly as a body-less `LinksToSpecification` was before. In `bobcat ui`, where a run's spec half
+and an import's push both arrive as declared halves, the two lists union by identity and the first half pushed
+keeps its body for an identity both carry.
 
 **What the EM Spec export adds over emlang.** A step is resolved to its element by `linkedId`/`id`, following
 a linked copy to its origin, before its title is read. A command's `apiEndpoint` makes the act an HTTP
@@ -854,13 +869,29 @@ them the same way.
 A spec class bound with `[BobcatSlice(SliceType = typeof(ReviewVolunteerApplication))]` (or
 `SliceName = "…"` where no type bears the slice's name) lets the IDE navigate from the spec to its
 slice. Bobcat.Generators also writes a manifest of every `[BobcatFeature]` test as a JasperFx
-`SpecificationBindingDescriptor`: its `{Feature}/{Scenario}` identity, and the command its first
-`When…(Specify<T>()…)` or `When…(new T(…))` sends, or the slice `[BobcatSlice]` names. The manifest is
-marked with JasperFx's `[assembly: SpecificationManifest(…)]`, so it can be read without referencing
-Bobcat: `JasperFx.Events.EventModeling.SpecificationManifest.In(assembly)`, or `.Load(path)` for an
-assembly on disk (Bobcat's own `SpecificationBindings.In` was removed in 1.0.0-rc.2). JasperFx's
+`SpecificationBindingDescriptor`: its `{Feature}/{Scenario}` identity, and the command its last
+`When…(Specify<T>()…)` or `When…(new T(…))` sends, or the slice `[BobcatSlice]` or `[BobcatSpec(typeof(…))]`
+names. The manifest is marked with JasperFx's `[assembly: SpecificationManifest(…)]`, so it can be read
+without referencing Bobcat: `JasperFx.Events.EventModeling.SpecificationManifest.In(assembly)`, or `.Load(path)`
+for an assembly on disk (Bobcat's own `SpecificationBindings.In` was removed in 1.0.0-rc.2). JasperFx's
 `EventModelSpecifications.Link` joins those onto an assembled Event Model by command type (and domain,
 for a command several modules handle), so an `EventModelDefinition` needs no `LinksToSpecification`.
+
+Since Bobcat 1.3 (bobcat#861, on JasperFx 3.18) each binding also carries the specification's **body** -- what
+the test gives, does and expects, read off the same `[EventModelRole]` / `[EventModelTrigger]` /
+`[EventModelAct]` vocabulary calls that put the spec on the model -- and the generated Event Model source
+carries it on each `SpecificationDescriptor`, so a console draws the real spec's steps beside its verdict. A
+step's values are the compile-time constants its arguments carry (`new Deposit(id, 10m)` is `{ Amount: 10 }`,
+`Specify<Deposit>().With(x => x.Amount, 10m)` the same); a variable or a `Guid.NewGuid()` is left out rather than
+guessed. Two attributes on the scenario vocabulary say what no role can: `[EventModelAct(ActKind.TimeAdvances,
+From = nameof(duration))]` names the kind of an act that sends no command (time advancing, the scheduled messages
+executing, a message published, a foreign event arriving), and `[EventModelOutcome(OutcomeKind.Refusal,
+nameof(reason), Mentioning = nameof(mentioning))]` marks a `Then` step as a refusal (and its kind), nothing
+emitted, a consistency boundary, an event that would or would not conflict with it, or a message scheduled
+rather than sent. Without them the body still carries the given events, the context, a command or HTTP or read
+act, the emitted events, the read models and the caused messages; an act stating nothing of its kind
+(`WhenActing`) leaves the body's act unsaid, and a pending spec's body says `Pending`. WolverineFx.Bobcat's
+vocabulary declares them in its own release.
 
 Wolverine's `describe-event-model` (and the `event-model` export) runs that join: pass `--specs` the
 built spec assembly, once per spec project, and the model it describes carries each slice's

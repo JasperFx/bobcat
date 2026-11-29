@@ -446,4 +446,76 @@ public class EventModelStoreTests : IDisposable
         merged.GetProperty("slices").EnumerateArray().Single(s => s.GetProperty("name").GetString() == "RemindStudents")
             .GetProperty("schedule").GetProperty("cron").GetString().ShouldBe("0 9 * * MON");
     }
+
+    // ---- bobcat#861: specification bodies (jasperfx#1300) survive the store and the merge -------------------
+
+    [Fact]
+    public void a_specifications_body_rides_the_merge_and_a_body_less_entry_takes_the_other_sides()
+    {
+        // The import's half: the board's example as the Declared rung's body (what import-event-model --url pushes)
+        const string importHalf =
+            """
+            {
+              "name": "Courses",
+              "slices": [
+                {
+                  "name": "SubscribeStudent",
+                  "pattern": "Command",
+                  "specifications": [
+                    {
+                      "identity": "SubscribeStudent/a seat is taken",
+                      "resolvedTypes": [],
+                      "body": {
+                        "givenEvents": [{ "event": "CourseDefined", "values": { "capacity": "10" } }],
+                        "act": { "kind": "MessageReceived", "subject": "SubscribeStudent", "values": { "courseId": "c-1" } },
+                        "outcomes": [{ "kind": "EventEmitted", "subject": "StudentSubscribed" }]
+                      }
+                    },
+                    { "identity": "SubscribeStudent/a full course refuses", "resolvedTypes": [], "body": { "outcomes": [{ "kind": "Refusal", "reason": "Course is full", "refusalKind": "Refused" }] } }
+                  ]
+                }
+              ]
+            }
+            """;
+
+        // The spec half: the generated source carries the same identity with resolved types and no body
+        const string specsHalf =
+            """
+            {
+              "name": "Courses",
+              "slices": [
+                {
+                  "name": "SubscribeStudent",
+                  "specifications": [{ "identity": "SubscribeStudent/a seat is taken", "resolvedTypes": [{ "name": "SubscribeStudent", "fullName": "Courses.SubscribeStudent", "assemblyName": "Courses" }] }]
+                }
+              ]
+            }
+            """;
+
+        // Both halves sit on the Declared rung, so the identity-keyed union keeps the FIRST entry per identity; the
+        // specs half is pushed first so that entry is the body-less one, and the merge has a body to carry onto it
+        var store = new EventModelStore(_dataPath);
+        store.TryStore(specsHalf, "specs").ShouldBeNull();
+        store.TryStore(importHalf, "import").ShouldBeNull();
+
+        var merged = JsonDocument.Parse(store.Read()!).RootElement;
+        var specifications = merged.GetProperty("slices")[0].GetProperty("specifications").EnumerateArray().ToList();
+        specifications.Count.ShouldBe(2);
+
+        // The entry the specs stamped (with its resolved types) took the import's body for the same identity
+        var seat = specifications.Single(x => x.GetProperty("identity").GetString() == "SubscribeStudent/a seat is taken");
+        seat.GetProperty("resolvedTypes").GetArrayLength().ShouldBe(1);
+        var body = seat.GetProperty("body");
+        body.GetProperty("act").GetProperty("kind").GetString().ShouldBe("MessageReceived");
+        body.GetProperty("act").GetProperty("values").GetProperty("courseId").GetString().ShouldBe("c-1");
+        body.GetProperty("givenEvents")[0].GetProperty("event").GetString().ShouldBe("CourseDefined");
+        body.GetProperty("outcomes")[0].GetProperty("subject").GetString().ShouldBe("StudentSubscribed");
+
+        // The example only the board had keeps its body, and the renderer's PascalCase enum names are kept
+        specifications.Single(x => x.GetProperty("identity").GetString() == "SubscribeStudent/a full course refuses")
+            .GetProperty("body").GetProperty("outcomes")[0].GetProperty("refusalKind").GetString().ShouldBe("Refused");
+
+        // No hotspot: a body is an example, never a disagreement
+        merged.GetProperty("slices")[0].GetProperty("hotspots").GetArrayLength().ShouldBe(0);
+    }
 }

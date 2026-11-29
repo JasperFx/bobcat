@@ -264,14 +264,17 @@ public class BobcatGenerator : IIncrementalGenerator
             var descriptor = compilation.GetTypeByMetadataName(SpecificationManifest.GateTypeName);
             var visible = descriptor != null
                           && compilation.GetTypeByMetadataName(SpecificationManifest.ManifestAttributeName) != null;
-            return (Visible: visible, CarriesResolvedTypes: visible && descriptor!.GetMembers("ResolvedTypes").Length > 0);
+            return (Visible: visible,
+                CarriesResolvedTypes: visible && descriptor!.GetMembers("ResolvedTypes").Length > 0,
+                // bobcat#861: and Body only on JasperFx 3.18+ (jasperfx#1300)
+                CarriesBody: visible && descriptor!.GetMembers("Body").Length > 0);
         });
 
         context.RegisterSourceOutput(specBindings.Collect().Combine(bindingContractVisible), (spc, pair) =>
         {
             var (features, contract) = pair;
             if (!contract.Visible || features.Length == 0) return;
-            spc.AddSource("BobcatSpecificationBindings.g.cs", SpecificationManifest.Emit(features, contract.CarriesResolvedTypes));
+            spc.AddSource("BobcatSpecificationBindings.g.cs", SpecificationManifest.Emit(features, contract.CarriesResolvedTypes, contract.CarriesBody));
         });
 
         // 3d. Collect [BobcatFeature] classes whose test bodies declare their steps as marker
@@ -433,6 +436,7 @@ public class BobcatGenerator : IIncrementalGenerator
                             Query = compilation.GetTypeByMetadataName("JasperFx.Events.EventModeling.SlicePattern")?.GetMembers("Query").Length > 0,
                             RouteName = compilation.GetTypeByMetadataName("JasperFx.Events.EventModeling.PublisherOrigin")?.GetMembers("HttpRouteName").Length > 0,
                             Bridge = compilation.GetTypeByMetadataName(EventModelEmitter.BridgeTypeName) != null,
+                            Body = compilation.GetTypeByMetadataName("JasperFx.Events.EventModeling.SpecificationDescriptor")?.GetMembers("Body").Length > 0,
                         }));
             }
         });

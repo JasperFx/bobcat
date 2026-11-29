@@ -4,6 +4,7 @@
 // set of reported guesses, so a wrong guess is a one-line edit here rather than a re-import.
 
 using System;
+using System.Collections.Generic;
 using JasperFx.Events.EventModeling;
 using Clinic;
 
@@ -23,7 +24,14 @@ public class SchedulingModel : EventModelDefinition
             .StartsStream<Appointment>()
             .Emits<AppointmentBooked>()
             .OnStream<Appointment>()
-            .LinksToSpecification("BookAppointment/books a visit")
+            .LinksToSpecification("BookAppointment/books a visit", new SpecificationBody
+            {
+                Act = SpecificationActDescriptor.MessageReceived("BookAppointment", new Dictionary<string, string> { ["patientEmail"] = "ann@example.com", ["slots"] = "1, 2" }),
+                Outcomes =
+                [
+                    SpecificationOutcomeDescriptor.EventEmitted("AppointmentBooked", new Dictionary<string, string> { ["patientEmail"] = "ann@example.com" }),
+                ],
+            })
             .Describe("A patient books a visit from the schedule page.")
             .Describe<BookAppointment>("Books one visit for a patient.");
 
