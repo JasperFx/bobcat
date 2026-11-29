@@ -40,6 +40,10 @@ public class ImportFixtureTests
         // --strong-typed-ids
         new("shop", "Shop", ["shop.yaml"], StrongTypedIds: true),
 
+        // bobcat#865: a re-import over the chained chapter default --strong-typed-ids writes
+        // (model.ForAggregate<Order>().IdentifiedBy<OrderId>();) reports nothing differing
+        new("shop-reimport", "Shop", ["shop.yaml", "shop.yaml"], StrongTypedIds: true),
+
         // A re-import: the second board gives an existing slice a new event
         new("noshow", "Shelter", ["noshow-v1.yaml", "noshow-v2.yaml"]),
 
