@@ -274,6 +274,43 @@ command, aggregate, events, read models and external systems in the usual lanes 
 
 ![The Event Model canvas](/images/bobcat-ui-event-model.png)
 
+### What a slice shows
+
+Beyond the lanes, the canvas draws what the model says about each slice, when the producer said it. A
+Bobcat 1.2 `import-event-model` of a dcb.events Playground model or a typed EM Spec board says most of
+it; an application declares the rest with JasperFx 3.17's fluent verbs (`Tag`, `Reads…By`, `Refuses`,
+`Actor`, `Every`, `FromScreen`, `Describe`, `Shape`).
+
+- **A consistency boundary.** A command that reads by tag decides inside a Dynamic Consistency
+  Boundary: its column gets a dotted rule and a pale wash, and its event cards carry the tags they are
+  tagged with as chips. Select the slice and a **Consistency boundary** panel appears under the canvas,
+  in the dcb.events shape: each read (a model or a projection, by which tag, from which command member),
+  the events it folds, the resulting query, the projections declared outside the boundary, and the ways
+  the command refuses.
+- **Who, when and through what.** The trigger card badges the slice's actor, and the filter bar offers
+  one chip per actor. A scheduled automation's header says its cadence (`every 5m`, `cron 0 9 * * MON`).
+  A named screen is a card of its own in the wireframe lane. A description, of a slice or of an element,
+  shows on hover.
+- **Fields.** Select a card whose type has a shape and a **Fields** panel lists its fields with their
+  flags (identity, tag, generated, pii) and mappings. Pick a field and its trail lights up across the
+  slice: the cards whose type carries the field, or that its mapping points at, stay lit and the rest
+  fall back. A field nothing in the model supplies is marked `?`, and the slice header carries the count
+  of those questions.
+
+Click a slice and the drawer lists the specifications bound to it, each with its outcome in the
+selected run and the types it touched, and puts the same facts beside them: the slice's description,
+its actor, schedule and screen, the reads inside its boundary, and the reasons it declares it refuses.
+A specification that refused the command for a reason the slice does not declare says so under that
+specification. On the canvas, a card whose type a bound specification touched in the selected run wears
+a small ✓, with the specifications that touched it on its tooltip.
+
+<!-- JEREMY: the ✓ badge is Bobcat's use of the renderer's 0.17.0 card-badge slot — run evidence per
+card, the per-card half of the drawer's "touched" list. If you would rather the canvas stay as it was,
+the slot is the one `template #card-badge` block in EventModelPage.vue. -->
+
+A model from a producer below JasperFx.Events 3.17 carries none of these members and draws exactly as it
+did before.
+
 ### Getting a model onto it
 
 A push names a **model** and a **source**, and the canvas merges every source naming the same model,

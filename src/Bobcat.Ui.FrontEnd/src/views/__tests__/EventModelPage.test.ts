@@ -38,6 +38,70 @@ function descriptor(): EventModelDescriptor {
   }
 }
 
+/**
+ * A dcb.events-shaped command (jasperfx#1297) with the structure (jasperfx#1298) and field (jasperfx#1299)
+ * members: what Bobcat 1.2.0's importer pushes for a Playground model or a typed EM Spec board.
+ */
+function coursesDescriptor(): EventModelDescriptor {
+  const type = (name: string) => ({ name, fullName: `Courses.${name}` })
+  return {
+    name: 'Courses',
+    tags: [{ name: 'courseId' }, { name: 'studentId' }],
+    shapes: [
+      {
+        type: type('StudentSubscribed'),
+        fields: [
+          { name: 'CourseId', type: type('String'), tag: 'courseId' },
+          { name: 'Seat', type: type('Int32') },
+        ],
+      },
+    ],
+    incompleteInformation: [
+      {
+        origin: 'IncompleteInformation',
+        text: 'StudentSubscribed.Seat comes from nowhere the model can see',
+        sliceName: 'SubscribeStudent',
+        field: 'StudentSubscribed.Seat',
+      },
+    ],
+    slices: [
+      {
+        name: 'SubscribeStudent',
+        pattern: 'Command',
+        description: 'A student takes a seat on a course.',
+        screen: 'Course catalogue',
+        actor: { name: 'Student', requiredRoles: ['student'] },
+        eventTags: [{ event: type('StudentSubscribed'), tags: ['courseId', 'studentId'] }],
+        reads: [{ kind: 'Projection', type: type('CourseCapacity'), tag: 'courseId', member: 'CourseId' }],
+        untaggedProjections: [type('TotalCourses')],
+        rejectionReasons: ['Course is full'],
+        elements: [
+          { id: 'SubscribeStudent/Command', kind: 'Command', lane: 'Command', label: 'SubscribeStudent', type: type('SubscribeStudent') },
+          { id: 'SubscribeStudent/Event', kind: 'Event', lane: 'EventStream', label: 'StudentSubscribed', type: type('StudentSubscribed') },
+        ],
+        edges: [{ fromId: 'SubscribeStudent/Command', toId: 'SubscribeStudent/Event' }],
+        specifications: [{ identity: 'Subscribing/an archived course refuses', resolvedTypes: [] }],
+        hotspots: [
+          {
+            origin: 'UndeclaredRejection',
+            text: 'Course is archived',
+            specificationIdentity: 'Subscribing/an archived course refuses',
+          },
+        ],
+      },
+      {
+        name: 'RemindStudents',
+        pattern: 'Automation',
+        triggerKind: 'JobScheduler',
+        schedule: { kind: 'Cron', cron: '0 9 * * MON' },
+        elements: [],
+        edges: [],
+        specifications: [],
+      },
+    ],
+  }
+}
+
 function seedStores() {
   const model = useEventModelStore()
   model.descriptor = descriptor()
@@ -221,6 +285,26 @@ describe('EventModelPage', () => {
     const violations = wrapper.findAll('[data-testid="pattern-violation"]')
     expect(violations).toHaveLength(1)
     expect(violations[0]!.text()).toContain('emits WalletRead')
+  })
+
+  it('marks the cards a bound specification touched in the run (the card-badge slot, 0.17.0)', async () => {
+    seedStores()
+    const model = useEventModelStore()
+    // A second card the run never reached, so the badge is seen to be per card and not per slice.
+    model.descriptor!.slices![0]!.elements!.push({
+      id: 'CreditWallet/Event/Wallets.WalletCredited',
+      kind: 'Event',
+      lane: 'EventStream',
+      label: 'WalletCredited',
+      type: { name: 'WalletCredited', fullName: 'Wallets.WalletCredited' },
+    })
+    const wrapper = await mountPage()
+
+    const badges = wrapper.findAll('[data-testid="touched-badge"]')
+    expect(badges).toHaveLength(1)
+    expect(badges[0]!.attributes('title')).toContain('Wallet/Crediting a wallet')
+    // On the command card, whose type the spec touched; not on the event card, which it did not.
+    expect(badges[0]!.element.closest('.em-card')?.getAttribute('data-kind')).toBe('Command')
   })
 
   it('says so when nothing has been published', async () => {
@@ -459,5 +543,77 @@ describe('EventModelPage — which model, and where it came from (#799)', () => 
     expect(wrapper.find('[data-testid="event-model-unknown"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="event-model-absent"]').exists()).toBe(false)
     expect(modelSwitcher(wrapper)).toBeDefined()
+  })
+})
+
+/**
+ * bobcat#859 — the round-two descriptor members (jasperfx#1297–#1299) on the canvas and in the drawer. The
+ * canvas's own drawing of them is pinned in @jasperfx/event-model-vue 0.18.0; the page's part is that the
+ * descriptor reaches it whole, and that the drawer puts the same facts beside the specifications.
+ */
+describe('EventModelPage — what the slice says of itself (0.18.0)', () => {
+  async function openCourses(sliceName: string) {
+    const model = useEventModelStore()
+    model.descriptor = coursesDescriptor()
+    model.status = 'loaded'
+    const wrapper = await mountPage()
+    await wrapper.find(`[data-slice="${sliceName}"] .em-slice-name`).trigger('click')
+    return wrapper
+  }
+
+  it('draws a command that reads by tag as a DCB slice, its events with tag chips', async () => {
+    const wrapper = await openCourses('SubscribeStudent')
+
+    expect(wrapper.find('[data-slice="SubscribeStudent"]').attributes('data-dcb')).toBe('true')
+    const chips = wrapper.findAll('[data-testid="card-tags"] .em-tag')
+    expect(chips.map((c) => c.attributes('data-tag'))).toEqual(['courseId', 'studentId'])
+    // The boundary panel the renderer puts under the canvas for the selected slice.
+    expect(wrapper.find('[data-testid="consistency-boundary"]').exists()).toBe(true)
+  })
+
+  it('the drawer says who, through what, and what the command reads and refuses', async () => {
+    const wrapper = await openCourses('SubscribeStudent')
+    const drilldown = wrapper.find('[data-testid="slice-drilldown"]')
+
+    expect(drilldown.find('[data-testid="slice-description"]').text()).toBe('A student takes a seat on a course.')
+    expect(drilldown.find('[data-testid="slice-actor"]').text()).toContain('Student')
+    expect(drilldown.find('[data-testid="slice-actor"]').attributes('title')).toBe('Student — requires student')
+    expect(drilldown.find('[data-testid="slice-screen"]').text()).toContain('Course catalogue')
+    expect(drilldown.find('[data-testid="slice-schedule"]').exists()).toBe(false)
+
+    expect(drilldown.find('[data-testid="dcb-marker"]').exists()).toBe(true)
+    const reads = drilldown.findAll('[data-testid="boundary-read"]')
+    expect(reads).toHaveLength(1)
+    expect(reads[0]!.text()).toBe('reads projection CourseCapacity by courseId from CourseId')
+    expect(drilldown.find('[data-testid="boundary-untagged"]').text()).toContain('TotalCourses')
+    expect(drilldown.find('[data-testid="slice-refusals"]').text()).toContain('Course is full')
+  })
+
+  it('a refusal a specification met that the slice does not declare sits beside that spec', async () => {
+    const wrapper = await openCourses('SubscribeStudent')
+
+    const spec = wrapper.find('[data-spec="Subscribing/an archived course refuses"]')
+    const undeclared = spec.findAll('[data-testid="undeclared-rejection"]')
+    expect(undeclared).toHaveLength(1)
+    expect(undeclared[0]!.text()).toContain('Course is archived')
+  })
+
+  it("the model's questions about the slice's fields are listed", async () => {
+    const wrapper = await openCourses('SubscribeStudent')
+
+    const questions = wrapper.findAll('[data-testid="field-question"]')
+    expect(questions).toHaveLength(1)
+    expect(questions[0]!.text()).toContain('StudentSubscribed.Seat')
+  })
+
+  it('a scheduled automation shows its cadence, and nothing a command would', async () => {
+    const wrapper = await openCourses('RemindStudents')
+    const drilldown = wrapper.find('[data-testid="slice-drilldown"]')
+
+    expect(drilldown.find('[data-testid="slice-schedule"]').text()).toBe('cron 0 9 * * MON')
+    expect(drilldown.find('[data-testid="slice-boundary"]').exists()).toBe(false)
+    expect(drilldown.find('[data-testid="slice-refusals"]').exists()).toBe(false)
+    expect(drilldown.find('[data-testid="slice-description"]').exists()).toBe(false)
+    expect(drilldown.find('[data-testid="field-question"]').exists()).toBe(false)
   })
 })

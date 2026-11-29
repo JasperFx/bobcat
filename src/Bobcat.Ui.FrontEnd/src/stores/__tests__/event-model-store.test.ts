@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import type { EventModelDescriptor } from '@jasperfx/event-model-vue'
-import { eventModelUrl, outcomesFor, sourceOrigin, undeclaredTouches, useEventModelStore } from '../event-model-store'
+import {
+  eventModelUrl,
+  outcomesFor,
+  sourceOrigin,
+  touchedBy,
+  undeclaredRejectionsOf,
+  undeclaredTouches,
+  useEventModelStore,
+} from '../event-model-store'
 import type { ScenarioState } from '../runs-store'
 
 function descriptor(): EventModelDescriptor {
@@ -182,5 +190,71 @@ describe('event-model store — several models', () => {
     await store.loadModels(async () => jsonResponse(500))
 
     expect(store.listing?.preferred).toBe('A')
+  })
+})
+
+// bobcat#859 — the round-two members the drawer and the card badge read.
+describe('undeclaredRejectionsOf (jasperfx#1297)', () => {
+  const slice = () => ({
+    name: 'SubscribeStudent',
+    rejectionReasons: ['Course is full'],
+    hotspots: [
+      { origin: 'UndeclaredRejection' as const, text: 'Course is archived', specificationIdentity: 'Subscribing/archived' },
+      { origin: 'UndeclaredRejection' as const, text: 'Student is banned', specificationIdentity: 'Subscribing/banned' },
+      { origin: 'UndeclaredRejection' as const, text: 'No seat left', specificationIdentity: null },
+      { origin: 'PendingSpecification' as const, text: 'pending', specificationIdentity: 'Subscribing/archived' },
+    ],
+  })
+
+  it('picks the undeclared refusals about one specification', () => {
+    expect(undeclaredRejectionsOf(slice(), 'Subscribing/archived').map((h) => h.text)).toEqual(['Course is archived'])
+    expect(undeclaredRejectionsOf(slice(), 'Subscribing/banned').map((h) => h.text)).toEqual(['Student is banned'])
+  })
+
+  it('is empty for a spec nothing names, and for no slice', () => {
+    expect(undeclaredRejectionsOf(slice(), 'Subscribing/full')).toEqual([])
+    expect(undeclaredRejectionsOf({ name: 'X' }, 'Subscribing/full')).toEqual([])
+    expect(undeclaredRejectionsOf(null, 'Subscribing/full')).toEqual([])
+  })
+})
+
+describe('touchedBy (the card-badge slot, 0.17.0)', () => {
+  const slice = descriptor().slices![0]!
+  const command = slice.elements![0]!
+  const event = slice.elements![1]!
+
+  it('names the bound specs whose run evidence touched the card’s type', () => {
+    const scenarios = {
+      'Wallet/Crediting a wallet': scenario({
+        uid: 'Wallet/Crediting a wallet',
+        touchedTypes: [{ name: 'CreditWallet', fullName: 'Wallets.CreditWallet', assemblyName: 'W' }],
+      }),
+      'Wallet/Crediting fails': scenario({
+        uid: 'Wallet/Crediting fails',
+        touchedTypes: [
+          { name: 'CreditWallet', fullName: 'Wallets.CreditWallet', assemblyName: 'W' },
+          { name: 'WalletCredited', fullName: 'Wallets.WalletCredited', assemblyName: 'W' },
+        ],
+      }),
+    }
+    expect(touchedBy(slice, command, scenarios)).toEqual(['Wallet/Crediting a wallet', 'Wallet/Crediting fails'])
+    expect(touchedBy(slice, event, scenarios)).toEqual(['Wallet/Crediting fails'])
+  })
+
+  it('names nothing for a card with no type, a spec the run never reached, or a spec another slice binds', () => {
+    const scenarios = {
+      'Wallet/Crediting a wallet': scenario({
+        uid: 'Wallet/Crediting a wallet',
+        touchedTypes: [{ name: 'CreditWallet', fullName: 'Wallets.CreditWallet', assemblyName: 'W' }],
+      }),
+      'Other/spec': scenario({
+        uid: 'Other/spec',
+        touchedTypes: [{ name: 'CreditWallet', fullName: 'Wallets.CreditWallet', assemblyName: 'W' }],
+      }),
+    }
+    expect(touchedBy(slice, { ...command, type: null }, scenarios)).toEqual([])
+    expect(touchedBy(slice, event, scenarios)).toEqual([])
+    expect(touchedBy(slice, command, {})).toEqual([])
+    expect(touchedBy(slice, command, scenarios)).toEqual(['Wallet/Crediting a wallet'])
   })
 })
