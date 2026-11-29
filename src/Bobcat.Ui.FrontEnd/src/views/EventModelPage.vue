@@ -17,6 +17,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   EventModelView,
+  consistencyBoundaryFor,
+  questionsFor,
+  scheduleLabel,
   viewportFromQuery,
   viewportToQuery,
   type EventModelElement,
@@ -30,6 +33,8 @@ import {
   patternViolationsOf,
   sliceFor,
   sourceOrigin,
+  touchedBy,
+  undeclaredRejectionsOf,
   undeclaredTouches,
   useEventModelStore,
   type EventModelSourceSummary
@@ -117,6 +122,21 @@ const sliceOutcomes = computed(() =>
   evidenceRun.value?.eventsLoaded ? outcomesFor(model.descriptor, evidenceRun.value.scenarios) : undefined
 )
 
+/**
+ * Run evidence on a card (the renderer's `card-badge` slot, 0.17.0): the bound specifications that touched
+ * the card's type in the evidence run. The slice header already says whether the specs passed; this says
+ * which cards they reached, which is the per-card half of the drill-down's "touched" list. Nothing until
+ * the run's events are loaded, so a card is never marked from a run the page has not read.
+ */
+function touchedIdentities(slice: EventModelSliceDescriptor, element: EventModelElement): string[] {
+  const run = evidenceRun.value
+  return run?.eventsLoaded ? touchedBy(slice, element, run.scenarios) : []
+}
+
+function touchedTitle(identities: string[]): string {
+  return `touched in this run by ${identities.join(', ')}`
+}
+
 // ---------------------------------------------------------------- drill-down
 
 const drilled = ref<EventModelSliceDescriptor | null>(null)
@@ -178,6 +198,32 @@ const boundSpecs = computed<BoundSpec[]>(() =>
     }
   })
 )
+
+// ---------------------------------------------------------------- what the slice says of itself (0.18.0)
+//
+// The round-two descriptor members (jasperfx#1297–#1299) the drawer puts beside the specs. The canvas
+// draws the same facts on the cards and in its own panels; here they sit next to the specifications that
+// are evidence for them, which is what the drawer is for.
+
+/** The consistency boundary a command slice's reads imply, or null when the slice is not inside one. */
+const boundary = computed(() => (drilled.value ? consistencyBoundaryFor(model.descriptor, drilled.value) : null))
+
+/** The ways the command declares it refuses. Read off the slice, not the boundary: a single-stream command refuses too. */
+const refusals = computed<string[]>(() => drilled.value?.rejectionReasons ?? [])
+
+/** The cadence of a scheduled automation, as the renderer words it (`every 5m`, `cron 0 9 * * MON`). */
+const scheduleText = computed(() => scheduleLabel(drilled.value?.schedule))
+
+/** The actor and the roles the slice requires of them, for the tag's tooltip. */
+const actorTitle = computed(() => {
+  const actor = drilled.value?.actor
+  if (!actor) return undefined
+  const roles = actor.requiredRoles ?? []
+  return roles.length > 0 ? `${actor.name} — requires ${roles.join(', ')}` : actor.name
+})
+
+/** The model's questions about the slice's fields: what nothing in the model supplies (jasperfx#1299). */
+const questions = computed(() => (drilled.value ? questionsFor(model.descriptor, drilled.value.name) : []))
 
 function verdictType(scenario: ScenarioState | undefined): 'success' | 'danger' | 'warning' | 'info' {
   if (!scenario || !scenario.outcome) return 'warning' // not run (or still running) — the drift colour
@@ -350,7 +396,9 @@ onBeforeUnmount(() => {
       :closable="false"
     />
 
-    <!-- Keyed by name, so switching models starts the canvas afresh rather than at the last one's viewport. -->
+    <!-- Keyed by name, so switching models starts the canvas afresh rather than at the last one's viewport.
+         No `slice-label` (0.17.0): this canvas draws one application's model at a time, so a slice's name is
+         already what its header should say. -->
     <EventModelView
       v-else-if="model.descriptor"
       :key="model.descriptor.name"
@@ -360,7 +408,20 @@ onBeforeUnmount(() => {
       @slice-click="openSlice"
       @element-click="openElement"
       @viewport-change="onViewportChange"
-    />
+    >
+      <!-- Run evidence per card (0.17.0's card-badge slot): the specs that touched this card's type. Not
+           interactive — the card is a button, and a click on the badge opens the card's slice as any click
+           on the card does. -->
+      <template #card-badge="{ element, slice }">
+        <span
+          v-if="touchedIdentities(slice, element).length > 0"
+          class="bm-em-touched-badge"
+          data-testid="touched-badge"
+          :title="touchedTitle(touchedIdentities(slice, element))"
+          >✓</span
+        >
+      </template>
+    </EventModelView>
 
     <el-drawer
       :model-value="drilled !== null"
@@ -383,6 +444,61 @@ onBeforeUnmount(() => {
           :title="violation.text"
           class="bm-em-violation"
           data-testid="pattern-violation"
+        />
+
+        <!-- jasperfx#1298: what the slice says of itself — its prose, who triggers it, through what, how often. -->
+        <p v-if="drilled.description" class="bm-em-description" data-testid="slice-description">
+          {{ drilled.description }}
+        </p>
+        <div v-if="drilled.actor || scheduleText || drilled.screen" class="bm-em-structure">
+          <el-tag v-if="drilled.actor" size="small" type="info" :title="actorTitle" data-testid="slice-actor">
+            actor: {{ drilled.actor.name }}
+          </el-tag>
+          <el-tag v-if="scheduleText" size="small" type="info" data-testid="slice-schedule">
+            {{ scheduleText }}
+          </el-tag>
+          <el-tag v-if="drilled.screen" size="small" type="info" data-testid="slice-screen">
+            screen: {{ drilled.screen }}
+          </el-tag>
+        </div>
+
+        <!-- jasperfx#1297: a command that reads by tag decides inside a Dynamic Consistency Boundary. The
+             canvas's own panel has the full table; this is the one-line-per-read account beside the specs. -->
+        <div v-if="boundary" class="bm-em-boundary" data-testid="slice-boundary">
+          <el-tag size="small" type="warning" data-testid="dcb-marker">Dynamic Consistency Boundary</el-tag>
+          <ul class="bm-em-reads">
+            <li
+              v-for="(read, index) in boundary.reads"
+              :key="`${read.tag}-${index}`"
+              :data-kind="read.kind"
+              data-testid="boundary-read"
+            >
+              reads {{ read.kind === 'Model' ? 'model' : 'projection' }} <strong>{{ read.type.name }}</strong> by
+              <code>{{ read.tag }}</code>
+              <template v-if="read.member"> from <code>{{ read.member }}</code></template>
+            </li>
+          </ul>
+          <p v-if="boundary.untagged.length > 0" class="bm-em-untagged" data-testid="boundary-untagged">
+            outside the boundary: {{ boundary.untagged.map((t) => t.name).join(', ') }}
+          </p>
+        </div>
+
+        <div v-if="refusals.length > 0" class="bm-em-refusals" data-testid="slice-refusals">
+          <span class="bm-em-refusals-label">refuses with:</span>
+          <el-tag v-for="reason in refusals" :key="reason" size="small" type="danger" effect="plain">
+            {{ reason }}
+          </el-tag>
+        </div>
+
+        <!-- jasperfx#1299: a field of a view or an emitted event that nothing in the model supplies. -->
+        <el-alert
+          v-for="question in questions"
+          :key="question.field ?? question.text"
+          type="info"
+          :closable="false"
+          :title="question.text"
+          class="bm-em-question"
+          data-testid="field-question"
         />
         <!-- stoat#78, the natural demo: every spec bound to the slice, on a resident runner. -->
         <div v-if="boundSpecs.length > 0" class="bm-em-run">
@@ -414,6 +530,17 @@ onBeforeUnmount(() => {
               {{ verdictLabel(bound.scenario) }}
             </el-tag>
           </div>
+
+          <!-- jasperfx#1297: the spec refused the command for a reason the slice does not declare. -->
+          <el-alert
+            v-for="hotspot in undeclaredRejectionsOf(drilled, bound.identity)"
+            :key="hotspot.text"
+            type="warning"
+            :closable="false"
+            :title="`refuses with a reason the slice does not declare: ${hotspot.text}`"
+            class="bm-em-violation"
+            data-testid="undeclared-rejection"
+          />
 
           <SpecificationView v-if="bound.scenario" :scenario="bound.scenario" />
 
@@ -452,8 +579,56 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
 }
 
-.bm-em-violation {
+.bm-em-violation,
+.bm-em-question {
   margin-bottom: 12px;
+}
+
+.bm-em-description {
+  margin: 0 0 12px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.bm-em-structure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.bm-em-boundary {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.bm-em-reads {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.bm-em-untagged {
+  margin: 4px 0 0;
+  opacity: 0.75;
+}
+
+.bm-em-refusals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.bm-em-refusals-label {
+  opacity: 0.7;
+}
+
+.bm-em-touched-badge {
+  font-size: 10px;
+  line-height: 1;
+  color: var(--el-color-success);
 }
 
 .bm-em-header {

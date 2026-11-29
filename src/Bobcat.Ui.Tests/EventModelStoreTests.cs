@@ -310,4 +310,140 @@ public class EventModelStoreTests : IDisposable
         store.PruneSpecifications("BankAccountES.Tests", new HashSet<string>()).ShouldBeEmpty();
         store.Read()!.ShouldContain("freezing twice");
     }
+
+    // ---- bobcat#859: the round-two descriptor members survive the store and the merge ---------------
+
+    /// <summary>
+    /// A dcb.events-shaped half (jasperfx#1297), with the structure (jasperfx#1298) and fields (jasperfx#1299)
+    /// members beside it: what Bobcat 1.2.0's importer pushes for a Playground model or a typed EM Spec board.
+    /// </summary>
+    private const string courses =
+        """
+        {
+          "name": "Courses",
+          "tags": [
+            { "name": "courseId", "innerType": { "name": "String", "fullName": "System.String", "assemblyName": "System.Private.CoreLib" } },
+            { "name": "studentId", "innerType": { "name": "String", "fullName": "System.String", "assemblyName": "System.Private.CoreLib" } }
+          ],
+          "shapes": [
+            {
+              "type": { "name": "SubscribeStudent", "fullName": "Courses.SubscribeStudent", "assemblyName": "Courses" },
+              "fields": [
+                { "name": "CourseId", "type": { "name": "String", "fullName": "System.String", "assemblyName": "System.Private.CoreLib" }, "tag": "courseId" },
+                { "name": "StudentEmail", "type": { "name": "String", "fullName": "System.String", "assemblyName": "System.Private.CoreLib" }, "pii": true,
+                  "mapping": { "source": { "name": "StudentRegistered", "fullName": "Courses.StudentRegistered", "assemblyName": "Courses" }, "field": "Email" } }
+              ]
+            }
+          ],
+          "slices": [
+            {
+              "name": "SubscribeStudent",
+              "pattern": "Command",
+              "description": "A student takes a seat on a course.",
+              "screen": "Course catalogue",
+              "actor": { "name": "Student", "requiredRoles": ["student"] },
+              "commandType": { "name": "SubscribeStudent", "fullName": "Courses.SubscribeStudent", "assemblyName": "Courses" },
+              "emittedEvents": [{ "name": "StudentSubscribed", "fullName": "Courses.StudentSubscribed", "assemblyName": "Courses" }],
+              "eventTags": [{ "event": { "name": "StudentSubscribed", "fullName": "Courses.StudentSubscribed", "assemblyName": "Courses" }, "tags": ["courseId", "studentId"] }],
+              "reads": [{ "kind": "Projection", "type": { "name": "CourseCapacity", "fullName": "Courses.CourseCapacity", "assemblyName": "Courses" }, "tag": "courseId", "member": "CourseId" }],
+              "untaggedProjections": [{ "name": "TotalCourses", "fullName": "Courses.TotalCourses", "assemblyName": "Courses" }],
+              "rejectionReasons": ["Course is full", "Student is already subscribed"],
+              "elementDescriptions": [{ "type": { "name": "StudentSubscribed", "fullName": "Courses.StudentSubscribed", "assemblyName": "Courses" }, "text": "The seat is taken." }],
+              "specifications": []
+            },
+            {
+              "name": "RemindStudents",
+              "pattern": "Automation",
+              "triggerKind": "JobScheduler",
+              "schedule": { "kind": "Cron", "cron": "0 9 * * MON" },
+              "commandType": { "name": "RemindStudents", "fullName": "Courses.RemindStudents", "assemblyName": "Courses" },
+              "specifications": []
+            }
+          ]
+        }
+        """;
+
+    [Fact]
+    public void the_dcb_structure_and_field_members_round_trip_through_the_store()
+    {
+        var store = new EventModelStore(_dataPath);
+        store.TryStore(courses).ShouldBeNull();
+
+        var stored = JsonDocument.Parse(store.Read()!).RootElement;
+
+        // Model level: the tag catalogue and the type shapes (jasperfx#1297, #1299).
+        stored.GetProperty("tags").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ShouldBe(["courseId", "studentId"]);
+        var fields = stored.GetProperty("shapes")[0].GetProperty("fields");
+        fields[0].GetProperty("tag").GetString().ShouldBe("courseId");
+        fields[1].GetProperty("pii").GetBoolean().ShouldBeTrue();
+        fields[1].GetProperty("mapping").GetProperty("field").GetString().ShouldBe("Email");
+
+        var subscribe = stored.GetProperty("slices")[0];
+        subscribe.GetProperty("eventTags")[0].GetProperty("tags").EnumerateArray().Select(x => x.GetString()).ShouldBe(["courseId", "studentId"]);
+        subscribe.GetProperty("reads")[0].GetProperty("kind").GetString().ShouldBe("Projection");
+        subscribe.GetProperty("reads")[0].GetProperty("member").GetString().ShouldBe("CourseId");
+        subscribe.GetProperty("untaggedProjections")[0].GetProperty("name").GetString().ShouldBe("TotalCourses");
+        subscribe.GetProperty("rejectionReasons").EnumerateArray().Select(x => x.GetString()).ShouldBe(["Course is full", "Student is already subscribed"]);
+        // The boundary is computed on read from the reads, so the stored copy carries it for the canvas.
+        subscribe.GetProperty("boundaryQuery").GetProperty("terms")[0].GetProperty("tag").GetString().ShouldBe("courseId");
+
+        // Structure (jasperfx#1298): who, where, what it says.
+        subscribe.GetProperty("actor").GetProperty("name").GetString().ShouldBe("Student");
+        subscribe.GetProperty("actor").GetProperty("requiredRoles")[0].GetString().ShouldBe("student");
+        subscribe.GetProperty("screen").GetString().ShouldBe("Course catalogue");
+        subscribe.GetProperty("description").GetString().ShouldBe("A student takes a seat on a course.");
+        subscribe.GetProperty("elementDescriptions")[0].GetProperty("text").GetString().ShouldBe("The seat is taken.");
+        // The screen is also a card in the wireframe lane, and the enum stays PascalCase for the renderer.
+        subscribe.GetProperty("elements").EnumerateArray().Select(e => e.GetProperty("kind").GetString()).ShouldContain("Screen");
+
+        var remind = stored.GetProperty("slices")[1];
+        remind.GetProperty("schedule").GetProperty("kind").GetString().ShouldBe("Cron");
+        remind.GetProperty("schedule").GetProperty("cron").GetString().ShouldBe("0 9 * * MON");
+
+        // And across a restart, from the file.
+        var reloaded = JsonDocument.Parse(new EventModelStore(_dataPath).Read()!).RootElement.GetProperty("slices")[0];
+        reloaded.GetProperty("rejectionReasons").GetArrayLength().ShouldBe(2);
+        reloaded.GetProperty("reads").GetArrayLength().ShouldBe(1);
+    }
+
+    [Fact]
+    public void the_merge_of_two_sources_keeps_the_round_two_members_beside_the_specifications()
+    {
+        // The application's (or the import's) half carries the boundary; the spec half carries the specs and
+        // the refusal a specification met that the declared list lacks (jasperfx#1297's UndeclaredRejection).
+        const string specsHalf =
+            """
+            {
+              "name": "Courses",
+              "slices": [
+                {
+                  "name": "SubscribeStudent",
+                  "specifications": [{ "identity": "Subscribing/a full course refuses", "resolvedTypes": [] }],
+                  "hotspots": [{ "origin": "UndeclaredRejection", "text": "Course is archived", "specificationIdentity": "Subscribing/a full course refuses" }]
+                }
+              ]
+            }
+            """;
+
+        var store = new EventModelStore(_dataPath);
+        store.TryStore(courses).ShouldBeNull();
+        store.TryStore(specsHalf, "specs").ShouldBeNull();
+
+        var merged = JsonDocument.Parse(store.Read()!).RootElement;
+        merged.GetProperty("tags").GetArrayLength().ShouldBe(2);
+        merged.GetProperty("shapes").GetArrayLength().ShouldBe(1);
+
+        var subscribe = merged.GetProperty("slices").EnumerateArray().Single(s => s.GetProperty("name").GetString() == "SubscribeStudent");
+        subscribe.GetProperty("specifications")[0].GetProperty("identity").GetString().ShouldBe("Subscribing/a full course refuses");
+        subscribe.GetProperty("reads").GetArrayLength().ShouldBe(1);
+        subscribe.GetProperty("eventTags").GetArrayLength().ShouldBe(1);
+        subscribe.GetProperty("rejectionReasons").GetArrayLength().ShouldBe(2);
+        subscribe.GetProperty("actor").GetProperty("name").GetString().ShouldBe("Student");
+        subscribe.GetProperty("screen").GetString().ShouldBe("Course catalogue");
+        subscribe.GetProperty("hotspots").EnumerateArray()
+            .Select(h => h.GetProperty("origin").GetString()).ShouldContain("UndeclaredRejection");
+
+        merged.GetProperty("slices").EnumerateArray().Single(s => s.GetProperty("name").GetString() == "RemindStudents")
+            .GetProperty("schedule").GetProperty("cron").GetString().ShouldBe("0 9 * * MON");
+    }
 }

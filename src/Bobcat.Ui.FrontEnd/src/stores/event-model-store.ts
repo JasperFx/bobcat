@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type {
   EventModelDescriptor,
+  EventModelElement,
   EventModelSliceDescriptor,
   HotspotDescriptor,
   SlicePattern
@@ -271,4 +272,39 @@ export function patternLabel(pattern: SlicePattern | string | null | undefined):
  */
 export function patternViolationsOf(slice: EventModelSliceDescriptor | null | undefined): HotspotDescriptor[] {
   return slice?.patternViolations ?? []
+}
+
+/**
+ * The refusals one specification met that the slice does not declare (jasperfx#1297): a run that refused
+ * `SubscribeStudent` with "Course is archived" when the slice's `rejectionReasons` name only "Course is
+ * full". The merge raises one `UndeclaredRejection` hotspot per such reason, on the slice, naming the
+ * specification; this picks out the ones about `identity` so the drawer can put each beside its spec.
+ * A hotspot naming no specification is the slice's own and is left to the canvas.
+ */
+export function undeclaredRejectionsOf(
+  slice: EventModelSliceDescriptor | null | undefined,
+  identity: string
+): HotspotDescriptor[] {
+  return (slice?.hotspots ?? []).filter(
+    (hotspot) => hotspot.origin === 'UndeclaredRejection' && hotspot.specificationIdentity === identity
+  )
+}
+
+/**
+ * The slice's bound specifications that touched a card's type in the run (issue #107's run evidence, per
+ * card): what the renderer's `card-badge` slot (0.17.0) shows on the canvas. A card is a type the model
+ * declares; a specification's `touchedTypes` says which types it reached, so the two join on the type's
+ * full name. A card whose type no bound specification touched gets nothing, and so does every card while
+ * the run's events are still loading, since `scenarios` is then empty.
+ */
+export function touchedBy(
+  slice: EventModelSliceDescriptor,
+  element: EventModelElement,
+  scenarios: Record<string, ScenarioState>
+): string[] {
+  const fullName = element.type?.fullName
+  if (!fullName) return []
+  return (slice.specifications ?? [])
+    .map((spec) => spec.identity)
+    .filter((identity) => scenarios[identity]?.touchedTypes.some((t) => t.fullName === fullName))
 }

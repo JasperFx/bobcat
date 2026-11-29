@@ -2,10 +2,10 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "console-frontend",
+      "name": "ui-frontend",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
-      "cwd": "src/Bobcat.Console.FrontEnd",
+      "cwd": "src/Bobcat.Ui.FrontEnd",
       "port": 5173
     }
   ]
