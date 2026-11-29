@@ -20,10 +20,12 @@ import {
   consistencyBoundaryFor,
   questionsFor,
   scheduleLabel,
+  stepsOf,
   viewportFromQuery,
   viewportToQuery,
   type EventModelElement,
   type EventModelSliceDescriptor,
+  type SpecificationStep,
   type ViewportState
 } from '@jasperfx/event-model-vue'
 import '@jasperfx/event-model-vue/style.css'
@@ -186,6 +188,12 @@ interface BoundSpec {
   identity: string
   scenario: ScenarioState | undefined
   undeclared: string[]
+  /**
+   * The example the specification states (jasperfx#1300, bobcat#861), as the renderer's own given / when /
+   * then lines, so the drawer and the canvas's examples strip read the same. Empty for a spec bound by
+   * identity alone, or from a producer below JasperFx 3.18.
+   */
+  example: SpecificationStep[]
 }
 
 const boundSpecs = computed<BoundSpec[]>(() =>
@@ -194,7 +202,8 @@ const boundSpecs = computed<BoundSpec[]>(() =>
     return {
       identity: spec.identity,
       scenario,
-      undeclared: drilled.value ? undeclaredTouches(drilled.value, scenario) : []
+      undeclared: drilled.value ? undeclaredTouches(drilled.value, scenario) : [],
+      example: stepsOf(spec.body)
     }
   })
 )
@@ -542,6 +551,20 @@ onBeforeUnmount(() => {
             data-testid="undeclared-rejection"
           />
 
+          <!-- jasperfx#1300: what the specification states, before (or without) how it ran. -->
+          <ul v-if="bound.example.length > 0" class="bm-em-example" data-testid="spec-example">
+            <li
+              v-for="(step, index) in bound.example"
+              :key="index"
+              :data-keyword="step.keyword"
+              :data-kind="step.kind"
+              class="bm-em-example-step"
+            >
+              <span class="bm-em-example-keyword">{{ step.keyword }}</span>
+              {{ step.text }}
+            </li>
+          </ul>
+
           <SpecificationView v-if="bound.scenario" :scenario="bound.scenario" />
 
           <div v-if="bound.scenario && bound.scenario.touchedTypes.length > 0" class="bm-em-touched">
@@ -688,6 +711,25 @@ onBeforeUnmount(() => {
 
 .bm-em-spec-link {
   color: var(--bm-link);
+}
+
+.bm-em-example {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 12px;
+  font-family: var(--el-font-family-mono, ui-monospace, monospace);
+}
+
+.bm-em-example-step {
+  padding: 1px 0;
+}
+
+.bm-em-example-keyword {
+  display: inline-block;
+  width: 40px;
+  opacity: 0.7;
+  text-transform: capitalize;
 }
 
 .bm-em-touched {

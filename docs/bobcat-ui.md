@@ -296,9 +296,16 @@ it; an application declares the rest with JasperFx 3.17's fluent verbs (`Tag`, `
   slice: the cards whose type carries the field, or that its mapping points at, stay lit and the rest
   fall back. A field nothing in the model supplies is marked `?`, and the slice header carries the count
   of those questions.
+- **Examples.** When a bound specification carries the example it states (on JasperFx 3.18, `import-event-model`
+  writes the board's examples and the generator carries each projected spec's), the canvas adds a strip under the
+  lanes and every such slice fills its part of it: one block per specification, the scenario name over
+  its given / when / then lines with the values inline. The strip scrolls rather than grows. A pending
+  example is written muted. The verdict badge is untouched: an example says what the specification
+  states, never how it ran.
 
-Click a slice and the drawer lists the specifications bound to it, each with its outcome in the
-selected run and the types it touched, and puts the same facts beside them: the slice's description,
+Click a slice and the drawer lists the specifications bound to it, each with its example in the same
+given / when / then lines the canvas draws, its outcome in the selected run and the types it touched,
+and puts the same facts beside them: the slice's description,
 its actor, schedule and screen, the reads inside its boundary, and the reasons it declares it refuses.
 A specification that refused the command for a reason the slice does not declare says so under that
 specification. On the canvas, a card whose type a bound specification touched in the selected run wears

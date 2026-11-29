@@ -80,7 +80,19 @@ function coursesDescriptor(): EventModelDescriptor {
           { id: 'SubscribeStudent/Event', kind: 'Event', lane: 'EventStream', label: 'StudentSubscribed', type: type('StudentSubscribed') },
         ],
         edges: [{ fromId: 'SubscribeStudent/Command', toId: 'SubscribeStudent/Event' }],
-        specifications: [{ identity: 'Subscribing/an archived course refuses', resolvedTypes: [] }],
+        specifications: [
+          {
+            identity: 'Subscribing/an archived course refuses',
+            resolvedTypes: [],
+            // jasperfx#1300: the example the specification states, as Bobcat 1.2's import or generator pushes it.
+            body: {
+              status: 'Normal',
+              givenEvents: [{ event: 'CourseArchived', values: { CourseId: 'c-1' }, stream: 'Course' }],
+              act: { kind: 'MessageReceived', subject: 'SubscribeStudent', values: { CourseId: 'c-1', StudentId: 's-9' } },
+              outcomes: [{ kind: 'Refusal', reason: 'Course is archived', refusalKind: 'Refused' }],
+            },
+          },
+        ],
         hotspots: [
           {
             origin: 'UndeclaredRejection',
@@ -251,6 +263,8 @@ describe('EventModelPage', () => {
     expect(drilldown.text()).toContain('Wallet/Crediting a wallet')
     expect(wrapper.find('[data-testid="spec-verdict"]').text()).toContain('CleanPass')
     expect(drilldown.text()).toContain('CreditWallet is received')
+    // Bound by identity alone (no body, jasperfx#1300): nothing stated, so no example lines.
+    expect(drilldown.find('[data-testid="spec-example"]').exists()).toBe(false)
     // WalletSummary was touched but is not declared by the slice — the drift call-out.
     expect(wrapper.find('[data-testid="undeclared-touches"]').text()).toContain('1 touched type(s)')
   })
@@ -592,10 +606,30 @@ describe('EventModelPage — what the slice says of itself (0.18.0)', () => {
   it('a refusal a specification met that the slice does not declare sits beside that spec', async () => {
     const wrapper = await openCourses('SubscribeStudent')
 
-    const spec = wrapper.find('[data-spec="Subscribing/an archived course refuses"]')
+    // The renderer's own examples strip (0.19.0) stamps the same data-spec on the canvas; the drawer's is wanted.
+    const spec = wrapper.find('[data-testid="slice-drilldown"] [data-spec="Subscribing/an archived course refuses"]')
     const undeclared = spec.findAll('[data-testid="undeclared-rejection"]')
     expect(undeclared).toHaveLength(1)
     expect(undeclared[0]!.text()).toContain('Course is archived')
+  })
+
+  it("a specification's example is written beside its verdict, in the renderer's own lines", async () => {
+    const wrapper = await openCourses('SubscribeStudent')
+
+    // The renderer's own examples strip (0.19.0) stamps the same data-spec on the canvas; the drawer's is wanted.
+    const spec = wrapper.find('[data-testid="slice-drilldown"] [data-spec="Subscribing/an archived course refuses"]')
+    const steps = spec.findAll('[data-testid="spec-example"] li')
+    expect(steps.map((s) => s.attributes('data-keyword'))).toEqual(['given', 'when', 'then'])
+    expect(steps[0]!.text()).toContain('CourseArchived')
+    expect(steps[0]!.text()).toContain('c-1')
+    expect(steps[1]!.text()).toContain('SubscribeStudent')
+    expect(steps[2]!.text()).toContain('Course is archived')
+
+    // And the canvas draws the same example in its strip under the lanes (0.19.0), which is why the pin moved.
+    const strip = wrapper.find('[data-testid="slice-examples"]')
+    expect(strip.exists()).toBe(true)
+    expect(strip.text()).toContain('an archived course refuses')
+    expect(strip.text()).toContain('Course is archived')
   })
 
   it("the model's questions about the slice's fields are listed", async () => {
