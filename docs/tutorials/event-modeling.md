@@ -13,6 +13,7 @@ the Wolverine documentation.
 |---|---|
 | Importing an eventmodelers.ai board as C# stubs, an `EventModelDefinition`, and optionally a specification per example | [`bobcat import-event-model`](../bobcat-tool.md#import-event-model) |
 | Binding a specification to its slice -- `[BobcatSpec]`, `[BobcatSlice]`, `TriggeredBy`, `Pending = true` | [Writing Specifications](../marker-steps.md#bobcatslice) |
+| Claiming the Example Mapping rule a specification illustrates -- `Rule = "…"` | [Writing Specifications](../marker-steps.md#rule) |
 | The slice's command, aggregates, events, read models and messages, read off the vocabulary's `[EventModelRole]` attributes | [Binding, not roles](../marker-steps.md#event-model-roles) |
 | The Given/When/Then vocabulary the specifications are written in | [Testing with Bobcat](https://wolverinefx.net/guide/testing#with-wolverinefx-bobcat) (Wolverine docs) |
 | What a specification claims about an event, an aggregate or a read model -- partial objects, collection expectations, tolerances, member checks and the C# version they need | [Expected Objects](../expected-objects.md) |

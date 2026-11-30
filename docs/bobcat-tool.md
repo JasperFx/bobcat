@@ -177,7 +177,8 @@ instead of leaving the last green run in view.
 | `--chapter <name>` | only specifications whose slice is in this chapter; repeatable (`run`, `watch`) |
 | `--domain <name>` | only specifications whose slice is in this domain; repeatable (`run`, `watch`) |
 | `--pattern <name>` | only specifications whose slice has this pattern (`Command`, `View`, `Query`, `Automation`, `Translation`); repeatable (`run`, `watch`) |
-| `--trait <Name=Value>` | only specifications with this trait: a framework trait or property, or `Slice`/`Chapter`/`Domain`/`Pattern`; repeatable (`run`, `watch`) |
+| `--rule <text>` | only specifications claiming this Example Mapping rule, by its exact text (`run`, `watch`; see [below](#selecting-by-coordinates)) |
+| `--trait <Name=Value>` | only specifications with this trait: a framework trait or property, or `Slice`/`Chapter`/`Domain`/`Pattern`/`Rule`; repeatable (`run`, `watch`) |
 | `--no-build` | use the last build as it is |
 | `--results <dir>` | write the run's JSON results file, and its schema, into this directory (not `preview`) |
 | `--html <file>` | also write the run as one self-contained [HTML results page](#results-page) (not `preview`) |
@@ -451,12 +452,36 @@ as for the Event Model, so such a spec has no coordinates. Write the literal, or
 
 `--trait Name=Value` matches the traits the test declares (xUnit `[Trait]`, TUnit and NUnit
 `[Property]`, NUnit `[Category]`, MSTest `[TestProperty]`/`[TestCategory]`, on the method, class or
-assembly) and the coordinates under the names `Slice`, `Chapter`, `Domain` and `Pattern`. So
+assembly) and the coordinates under the names `Slice`, `Chapter`, `Domain`, `Pattern` and `Rule`. So
 `--trait Slice=X` means what `dotnet test --filter-trait "Slice=X"` means.
+
+**`--rule` selects by the Example Mapping rule a specification claims** (bobcat#575), with
+[`Rule = "…"`](marker-steps.md#rule) or its class's default:
+
+```bash
+bobcat run --rule "An appointment is confirmed at most once"
+bobcat run --slice ConfirmAppointment --rule "An appointment is confirmed at most once" "A cancelled appointment cannot be confirmed"
+```
+
+Unlike the other coordinates, a rule is the specification's own claim, not its slice's, and it matches the way the
+model matches it: **trimmed, then exact, case included** (JasperFx's `RuleDescriptor.SameText`). A rule is a sentence
+the model and the specs agree on by its text, so a `--rule` that differs from every claim only in case is a
+different rule, and it is refused by name with the rules that are claimed:
+
+```
+Refused: No specification claims the rule "an appointment is confirmed at most once". The rules specifications claim are: "An appointment is confirmed at most once".
+```
+
+Quote the rule, since it has spaces, and give several after one flag.
+
+<!-- JEREMY: the coordinate flags take several values after one flag; written as a repeated flag
+(`--slice A --slice B`), the command-line parser keeps only the last value. That is pre-existing for every
+coordinate flag and is not changed here, so the --rule example above uses the form that works. -->
 
 ### The same coordinates as platform traits
 
-The runner adapters project the same four values onto the tests, so a plain `dotnet test`, IDE
+The runner adapters project the same values onto the tests (the four coordinates, and `Rule` for a
+specification that claims one), so a plain `dotnet test`, IDE
 grouping, TRX and the supervisor's discovery see them with no Bobcat tool involved. They read the
 same generated binding the manifest is written from, so the two cannot disagree. A coordinate that
 is null (no chapter, a pattern nothing can tell) is left off rather than projected as an empty value.
@@ -756,12 +781,12 @@ infer, because a command decides by tag.
 |---|---|
 | `tag type CourseId = string` | the model's tag catalogue: `model.Tag("courseId", typeof(string))`, named as JasperFx names a tag type |
 | `event StudentSubscribed { tag courseId: CourseId, … }` | `.Emits<StudentSubscribed>().TaggedBy("courseId")`, and the field knows its tag |
-| `command SubscribeStudent(…) { require CourseStatus(courseId) == Existent else reject "Course is not active" … }` | a Command slice, `.Reads<CourseStatus>().By("courseId", "CourseId")` for every projection the command reads, in its boundary or in a condition, and `.Refuses("Course is not active")` per rejection |
+| `command SubscribeStudent(…) { require CourseStatus(courseId) == Existent else reject "Course is not active" … }` | a Command slice, `.Reads<CourseStatus>().By("courseId", "CourseId")` for every projection the command reads, in its boundary or in a condition, and `.Refuses("Course is not active")` per rejection. Each condition is a dcb.events *rule*, known by its message, so it is also `.Rule("Course is not active")` (bobcat#575) |
 | an entity in the boundary (`entity Bike`) | a decider model read by the entity's identity tag: `.Decides<Bike>().ByTag("bikeId", "BikeId")` |
 | `untagged projection` read by a command | `.UntaggedProjection<TotalCourses>()`: informational, outside the boundary |
 | `projection CourseCapacity (tag courseId: CourseId): integer { on CourseDefined … }` | a View slice folding the handlers' events, whose read model has one member per tag and a `Value` |
 | a command's `feature` | the slice's chapter, so a model that groups its commands gets a definition per feature |
-| `scenarios { given … when … then E \| nothing \| rejected "…" }` | the scenario model: given events with their tag values, the command as the act, and an emitted event, a `NothingEmitted` outcome, or a `Refusal` naming the rejection |
+| `scenarios { given … when … then E \| nothing \| rejected "…" }` | the scenario model: given events with their tag values, the command as the act, and an emitted event, a `NothingEmitted` outcome, or a `Refusal` naming the rejection. A rejected scenario is an example of the rule that refused it: its body's `Rule` is the message |
 | a projection scenario (`given … then 5`) | a scenario on the View slice asserting what the projection folds to |
 
 The slices carry no `.Against` and no `.StartsStream`: the **consistency boundary is derived** by JasperFx from
@@ -782,12 +807,12 @@ so no flag is needed. There is no writer: Bobcat reads ESDM and writes C#.
 | `command` scoped to an aggregate | a Command slice `.Against<Aggregate>()`, in the bounded context's chapter and the domain's domain; its `data` properties typed from their JSON Schema (`format: uuid` → `Guid`, `date` → `DateOnly`, `date-time` → `DateTimeOffset`, an array → `List<T>`, an object → a nested record; `required` decides optional); the member named like the aggregate's `identifiedBy` field is the identity |
 | `command` scoped to a `dynamic-consistency-boundary` | a DCB Command slice reading the boundary by each of its `identifiedBy` tags: `.Reads<MemberLoans>().By("memberId", "MemberId")`, the member being the `command-payload` field |
 | `dynamic-consistency-boundary` | a View slice over the events it `consults`, read by its identifiers — so JasperFx derives the command's boundary from the read; `criteria` become notes |
-| aggregate and DCB `invariants`, a command's `constraints` | `.Refuses("<rule>")` on the commands they govern |
+| aggregate and DCB `invariants`, a command's `constraints` | `.Refuses("<rule>")` on the commands they govern. A command's `constraints` are also its Example Mapping rules, `.Rule("<rule>")` (bobcat#575); an invariant is the unit's, so it becomes a slice's `.Rule` only where a scenario of that slice names it |
 | `read-model` | a View slice over its `projections` events; a tabular schema's row is the document |
 | `query` | a Query slice reading the read model |
 | `policy`, `event-handler`, `process-manager` | an Automation slice on the events it handles (or starts and reacts to), `.Publishes` the commands it emits, an outbound external system per `external-call` side effect; timers and delivery guarantees become notes |
 | `actors` on a command or query | the trigger: `Human`, or `External` for a `system` actor |
-| `feature` scenarios | the scenario model, scoped as the feature is: Given events (bare or fully referenced), When a command (with its `actor`), an event, a `timer` or a `query`, Then events, emitted commands, set timers, a read model's `result`, or a `rejection` whose `invariant` becomes a `Refusal` naming that invariant's rule |
+| `feature` scenarios | the scenario model, scoped as the feature is: Given events (bare or fully referenced), When a command (with its `actor`), an event, a `timer` or a `query`, Then events, emitted commands, set timers, a read model's `result`, or a `rejection` whose `invariant` becomes a `Refusal` naming that invariant's rule, and the example's claimed `Rule` |
 | `domain`, `subdomain`, `bounded-context`, `context-mapping`, `entity`, `value-object`, `domain-service`, `external-system`, `actor` | counted in the report, lowered to nothing: the Event Model has no element for them |
 
 ESDM names the aggregate a command decides against but never whether the command **starts** its stream, so every
@@ -912,6 +937,19 @@ where `Appointment` is also the chapter's default aggregate (below), so the slic
 
 <<< ../src/Bobcat.EventModel.Tests/Fixtures/Import/generated/shelter/Features/Booking/BookingModel.cs#confirm-appointment{cs}
 
+**Every guess is marked on the model, too** (bobcat#870, JasperFx 3.19): the import writes `.Inferred()` straight
+after each hint it inferred, `.StartsStream<Appointment>().Inferred()` and `.Against<HomeCheck>().Inferred()`, and
+`model.ForAggregate<Appointment>().Inferred()` when every command taking the chapter default was a guess. When some
+were and some weren't, the default is written unmarked and each guess says its own `.Against<T>().Inferred()`, so
+a stated aggregate never carries a guess's marker. The compiled model then knows which hints are guesses after the
+import's report is gone: each is on `slice.InferredHints` and is an `InferredHint` hotspot on the canvas until you
+**delete the `.Inferred()`**, which is how a guess becomes a decision. The comment above the slice stays, because it
+says *why* the import guessed, and the marker does not. A hint the board states, or one you give on the command line
+below, is a decision and gets no marker. `--url` pushes the same markers.
+
+<!-- JEREMY: the marker carries no reason, so inferred-against and stream-start-unknown both read on the model as an
+AggregateTypes hint; the callout codes and --json are unchanged. -->
+
 Or say it outright on the import, which always wins over the inference. Several at once go after
 one flag:
 
@@ -985,7 +1023,7 @@ Non-ASCII characters such as `⚠` and `—` arrive escaped (`\u26A0`), as any J
 | `field-differs-from-board` | The board types a field differently from the code, or names a field a type that has grown behaviour lacks. Nothing was changed. `type` and `field` name it | the `fix`, if the board is right |
 | `field-removed-on-board` | A stub declares a field the board does not give its type, because the board removed it or you added it by hand. Nothing was removed. Only a type that is still a stub is compared this way | the `fix`, if the board is right; nothing, if you added the field |
 | `type-differs-from-board` | No longer raised since 1.2: the difference is said per field, as `field-differs-from-board`, and a missing field is appended while the type is still a stub (`merged-field`). The code stays, because codes are never removed | — |
-| `merged-slice-roles` | The board gives an existing slice roles (`Emits`, `Publishes`, `On`, `Reads`, `Produces`, `Projects`) no declaration of it says, so a statement reopening the slice by name was added at the end of the definition's `Configure`. `roles` lists them | nothing; review it |
+| `merged-slice-roles` | The board gives an existing slice roles (`Emits`, `Publishes`, `On`, `Reads`, `Produces`, `Projects`), rules or questions no declaration of it says, so a statement reopening the slice by name was added at the end of the definition's `Configure`. `roles` lists them | nothing; review it |
 | `slice-differs-from-board` | The board gives an existing slice roles no declaration says, and they could not be added: the slice is declared in a file other than its chapter's definition | the `fix`: the calls to add, and where |
 | `slice-aggregate-differs` | The board's aggregate for an existing slice (the stream it starts, what it decides against) isn't what its declaration says. Nothing was changed | the `fix`, if the board is right; the `override` flags, when the board's aggregate is inferred and the code is right |
 | `slice-trigger-differs` | The board's trigger for an existing slice (its label or kind) isn't what its declaration says. Nothing was changed | the `fix`, if the board is right |
@@ -1164,6 +1202,32 @@ and unions their roles, in one definition or across several, so the model and `w
   chapter, or the two statements would disagree.
 - `merged-slice-roles` says what was added. A slice declared in another file than its chapter's
   definition is not reopened; `slice-differs-from-board` gives the calls to add there.
+
+#### A guess the board now answers differently {#reimport-inferred}
+
+A hint still marked `.Inferred()` is the import's own guess, so a re-import keeps it in step with the board
+(bobcat#870): when the board's answer for that slice has changed, the marked `.StartsStream` / `.Against` calls are
+replaced with the board's (marked again where the board's are guesses too), the `.OnStream` lanes that named the old
+aggregate move with them, and the `// ⚠` comments above the slice are replaced with the board's current ones. No
+callout is raised for it; the summary line says `the board's aggregate on N still-inferred slice(s)`. A slice that
+takes a marked chapter default gets the board's answer as its own marked hint; the default stays, since other slices
+take it.
+
+**A hint whose marker you deleted is a decision**, and a re-import treats it as one: it is never marked again and
+never rewritten, and `slice-aggregate-differs` reports it only when it no longer matches what the board says. The
+markers are read in every order JasperFx takes them, `.Against<T>().Inferred()`,
+`model.ForAggregate<T>().IdentifiedBy<TId>().Inferred()`, `model.ForAggregate<T>().Inferred().IdentifiedBy<TId>()`,
+or a separate `model.Inferred();` after the default.
+
+#### Rules and questions {#reimport-rules}
+
+A board that states [Example Mapping rules](marker-steps.md#rule) (dcb.events and ESDM, above) gets them as
+`.Rule("…")` on the slice; an example that illustrates one carries the rule in its body, so the canvas groups the
+board's examples under the rules before any specification exists. A re-import adds a rule the board newly states
+the way it adds a role: `.Rule("…")` on the statement reopening the slice, reported by `merged-slice-roles`. A rule
+written in code is never reported as `slice-role-removed-on-board`, since most boards cannot state one. emlang and
+the EM Spec JSON have no rules, and no format the import reads has questions; `.Question("…")` is written where one
+does.
 
 #### What a re-import reports and never changes
 

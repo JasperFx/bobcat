@@ -70,7 +70,9 @@ public class ConfirmationSpecs
     // #endregion bobcat-spec-before-after
 
     // #region explicit-name
-    [BobcatSpec(typeof(ConfirmAppointment), Name = "A volunteer can't re-confirm, twice")]
+    // #region rule-claim
+    [BobcatSpec(typeof(ConfirmAppointment), Name = "A volunteer can't re-confirm, twice",
+        Rule = "An appointment is confirmed at most once")]
     public async Task volunteer_cannot_reconfirm()
     {
         var id = Guid.NewGuid();
@@ -80,6 +82,7 @@ public class ConfirmationSpecs
         await _scheduling.WhenPosted(new ConfirmAppointment(id), "/api/scheduling/confirmappointment");
         _scheduling.TheResponseIs(409);
     }
+    // #endregion rule-claim
     // #endregion explicit-name
 
     // #region pending

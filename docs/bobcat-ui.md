@@ -314,12 +314,23 @@ it; an application declares the rest with JasperFx 3.17's fluent verbs (`Tag`, `
   example is written muted. The verdict badge is untouched: an example says what the specification
   states, never how it ran.
 
+- **Rules and questions** (renderer 0.20.0, JasperFx 3.19, bobcat#575). A slice's Example Mapping rules are listed
+  in its examples strip, each over the specifications that [claim it](marker-steps.md#rule), the ones claiming none
+  last. A rule no specification claims says `no examples`, a claim on a rule the slice does not declare says
+  `not declared`, and with a run selected a rule's rail is green when every specification under it passed and red
+  when one failed. A question is a red card labelled `Question`, and the slice header counts them in a red `?`. A
+  slice with many rules wears a muted `split?`. A guess the import marked [`.Inferred()`](bobcat-tool.md#reimport-inferred)
+  is a dotted `Inferred` card until the marker is deleted.
+
 Click a slice and the drawer lists the specifications bound to it, each with its example in the same
 given / when / then lines the canvas draws, its outcome in the selected run and the types it touched,
 and puts the same facts beside them: the slice's description,
 its actor, schedule and screen, the reads inside its boundary, and the reasons it declares it refuses.
 A specification that refused the command for a reason the slice does not declare says so under that
-specification. On the canvas, a card whose type a bound specification touched in the selected run wears
+specification. A slice with rules gets a **rules** list above the specifications: each rule over the
+specifications claiming it, where it stands by the selected run (`done`, `in progress`, `no examples`) and the
+hotspot about it, then the specifications claiming none; each specification also says the rule it claims. The
+slice's questions sit above it as red notes. On the canvas, a card whose type a bound specification touched in the selected run wears
 a small ✓, with the specifications that touched it on its tooltip.
 
 <!-- JEREMY: the ✓ badge is Bobcat's use of the renderer's 0.17.0 card-badge slot — run evidence per

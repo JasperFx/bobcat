@@ -934,6 +934,38 @@ the act is what knows how it dispatches. Only the act's own trigger counts: an H
 arranges state does not make a message-driven slice an HTTP one. When several specifications of one slice
 are HTTP acts, a constant route beats a computed one whatever order they are read in.
 
+### Which rule a specification illustrates -- `Rule` (bobcat#575) {#rule}
+
+Example Mapping puts a layer of **rules** between a story and its examples. In Bobcat the story is the slice,
+the examples are its specifications, and a specification says which rule it is an example of with `Rule`:
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/BookingSpecs.cs#rule-claim{cs}
+
+- **The model declares the rules; a specification claims one.** A definition writes
+  `model.Command<ConfirmAppointment>().Rule("An appointment is confirmed at most once")`, or the import writes it
+  from a board that states rules. The two meet **by text**: trimmed, then exact, case and spacing included. A
+  claim the slice does not declare is an `UndeclaredRule` hotspot once the slice declares any rule, which is how a
+  typo shows up; a declared rule no specification claims is an `UnclaimedRule` hotspot (no examples yet).
+- **A class states a default** with `[BobcatSlice(Rule = "…")]`: every test in the class that states no rule of its
+  own claims it, unless the test binds another slice than the class does, since a rule belongs to its slice. A
+  method's own `Rule` always wins. A method-level `[BobcatSlice]` that sets only `Rule` (or only `Rule` and
+  `TriggeredBy`) keeps the class's slice.
+- **There is no nested class per rule.** A class name feeds the feature title, so grouping specs under a rule in
+  code would change their identities. A rule is a claim, not a place.
+- **It reaches everything a slice binding reaches**: the generated Event Model (`SpecificationDescriptor.Rule`, and
+  the body's `Rule` when the spec states a body), the spec manifest (`SpecificationBindingDescriptor.Rule`), the
+  `Rule` platform trait, and [`bobcat run --rule`](bobcat-tool.md#selecting-by-coordinates). The descriptor members
+  are JasperFx 3.19's; on an older JasperFx the generator leaves them out and the claim rides the body alone.
+
+Questions, Example Mapping's red cards, live on the model only (`.Question("…")`): a question is a conversation, not
+a test, so no specification claims one.
+
+<!-- JEREMY: the class default is carried by [BobcatSlice(Rule = …)] (core, so every runner has it) rather than by a
+new attribute; C4's table mentioned [BobcatRule("…")], which the 2026-10-16 log entry replaced with Rule = on the
+spec plus a class-level default. The "not when the method binds another slice" rule is my call: TriggeredBy drops the
+class value for any rebinding, but every [BobcatSpec(typeof(X))] restates the slice, so the same rule would make a
+class default useless. -->
+
 ### The act's route -- a template, an interpolation or a route name (bobcat#500) {#act-route}
 
 An HTTP act's route reaches the slice as `TriggerOrigin.HttpRoute`. The generator works it out from the
