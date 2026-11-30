@@ -653,35 +653,37 @@ describe('EventModelPage — what the slice says of itself (0.18.0)', () => {
 })
 
 /**
- * bobcat#575 on renderer 0.20.0 (jasperfx#1307): a slice's Example Mapping rules, each over the specifications that
- * claim it, read by this page's run evidence, and its questions. The descriptor carries `exampleMap` and
- * `ruleHotspots` computed upstream; the renderer never recomputes them, so the fixture supplies them as the wire does.
+ * jasperfx#1307/#1308 (bobcat#575's JasperFx half) — Example Mapping on a slice and hints marked as guesses.
+ * The canvas's own drawing of them is pinned in @jasperfx/event-model-vue 0.20.0; the page's part is that the
+ * drawer lists the same rules, questions and guesses beside the specifications, through the renderer's helpers.
  */
-describe('EventModelPage — rules and questions (0.20.0)', () => {
-  const NO_EXAMPLES = 'A wallet credited twice is credited once'
-
+describe('EventModelPage — rules, questions and guessed hints (0.20.0)', () => {
   function rulesDescriptor(): EventModelDescriptor {
     const model = descriptor()
     const slice = model.slices![0]!
-    slice.rules = [{ text: 'A credit must be positive' }, { text: NO_EXAMPLES }]
     slice.specifications = [
-      { identity: 'Wallet/Crediting a wallet', resolvedTypes: [], rule: 'A credit must be positive' },
-      { identity: 'Wallet/Crediting a closed wallet', resolvedTypes: [] },
+      { identity: 'Wallet/Crediting a wallet', resolvedTypes: [], rule: 'A credit raises the balance' },
+      { identity: 'Wallet/A negative credit', resolvedTypes: [], rule: 'Credits are positive' },
+      { identity: 'Wallet/Crediting twice', resolvedTypes: [] },
     ]
+    slice.rules = [{ text: 'A credit raises the balance' }, { text: 'A closed wallet takes no credit' }]
     slice.exampleMap = {
       rules: [
-        { text: 'A credit must be positive', specifications: ['Wallet/Crediting a wallet'], declared: true, hasExamples: true },
-        { text: NO_EXAMPLES, specifications: [], declared: true, hasExamples: false },
+        { text: 'A credit raises the balance', specifications: ['Wallet/Crediting a wallet'], declared: true, hasExamples: true },
+        { text: 'A closed wallet takes no credit', specifications: [], declared: true, hasExamples: false },
+        { text: 'Credits are positive', specifications: ['Wallet/A negative credit'], declared: false, hasExamples: true },
       ],
-      specificationsWithoutRule: ['Wallet/Crediting a closed wallet'],
-      questions: ['Does a pending credit count toward the balance?'],
-      isEmpty: false,
+      specificationsWithoutRule: ['Wallet/Crediting twice'],
+      questions: ['Can a credit be in another currency?'],
       isSplitCandidate: false,
     }
     slice.ruleHotspots = [
-      { origin: 'UnclaimedRule', text: `No specification claims the rule "${NO_EXAMPLES}"`, rule: NO_EXAMPLES, sliceName: 'CreditWallet' },
+      { origin: 'UnclaimedRule', text: 'No example for the rule', rule: 'A closed wallet takes no credit' },
+      { origin: 'UndeclaredRule', text: 'Claimed but not declared', rule: 'Credits are positive' },
     ]
-    slice.hotspots = [{ origin: 'Prose', text: 'Does a pending credit count toward the balance?', isQuestion: true }]
+    slice.hotspots = [{ origin: 'Prose', text: 'Can a credit be in another currency?', isQuestion: true }]
+    slice.inferredHints = [{ role: 'AggregateTypes', value: 'Wallet' }]
+    slice.inferredHintHotspots = [{ origin: 'InferredHint', text: 'Wallet is a guess', role: 'AggregateTypes' }]
     return model
   }
 
@@ -689,52 +691,68 @@ describe('EventModelPage — rules and questions (0.20.0)', () => {
     seedStores()
     useEventModelStore().descriptor = rulesDescriptor()
     const wrapper = await mountPage()
-    await wrapper.find('.em-slice-name').trigger('click')
+    await wrapper.find('[data-slice="CreditWallet"] .em-slice-name').trigger('click')
     return wrapper.find('[data-testid="slice-drilldown"]')
   }
 
-  it('lists each rule over the specifications claiming it, the ones claiming none last', async () => {
+  it('lists each rule with where it stands from the evidence run and what upstream found', async () => {
     const drilldown = await openRules()
 
-    const groups = drilldown.findAll('[data-testid="rule-group"]')
-    expect(groups.map((g) => g.attributes('data-rule') ?? null)).toEqual(['A credit must be positive', NO_EXAMPLES, null])
-    expect(groups[0]!.findAll('[data-testid="rule-spec"]').map((s) => s.text())).toEqual(['Wallet/Crediting a wallet'])
-    expect(groups[1]!.findAll('[data-testid="rule-spec"]')).toHaveLength(0)
-    expect(groups[2]!.text()).toContain('claiming no rule')
-    expect(groups[2]!.findAll('[data-testid="rule-spec"]').map((s) => s.text())).toEqual(['Wallet/Crediting a closed wallet'])
-
-    // The spec itself says which rule it claims, beside its verdict
-    expect(drilldown.find('[data-spec="Wallet/Crediting a wallet"] [data-testid="spec-rule"]').text()).toContain('A credit must be positive')
-    expect(drilldown.find('[data-spec="Wallet/Crediting a closed wallet"] [data-testid="spec-rule"]').exists()).toBe(false)
+    const rules = drilldown.findAll('[data-testid="slice-rule"]')
+    expect(rules.map((r) => r.attributes('data-rule'))).toEqual([
+      'A credit raises the balance',
+      'A closed wallet takes no credit',
+      'Credits are positive',
+    ])
+    // Its one claiming spec passed in the seeded run.
+    expect(rules[0]!.attributes('data-verdict')).toBe('done')
+    expect(rules[0]!.text()).toContain('done')
+    // Nobody claims it: no examples, which needs no evidence.
+    expect(rules[1]!.attributes('data-verdict')).toBe('noExamples')
+    expect(rules[1]!.attributes('data-finding')).toBe('UnclaimedRule')
+    // Claimed only, by a spec that has not run: no verdict, and marked as not declared.
+    expect(rules[2]!.attributes('data-verdict')).toBeUndefined()
+    expect(rules[2]!.attributes('data-finding')).toBe('UndeclaredRule')
+    expect(rules[2]!.text()).toContain('not declared')
+    expect(drilldown.find('[data-testid="slice-split-candidate"]').exists()).toBe(false)
   })
 
-  it('reads each rule by the run: all green is done, none is no examples, and the hotspot says why', async () => {
+  it('names the rule each specification claims beside its verdict', async () => {
     const drilldown = await openRules()
-    const groups = drilldown.findAll('[data-testid="rule-group"]')
 
-    // The seeded run passed the one specification claiming the first rule
-    expect(groups[0]!.attributes('data-verdict')).toBe('done')
-    expect(groups[0]!.find('[data-testid="rule-verdict"]').text()).toBe('done')
-    expect(groups[1]!.attributes('data-verdict')).toBe('noExamples')
-    expect(groups[1]!.find('[data-testid="rule-hotspot"]').text()).toContain('No specification claims the rule')
-    expect(groups[2]!.attributes('data-verdict')).toBeUndefined()
+    expect(drilldown.find('[data-spec="Wallet/Crediting a wallet"] [data-testid="spec-rule"]').text()).toContain(
+      'A credit raises the balance'
+    )
+    expect(drilldown.find('[data-spec="Wallet/Crediting twice"] [data-testid="spec-rule"]').exists()).toBe(false)
   })
 
-  it("lists the slice's questions as red cards, and no split signal for two rules", async () => {
+  it('an Example Mapping question is a red card, apart from the questions about fields', async () => {
     const drilldown = await openRules()
 
     const questions = drilldown.findAll('[data-testid="slice-question"]')
     expect(questions).toHaveLength(1)
-    expect(questions[0]!.text()).toContain('Does a pending credit count toward the balance?')
-    expect(drilldown.find('[data-testid="slice-split-candidate"]').exists()).toBe(false)
+    expect(questions[0]!.text()).toContain('Can a credit be in another currency?')
+    expect(drilldown.find('[data-testid="field-question"]').exists()).toBe(false)
   })
 
-  it('shows nothing of rules for a slice that has none', async () => {
+  it('a hint marked as a guess is listed', async () => {
+    const drilldown = await openRules()
+
+    const hints = drilldown.findAll('[data-testid="inferred-hint"]')
+    expect(hints).toHaveLength(1)
+    expect(hints[0]!.attributes('data-role')).toBe('AggregateTypes')
+    expect(hints[0]!.text()).toContain('Wallet')
+  })
+
+  it('a slice with none of them shows none of it', async () => {
     seedStores()
     const wrapper = await mountPage()
     await wrapper.find('.em-slice-name').trigger('click')
+    const drilldown = wrapper.find('[data-testid="slice-drilldown"]')
 
-    expect(wrapper.find('[data-testid="slice-rules"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="slice-question"]').exists()).toBe(false)
+    expect(drilldown.find('[data-testid="slice-rules"]').exists()).toBe(false)
+    expect(drilldown.find('[data-testid="slice-question"]').exists()).toBe(false)
+    expect(drilldown.find('[data-testid="slice-inferred-hints"]').exists()).toBe(false)
+    expect(drilldown.find('[data-testid="spec-rule"]').exists()).toBe(false)
   })
 })
