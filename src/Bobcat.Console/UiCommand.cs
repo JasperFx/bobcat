@@ -48,6 +48,15 @@ public class UiCommand : JasperFxAsyncCommand<UiInput>
     {
         var url = BobcatUiHost.UrlFor(input.PortFlag);
 
+        // bobcat#871: the address has one owner at a time, and when that owner is already a console
+        // there is nothing for this one to do. Asked before anything is built, so standing aside is
+        // one line and exit 0 rather than a failed bind.
+        if (await ConsoleProbe.Find(url) is { } console)
+        {
+            System.Console.WriteLine(StandingAsideFor(console));
+            return true;
+        }
+
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             // The tool's own directory: there is no appsettings to find, and the current directory
@@ -69,8 +78,10 @@ public class UiCommand : JasperFxAsyncCommand<UiInput>
         }
         catch (IOException e)
         {
+            // What holds the port did not answer as a console (ConsoleProbe above), or took the port
+            // in the moment between the question and the bind.
             System.Console.Error.WriteLine(
-                $"Could not listen on {url}: {e.Message}. Something else holds the port — another `bobcat ui`, or a Stoat host. " +
+                $"Could not listen on {url}: {e.Message}. Something else holds the port, and it is not a Bobcat console. " +
                 "Stop it, or pass --port.");
             return false;
         }
@@ -85,5 +96,17 @@ public class UiCommand : JasperFxAsyncCommand<UiInput>
 
         await app.WaitForShutdownAsync();
         return true;
+    }
+
+    /// <summary>
+    /// The one line <c>bobcat ui</c> prints when a console already listens on its address.
+    /// </summary>
+    public static string StandingAsideFor(ListeningConsole console)
+    {
+        var version = console.Version.Length == 0 ? "" : $" {console.Version}";
+        return $"A console is already listening on {console.Url} ({console.Tool}{version}), so this one is standing aside: " +
+               $"runs and the Event Model published there are at {BobcatUiHost.HomePageFor(console.Url)}. " +
+               "It may be another `bobcat ui` or critterstack, which serves every `bobcat ui` route. " +
+               "For a second console, pass --port <port> and name it in BOBCAT_MONITOR_URL.";
     }
 }

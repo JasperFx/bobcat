@@ -60,6 +60,8 @@
 
     <!-- `bobcat ui` and the agent query commands (bobcat#524). -->
     <ProjectReference Include="..\Bobcat.Ui\Bobcat.Ui.csproj" />
+    <!-- `generate-ui-contracts` (bobcat#871): the generator left Bobcat.Ui, which is a package now. -->
+    <ProjectReference Include="..\Bobcat.Ui.ContractGeneration\Bobcat.Ui.ContractGeneration.csproj" />
 
     <!-- The resident runner for the out-of-process lane (issue #399) lives in core. The tool is
          where it ships from, because the console at the other end references nothing in this

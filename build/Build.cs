@@ -111,6 +111,11 @@ partial class Build : NukeBuild
     // never ship without the Bobcat UI's SPA baked in (bobcat#524). EmbedFrontend runs npm ci and
     // the Vite build inside the pack, so the machine needs Node; publish.yml sets it up.
     //
+    // Then Bobcat.Ui itself, the console as a library another host composes (bobcat#871), behind
+    // the same gate for the same reason. SkipFrontendBuild reuses the dist/ the tool's pack built
+    // a moment earlier, so the front end is built once and the tool and the package carry the same
+    // page; the project still refuses to pack if that dist/ is not there.
+    //
     // After(Test), so `./build.sh CI Pack` runs Compile, Test, Pack — the order tests.yml already
     // proves, with the pack at the end. Nuke was free to put Pack in the middle, and then the
     // second `dotnet pack` below (no --no-build, deliberately: the tool's pack builds its own
@@ -138,5 +143,16 @@ partial class Build : NukeBuild
                 .SetConfiguration(Configuration)
                 .SetProperty("EmbedFrontend", "true")
                 .SetOutputDirectory(PackagesDirectory));
+
+            DotNetPack(s => s
+                .SetProject(UiProject)
+                .SetConfiguration(Configuration)
+                .SetProperty("EmbedFrontend", "true")
+                .SetProperty("SkipFrontendBuild", "true")
+                .SetOutputDirectory(PackagesDirectory));
+
+            // The same check the package smoke makes (build/UiPackageSmoke.cs), on the package that
+            // is about to be pushed: its page-carrying assembly and the dependencies a host takes.
+            AssertUiPackageContents(PackagesDirectory.GlobFiles("Bobcat.Ui.*.nupkg").Single());
         });
 }

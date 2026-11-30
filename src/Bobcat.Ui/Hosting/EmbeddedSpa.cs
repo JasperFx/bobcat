@@ -4,10 +4,17 @@ namespace Bobcat.Ui.Hosting;
 
 /// <summary>
 /// Serves the Vue SPA from resources embedded by the csproj's EmbedFrontend path — the
-/// CritterWatch EmbeddedSpaMiddleware pattern, minus its sub-path mounting (this host is a
-/// standalone tool; the SPA owns the root). When nothing is embedded (a plain dev build,
-/// where Vite serves the frontend), the whole thing no-ops.
+/// CritterWatch EmbeddedSpaMiddleware pattern, minus its sub-path mounting (the SPA owns the
+/// root). When nothing is embedded (a plain dev build, where Vite serves the frontend), the whole
+/// thing no-ops.
 /// </summary>
+/// <remarks>
+/// The Bobcat.Ui package always carries the page (bobcat#871). A host composing the console calls
+/// this only when Bobcat's page is the one it serves: the page is built for the root and falls
+/// back to its own index.html for every unmatched GET outside <c>/api</c>, so it cannot share a
+/// host with a second single-page application. A host with a page of its own leaves this call out
+/// and keeps the endpoints.
+/// </remarks>
 public static class EmbeddedSpa
 {
     public static IApplicationBuilder UseBobcatUiSpa(this IApplicationBuilder app)
@@ -44,7 +51,7 @@ public static class EmbeddedSpa
     }
 
     /// <summary>
-    /// Embedded names are "{RootNamespace}.wwwroot.<path>" — derive the prefix from the actual
+    /// Embedded names are "{RootNamespace}.wwwroot.&lt;path&gt;" — derive the prefix from the actual
     /// manifest rather than assuming the assembly name, the lesson CritterWatch learned when a
     /// second package flavor pinned RootNamespace away from its assembly name.
     /// </summary>

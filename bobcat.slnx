@@ -25,6 +25,7 @@
     <Project Path="src/Bobcat.Supervisor.Tests/Bobcat.Supervisor.Tests.csproj" />
     <Project Path="src/Bobcat.Supervisor/Bobcat.Supervisor.csproj" />
     <Project Path="src/Bobcat.Ui/Bobcat.Ui.csproj" />
+    <Project Path="src/Bobcat.Ui.ContractGeneration/Bobcat.Ui.ContractGeneration.csproj" />
     <Project Path="src/Bobcat.Ui.Tests/Bobcat.Ui.Tests.csproj" />
     <Project Path="src/Bobcat.Ui.Specs/Bobcat.Ui.Specs.csproj" />
     <Project Path="src/Bobcat.TUnit.Tests/Bobcat.TUnit.Tests.csproj" />

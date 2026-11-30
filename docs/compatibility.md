@@ -39,6 +39,14 @@ tooling (bobcat#776), with the Critter Stack .NET 11 release train:
   only the .NET 11 runtime. Wolverine 7's Production profile loads pre-generated code by default; `bobcat ui` sets
   `TypeLoadMode.Dynamic` itself, so nothing changes for anyone running it.
 - **YamlDotNet 18.** Only `Bobcat.EventModel` references it, for reading emlang.
+- **`Bobcat.Ui` is a package** (bobcat#871): the run console as a library, for an ASP.NET Core host to compose
+  ([Hosting the console in another application](bobcat-ui.md#hosting-the-console-in-another-application)). It
+  targets `net10.0` and depends on JasperFx / JasperFx.Events 3.18.0 and `WolverineFx.Http`, `WolverineFx.SignalR`
+  and `WolverineFx.RuntimeCompilation` 7.0, the same pins as the `bobcat` tool, which ships the same assembly. No
+  runtime package references it, so the rule above is unchanged.
+
+<!-- JEREMY: the Bobcat.Ui bullet is new for bobcat#871 and sits under 1.2 because that is the line it is built on;
+move it if the release that first carries the package gets its own heading. -->
 
 <!-- JEREMY: "TypeScript 6 alias" from #776's title is not in this change; the front end stays on TypeScript 5.9 and
 nothing in the build needed it. Say what the alias was meant to be and it is a small follow-up. -->

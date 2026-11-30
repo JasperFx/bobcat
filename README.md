@@ -62,6 +62,7 @@ While Bobcat is open source, [JasperFx Software offers paid support and consulti
 | [`WolverineFx.Bobcat`](https://www.nuget.org/packages/WolverineFx.Bobcat/) | Published from the Wolverine repository: Given/When/Then for Wolverine handlers and event-sourced slices, documented at [Testing with Bobcat](https://wolverinefx.net/guide/testing-with-bobcat). Replaces the retired `Bobcat.Wolverine` |
 | [`Bobcat.Xunit`](https://www.nuget.org/packages/Bobcat.Xunit/) / [`Bobcat.TUnit`](https://www.nuget.org/packages/Bobcat.TUnit/) / [`Bobcat.NUnit`](https://www.nuget.org/packages/Bobcat.NUnit/) / [`Bobcat.MSTest`](https://www.nuget.org/packages/Bobcat.MSTest/) | Renders an existing xUnit.net v3, TUnit, NUnit or MSTest suite as specifications, without changing how it runs |
 | [`Bobcat.EventModel`](https://www.nuget.org/packages/Bobcat.EventModel/) | Imports the Event Modeling platform's own format and writes it as C# stub types plus an `EventModelDefinition` |
+| [`Bobcat.Ui`](https://www.nuget.org/packages/Bobcat.Ui/) | The run console as a library: the run board, the Event Model canvas and the endpoints runs publish to, for an ASP.NET Core host to compose. `bobcat ui` is the same console on its own |
 | [`Bobcat.Console`](https://www.nuget.org/packages/Bobcat.Console/) | The `bobcat` global tool: reads, validates, and converts Event Model files, and keeps a suite Bobcat does not own available to a run console |
 
 ```bash

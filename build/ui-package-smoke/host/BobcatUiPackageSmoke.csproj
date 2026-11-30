@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    The Bobcat.Ui package smoke's consumer (bobcat#871): an ASP.NET Core host that knows Bobcat.Ui
+    only as a PACKAGE. `./build.sh UiPackageSmoke` copies this folder out of the repository, so no
+    props file here reaches it, and runs it against a feed holding the package it packed a moment
+    ago. BobcatUiVersion is that package's version.
+
+    Not in bobcat.slnx and not compiled by build/Build.csproj (which removes this folder from its
+    globs): it must restore the way a stranger's project does.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bobcat.Ui" Version="$(BobcatUiVersion)" />
+  </ItemGroup>
+
+</Project>

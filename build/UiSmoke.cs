@@ -10,8 +10,8 @@ using static Nuke.Common.Tools.DotNet.DotNetTasks;
 // Packs the bobcat tool the way the Pack target does — EmbedFrontend=true, which runs npm ci and
 // the Vite build inside the pack — installs that package into a tool path, and hands the installed
 // executable to build/ui-smoke/smoke.sh, which starts `bobcat ui` and checks it from the outside:
-// the embedded page and its assets, deep links, the publisher wire, the CLI queries, a second UI on
-// the same port, and a Chromium pass over the run board and the canvas. The reasoning for each
+// the embedded page and its assets, deep links, the publisher wire, the CLI queries, a second UI
+// standing aside on the same port, and a Chromium pass over the run board and the canvas. The reasoning for each
 // check lives in that script.
 //
 // Needs Node and python3 (for a free port); the browser leg downloads Chromium on first use.
