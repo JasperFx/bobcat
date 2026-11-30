@@ -77,12 +77,16 @@ jobs:
         with:
           user: jeremydmiller
 
+      # --timeout 900: the default is 300 seconds per package, and the 1.2.4 push of
+      # Bobcat.Console (the tool, the largest package) ran past it, so the job failed with
+      # Bobcat.Supervisor never pushed and had to be re-run.
       - name: Push to NuGet
         run: >
           dotnet nuget push "${{ github.workspace }}/artifacts/packages/*.nupkg"
           --source https://api.nuget.org/v3/index.json
           --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
           --skip-duplicate
+          --timeout 900
 
       # --skip-duplicate keeps the push idempotent for re-runs, but it also means a push
       # NuGet swallowed and a genuine duplicate look identical — both leave this job green.
