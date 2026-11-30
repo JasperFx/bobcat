@@ -126,7 +126,9 @@ public class ShortFlagTests
         // results-schema: --baseline and --baseline-name were both -b
         { "results-schema", "--baseline" }, { "results-schema", "--baseline-name" },
         // resident takes the same spellings as run for a .csproj
-        { "resident", "--framework" }, { "resident", "--configuration" }
+        { "resident", "--framework" }, { "resident", "--configuration" },
+        // list-runs --session (bobcat#881): long-only, as -s has been everywhere else
+        { "list-runs", "--session" }
     };
 
     [Theory]

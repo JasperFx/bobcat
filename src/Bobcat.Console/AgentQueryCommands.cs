@@ -21,6 +21,14 @@ public class AgentQueryInput
     internal string BaseUrl => (string.IsNullOrWhiteSpace(UrlFlag) ? BobcatUiHost.UrlFor(BobcatUiHost.DefaultPort) : UrlFlag.Trim()).TrimEnd('/');
 }
 
+public class ListRunsInput : AgentQueryInput
+{
+    // bobcat#881. Long-only: a short -s would be the first to claim that letter on these commands.
+    [Description("Only the runs this agent session started (BOBCAT_AGENT_SESSION, else CLAUDE_CODE_SESSION_ID, when the run was launched)")]
+    [FlagAlias("session", true)]
+    public string? SessionFlag { get; set; }
+}
+
 public class RunQueryInput : AgentQueryInput
 {
     [Description("Run id (from list-runs); defaults to the most recent run")]
@@ -137,9 +145,11 @@ internal static class AgentQuery
 }
 
 [Description("List the test runs a running Bobcat UI knows, newest first (JSON)", Name = "list-runs")]
-public class ListRunsCommand : JasperFxAsyncCommand<AgentQueryInput>
+public class ListRunsCommand : JasperFxAsyncCommand<ListRunsInput>
 {
-    public override Task<bool> Execute(AgentQueryInput input) => AgentQuery.RunAsync(input, "/api/agent/runs");
+    public override Task<bool> Execute(ListRunsInput input) => AgentQuery.RunAsync(input, PathFor(input));
+
+    internal static string PathFor(ListRunsInput input) => "/api/agent/runs" + AgentQuery.Query(("session", input.SessionFlag));
 }
 
 [Description("Progress detail for one run: scenarios, live steps, lanes, faults, stalls (JSON)", Name = "run-status")]

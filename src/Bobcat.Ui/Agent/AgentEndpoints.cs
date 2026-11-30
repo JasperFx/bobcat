@@ -12,9 +12,14 @@ namespace Bobcat.Ui.Agent;
 /// </summary>
 public static class AgentEndpoints
 {
-    [WolverineGet("/api/agent/runs")]
+    /// <summary>Kept with this exact signature for a host compiled against an earlier Bobcat.Ui; the endpoint is the overload below.</summary>
     public static IResult Runs(MonitorRunRegistry registry)
-        => answer(AgentQueries.ListRuns(registry));
+        => Runs(registry, session: null);
+
+    /// <summary>Every run, or only the runs one agent session started (bobcat#881).</summary>
+    [WolverineGet("/api/agent/runs")]
+    public static IResult Runs(MonitorRunRegistry registry, string? session = null)
+        => answer(AgentQueries.ListRuns(registry, session));
 
     [WolverineGet("/api/agent/run-status")]
     public static IResult RunStatus(MonitorRunRegistry registry, string? runId = null)

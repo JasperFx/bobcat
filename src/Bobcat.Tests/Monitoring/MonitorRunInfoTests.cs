@@ -15,6 +15,9 @@ public class MonitorRunInfoTests : IDisposable
     private readonly string? _previousSession
         = Environment.GetEnvironmentVariable(MonitorRunInfo.SessionVariable);
 
+    private readonly string? _previousAgentSession
+        = Environment.GetEnvironmentVariable(MonitorRunInfo.AgentSessionVariable);
+
     private readonly string? _previousTag
         = Environment.GetEnvironmentVariable(MonitorRunInfo.RunTagVariable);
 
@@ -27,9 +30,17 @@ public class MonitorRunInfoTests : IDisposable
     private readonly string _directory = Path.Combine(
         Path.GetTempPath(), "bobcat-run-info", Guid.NewGuid().ToString("n"));
 
+    public MonitorRunInfoTests()
+    {
+        // The explicit session (bobcat#881) wins over everything else these tests set, so it starts
+        // unset; the tests that are about it set it themselves.
+        Environment.SetEnvironmentVariable(MonitorRunInfo.AgentSessionVariable, null);
+    }
+
     public void Dispose()
     {
         Environment.SetEnvironmentVariable(MonitorRunInfo.SessionVariable, _previousSession);
+        Environment.SetEnvironmentVariable(MonitorRunInfo.AgentSessionVariable, _previousAgentSession);
         Environment.SetEnvironmentVariable(MonitorRunInfo.RunTagVariable, _previousTag);
         Environment.SetEnvironmentVariable(MonitorRunInfo.RunCommandVariable, _previousCommand);
         Environment.SetEnvironmentVariable(MonitorRunInfo.RunCommandFileVariable, _previousCommandFile);
@@ -155,6 +166,65 @@ public class MonitorRunInfoTests : IDisposable
         // Same rule the tag follows. An empty string on the wire would read as "there was a
         // session" to anything checking for null.
         Environment.SetEnvironmentVariable(MonitorRunInfo.SessionVariable, "");
+
+        MonitorRunInfo.Discover("in-process").Session.ShouldBeNull();
+    }
+
+    // --- bobcat#881: BOBCAT_AGENT_SESSION, the explicit agent session.
+
+    [Fact]
+    public void the_explicit_agent_session_is_read_when_it_is_the_only_one_set()
+    {
+        Environment.SetEnvironmentVariable(MonitorRunInfo.AgentSessionVariable, "agent-7f3");
+        Environment.SetEnvironmentVariable(MonitorRunInfo.SessionVariable, null);
+        Environment.SetEnvironmentVariable(MonitorRunInfo.RunCommandVariable, null);
+        Environment.SetEnvironmentVariable(MonitorRunInfo.RunCommandFileVariable, null);
+
+        MonitorRunInfo.Discover("in-process").Session.ShouldBe("agent-7f3");
+    }
+
+    [Fact]
+    public void the_explicit_agent_session_wins_over_the_claude_code_one()
+    {
+        // Whatever set BOBCAT_AGENT_SESSION meant it; CLAUDE_CODE_SESSION_ID is only what the
+        // environment happened to hold, e.g. a wrapper's own session running a suite for another.
+        Environment.SetEnvironmentVariable(MonitorRunInfo.AgentSessionVariable, "agent-7f3");
+        Environment.SetEnvironmentVariable(MonitorRunInfo.SessionVariable, "session_019U1ut5qK9");
+        Environment.SetEnvironmentVariable(MonitorRunInfo.RunCommandVariable, null);
+        Environment.SetEnvironmentVariable(MonitorRunInfo.RunCommandFileVariable, null);
+
+        MonitorRunInfo.Discover("in-process").Session.ShouldBe("agent-7f3");
+    }
+
+    [Fact]
+    public void an_empty_explicit_agent_session_falls_back_to_the_claude_code_one()
+    {
+        Environment.SetEnvironmentVariable(MonitorRunInfo.AgentSessionVariable, "");
+        Environment.SetEnvironmentVariable(MonitorRunInfo.SessionVariable, "session_019U1ut5qK9");
+        Environment.SetEnvironmentVariable(MonitorRunInfo.RunCommandVariable, null);
+        Environment.SetEnvironmentVariable(MonitorRunInfo.RunCommandFileVariable, null);
+
+        MonitorRunInfo.Discover("in-process").Session.ShouldBe("session_019U1ut5qK9");
+    }
+
+    [Fact]
+    public void neither_session_variable_records_no_session()
+    {
+        Environment.SetEnvironmentVariable(MonitorRunInfo.AgentSessionVariable, null);
+        Environment.SetEnvironmentVariable(MonitorRunInfo.SessionVariable, null);
+
+        MonitorRunInfo.Discover("in-process").Session.ShouldBeNull();
+    }
+
+    [Fact]
+    public void a_commanded_run_carries_no_explicit_agent_session_either()
+    {
+        // Issue #401's rule is about who asked, not about which variable named the session: a
+        // resident runner launched with BOBCAT_AGENT_SESSION holds it for life exactly as it would
+        // CLAUDE_CODE_SESSION_ID.
+        Environment.SetEnvironmentVariable(MonitorRunInfo.AgentSessionVariable, "agent-7f3");
+        Environment.SetEnvironmentVariable(MonitorRunInfo.RunCommandFileVariable, null);
+        Environment.SetEnvironmentVariable(MonitorRunInfo.RunCommandVariable, "cmd-1");
 
         MonitorRunInfo.Discover("in-process").Session.ShouldBeNull();
     }

@@ -544,6 +544,20 @@ publisher sent one of these reads it as null.
 | `Models()` | every model, newest push first. `EventModelSummary.Slices` counts the merged model's slices, and each source's `EventModelSourceSummary.Slices` the slices that half brought |
 | `Remove(source, name)` | takes one source's half out of the model `name` (or, with no name, the model a bare `Read()` serves), on disk too. True when there was such a half. `DELETE /api/event-model/{source}` ([above](#which-model)) calls it; a host calling it directly publishes `EventModelChanged` itself if its page should redraw |
 
+<!-- JEREMY: new for bobcat#881, a draft for you to rewrite. RunProjection.Session itself shipped with
+bobcat#389; the BOBCAT_AGENT_SESSION override and the session filters are new. Pinned by
+RunAgentSessionTests and ComposingHostTests. -->
+
+**A run says which agent session started it.** `RunProjection.Session` is `BOBCAT_AGENT_SESSION` from
+the run's environment when that was set, otherwise `CLAUDE_CODE_SESSION_ID`, and null for a run started
+with neither -- a person's run, a run from an older publisher, or a run a console command asked for.
+Beside `RunProjection.Tag` (`BOBCAT_RUN_TAG`, a plan node, say), it is how a host lines test progress up
+with the agent activity it shows. A host that launches agents can set `BOBCAT_AGENT_SESSION` for them
+to name the session in its own terms. Both survive the archive, and both are on `GET /api/runs` as
+`session` and `tag`. `GET /api/runs?session=<id>` and `?tag=<tag>` narrow the list to an exact match,
+and together to runs matching both; `GET /api/agent/runs?session=<id>` (`bobcat list-runs --session`)
+does the same for the [command-line queries](agent-queries.md#your-own-runs).
+
 **Bind 5525 if runs should arrive with no configuration.** Every Bobcat publisher probes
 `http://localhost:5525` unless `BOBCAT_MONITOR_URL` says otherwise. A host that owns that port is the
 console as far as a test run can tell, and `bobcat ui` started beside it

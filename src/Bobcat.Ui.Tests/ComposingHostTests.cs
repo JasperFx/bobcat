@@ -124,6 +124,46 @@ public class ComposingHostTests
             scenario.GetProperty("parentSpecId").GetString().ShouldBe("Calc/adds");
             scenario.GetProperty("lifecycle").GetString().ShouldBe("Acceptance");
 
+            // bobcat#881: the agent session a run_started carries narrows the run lists over HTTP.
+            var sessionRun = Guid.NewGuid();
+            var sessionBatch = JsonSerializer.Serialize(new
+            {
+                events = new Bobcat.Monitoring.MonitorEvent[]
+                {
+                    new Bobcat.Monitoring.RunStarted(sessionRun, "Calc", "/repo", "main", "in-process", at.AddSeconds(1), 0,
+                        Session: "agent-881")
+                }
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            (await http.PostAsync("/api/ingest", new StringContent(sessionBatch, Encoding.UTF8, "application/json")))
+                .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+
+            using (var all = JsonDocument.Parse(await http.GetStringAsync("/api/runs")))
+            {
+                all.RootElement.GetArrayLength().ShouldBe(2);
+            }
+
+            using (var bySession = JsonDocument.Parse(await http.GetStringAsync("/api/runs?session=agent-881")))
+            {
+                var only = bySession.RootElement.EnumerateArray().ShouldHaveSingleItem();
+                only.GetProperty("runId").GetGuid().ShouldBe(sessionRun);
+                only.GetProperty("session").GetString().ShouldBe("agent-881");
+            }
+
+            using (var byTagAndSession = JsonDocument.Parse(await http.GetStringAsync("/api/runs?session=agent-881&tag=none")))
+            {
+                byTagAndSession.RootElement.GetArrayLength().ShouldBe(0);
+            }
+
+            using (var agentRuns = JsonDocument.Parse(await http.GetStringAsync("/api/agent/runs?session=agent-881")))
+            {
+                agentRuns.RootElement.EnumerateArray().ShouldHaveSingleItem().GetProperty("session").GetString().ShouldBe("agent-881");
+            }
+
+            using (var agentAll = JsonDocument.Parse(await http.GetStringAsync("/api/agent/runs")))
+            {
+                agentAll.RootElement.GetArrayLength().ShouldBe(2);
+            }
+
             // The relay is mapped where the page looks for it.
             var negotiate = await http.PostAsync($"{BobcatUiHost.HubRoute}/negotiate?negotiateVersion=1", null);
             negotiate.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -209,6 +249,14 @@ public class ComposingHostTests
             "Bobcat.Ui.Runs.RunProjection: System.Nullable<System.Int32> DroppedEvents { get; }",
             "Bobcat.Ui.Runs.ScenarioProjection: System.String ParentSpecId { get; }",
             "Bobcat.Ui.Runs.ScenarioProjection: System.String Lifecycle { get; }",
+
+            // The agent session a run was started by (bobcat#389, #881), and the run lists it narrows
+            "Bobcat.Ui.Runs.RunProjection: System.String Session { get; }",
+            "Bobcat.Ui.Runs.RunProjection: System.String Tag { get; }",
+            "Bobcat.Ui.RunEndpoints: static Bobcat.Ui.RunSummary[] All(Bobcat.Ui.Runs.MonitorRunRegistry, System.String)",
+            "Bobcat.Ui.RunEndpoints: static Bobcat.Ui.RunSummary[] All(Bobcat.Ui.Runs.MonitorRunRegistry, System.String, System.String)",
+            "Bobcat.Ui.Agent.AgentQueries: static System.String ListRuns(Bobcat.Ui.Runs.MonitorRunRegistry)",
+            "Bobcat.Ui.Agent.AgentQueries: static System.String ListRuns(Bobcat.Ui.Runs.MonitorRunRegistry, System.String)",
 
             // The live relay and the idle signal
             "Bobcat.Ui.SignalRBatchAccumulator: System.Void Enqueue(System.Collections.Generic.IEnumerable<Bobcat.Ui.Contracts.MonitorEvent>)",

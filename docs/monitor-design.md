@@ -35,7 +35,8 @@ The move changed no part of the wire. What a publisher speaks is what it always 
   `BOBCAT_RESIDENT`, `BOBCAT_RUNNER_ID`** — every one a
   user-facing contract. `CLAUDE_CODE_SESSION_ID` is read too
   (issue #389) and is deliberately *not* a `BOBCAT_*` variable: Bobcat does not ask for it, it reads
-  what an agent session already put in the environment.
+  what an agent session already put in the environment. `BOBCAT_AGENT_SESSION` (issue #881) is the
+  explicit spelling, for whatever launches a run on an agent's behalf, and wins when both are set.
 - **Port 5525**, the default address a publisher probes and the one `bobcat ui` binds by default.
   It is a *default*, not the only target: Stoat listens on its own port and a run reaches both by
   naming both in `BOBCAT_MONITOR_URL` — see "Several monitors" below.
@@ -210,7 +211,8 @@ below; `tag` and `command` are null because nothing set them. Every null on `sce
 trailing optional member described in the sections that follow.
 
 **`RunStarted` carries three opaque attribution strings, and Bobcat interprets none of them** —
-`Tag` from `BOBCAT_RUN_TAG`, `Session` from `CLAUDE_CODE_SESSION_ID` (issue #389), and `Command`
+`Tag` from `BOBCAT_RUN_TAG`, `Session` from `BOBCAT_AGENT_SESSION` when set and otherwise
+`CLAUDE_CODE_SESSION_ID` (issues #389, #881), and `Command`
 from `BOBCAT_RUN_COMMAND` (issue #392). They answer different questions and a run routinely has one
 without the others: the tag says what work the run speaks for, the session says which agent ran it,
 and the command says which request produced it. All three are stored and echoed verbatim; the
