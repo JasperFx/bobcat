@@ -426,3 +426,45 @@ priority: Markdown per specification (must), the HTML results page focused on on
 - **A body-less write over HTTP is a Command slice** (#681 item 3): an unstamped act with a
   POST/PUT/PATCH/DELETE trigger gets `Pattern = Command` with no `CommandType`. This **revises #615**,
   which had left such an act with a null pattern.
+
+### 2026-11-30 — G14, `bobcat vocabulary` built (bobcat#552, at implementation)
+
+Storyteller's `dump-fixtures`, with `design/bdd-tools-comparison.md`'s C9 (usage, and the unused-helper
+diagnostic) in the same change. Decisions:
+
+- **Generator-emitted, read the way the spec manifest is.** `VocabularyCatalogue` reads the helpers at
+  compile time and bakes the catalogue into the spec assembly as one JSON literal behind a module
+  initializer; `bobcat vocabulary` builds the project and launches its host with `--list-tests` and
+  `BOBCAT_LIST_VOCABULARY=<file>`, and `Bobcat.Runtime.SpecVocabulary.WriteIfRequested` writes it. The
+  generator hands core text, not objects, so a field a later generator adds needs nothing in core.
+  Emitted only for a compilation with test methods, and only where the runtime type is visible. The
+  alternative, the tool running Roslyn over the project itself, would have been a second reading of
+  the same attributes with its own MSBuild evaluation.
+- **What a helper is**: a step attribute; an Event Model attribute (`[EventModelRole]`, `Trigger`, `Act`,
+  `Outcome`); or a `Given…`/`When…`/`Then…` member of `CritterStackScenario` / `CritterStackSpec` or a
+  type deriving from them, which is `VocabularyCalls`'s rule (#625) kept so the catalogue and the preview
+  name the same things. No body is read. **The keyword of a vocabulary method with no step attribute is
+  the one its name opens with**, as the preview shows it, because nothing in its metadata says it (the
+  real vocabulary writes `ScenarioRecorder.Step("Given", …)` in its body); a helper named otherwise takes
+  the keyword its Event Model attributes imply.
+- **An id per helper**: its full signature (`Shipping.OrderSteps.AnOrderFor(string, int)`), so overloads
+  stay apart where `PlannedStep.Grammar` (`Type.Method`) runs them together. An override is the helper it
+  overrides.
+- **Calls and specs are counted by the compiler** (C9: "the generator sees every call site, so this needs
+  no run"): one pass binding only the names a helper answers to. Specs are the test methods that call it
+  directly; a helper only another helper calls has calls and no specs.
+- **p95 joins on the plan, exactly.** `PlannedStep.Helper` (an init property, so older generated plans
+  still construct) carries the id; a step that ran from a planned call site takes it onto `StepRender`
+  and into the results file as `helper` (additive, `schemaVersion` unchanged). `bobcat run` folds each
+  run's durations into `obj/bobcat/helper-timings.json`, per helper the most recent run that executed
+  it; `--results <dir>` reads results files instead. `SuiteTiming`'s own step costs group by normalised
+  text and keep no percentile, and the ledger is per test, so neither could say what one helper cost.
+- **What is not timed, and shows none rather than zero**: a helper called from inside another helper
+  (no call site in the plan), and **a scenario vocabulary method, which opens its own step**
+  (WolverineFx.Bobcat's `GivenEvents`, `WhenReceived`, …). Timing those needs the vocabulary to name its
+  helper on the step it opens, a Wolverine-side follow-up; matching recorded text to a method was
+  declined as a guess.
+- **BOBCAT046, info**: a helper of the compilation's own with no reference at all (call, method group,
+  `nameof`, its name in a string). Never a referenced helper, never in a compilation with no test
+  methods, never a test method, an abstract method, an interface implementation or a method carrying
+  another library's attribute (a runner's hook).
