@@ -313,11 +313,22 @@ it; an application declares the rest with JasperFx 3.17's fluent verbs (`Tag`, `
   its given / when / then lines with the values inline. The strip scrolls rather than grows. A pending
   example is written muted. The verdict badge is untouched: an example says what the specification
   states, never how it ran.
+- **Rules, questions and guesses.** On JasperFx 3.19 an application's `EventModelDefinition` can give a
+  slice Example Mapping rules (`.Rule("…")`) and questions (`.Question("…")`), and mark a hint it guessed with
+  `.Inferred()`. The examples strip then lists each rule over the specifications that claim it, marks a rule
+  nobody has an example for (`no examples`) and one only a specification claims (`not declared`), and colours a
+  rule from the selected run: green when every claiming specification passed, red when one failed. A question
+  is a red card in the wireframe lane, counted in the slice header; a slice with many rules shows a muted
+  `split?`. A guessed hint is a dotted hotspot card labelled `Inferred` until someone decides it. Bobcat's own
+  producers do not write rules yet: a projected specification cannot claim one, and `import-event-model` does
+  not carry a board's.
 
 Click a slice and the drawer lists the specifications bound to it, each with its example in the same
 given / when / then lines the canvas draws, its outcome in the selected run and the types it touched,
 and puts the same facts beside them: the slice's description,
-its actor, schedule and screen, the reads inside its boundary, and the reasons it declares it refuses.
+its actor, schedule and screen, the reads inside its boundary, the reasons it declares it refuses, its
+rules with where each stands in the selected run, its open questions, and the hints marked as guesses. Each
+specification names the rule it claims.
 A specification that refused the command for a reason the slice does not declare says so under that
 specification. On the canvas, a card whose type a bound specification touched in the selected run wears
 a small ✓, with the specifications that touched it on its tooltip.
