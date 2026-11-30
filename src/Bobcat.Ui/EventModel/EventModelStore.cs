@@ -38,7 +38,15 @@ public sealed record EventModelSourceSummary(
     bool PushedAtIsFileTime,
     string? Root,
     string? Repository,
-    string? Branch);
+    string? Branch)
+{
+    /// <summary>
+    /// How many slices THIS half carries (bobcat#878), before the merge folds the halves together by
+    /// name — so a host can say what each producer contributed. <see cref="EventModelSummary.Slices"/> is
+    /// the merged model's count, which is never less than any one half's.
+    /// </summary>
+    public int Slices { get; init; }
+}
 
 /// <summary>One model the console holds, with every source contributing to it, newest push first.</summary>
 public sealed record EventModelSummary(
@@ -367,7 +375,10 @@ public sealed class EventModelStore
                     var sources = m.Value.Values
                         .OrderByDescending(c => c.PushedAt)
                         .Select(c => new EventModelSourceSummary(c.Source, c.PushedAt, c.PushedAtIsFileTime,
-                            c.Origin?.Root, c.Origin?.Repository, c.Origin?.Branch))
+                            c.Origin?.Root, c.Origin?.Repository, c.Origin?.Branch)
+                        {
+                            Slices = c.Descriptor.Slices.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count()
+                        })
                         .ToArray();
 
                     // The slice count a viewer would see: the merged model's, since slices fold by name.
@@ -379,6 +390,72 @@ public sealed class EventModelStore
                 .OrderByDescending(m => m.LastPushedAt)
                 .ThenBy(m => m.Name, StringComparer.Ordinal)
                 .ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Take one half out of a model (bobcat#878): the contribution <paramref name="source"/> pushed to the
+    /// model named <paramref name="name"/>, or to the current one (the model a bare <see cref="Read()"/>
+    /// serves) when no name is given. Its file goes and the merge no longer folds it in; the next push from
+    /// that source brings it back, which is the point — a half still being pushed is not one to remove.
+    /// True when there was such a half.
+    /// </summary>
+    /// <remarks>
+    /// The other halves of the model, and the same source's halves of other models, are untouched. A model
+    /// left with no half is no longer listed; when it was the current one, the model pushed most recently
+    /// among those left becomes current, exactly as it would have been had the removed half never arrived.
+    /// </remarks>
+    public bool Remove(string source, string? name = null)
+    {
+        if (string.IsNullOrWhiteSpace(source)) return false;
+        source = source.Trim();
+
+        lock (_gate)
+        {
+            name ??= _name;
+            if (name is null || !_models.TryGetValue(name, out var sources)) return false;
+            if (!sources.Remove(source, out var removed)) return false;
+
+            var folder = folderFor(name);
+            try
+            {
+                File.Delete(Path.Combine(folder, fileNameFor(removed.Source)));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Held open: the half is out of the model for this process; a restart would load it again.
+            }
+
+            if (sources.Count > 0)
+            {
+                writePushes(name, folder);
+            }
+            else
+            {
+                _models.Remove(name);
+                try
+                {
+                    File.Delete(Path.Combine(folder, PushesFile));
+                    // Not recursive: a file the store could not read is still someone's, and stays.
+                    Directory.Delete(folder);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // A model folder with no readable half loads as nothing; leaving it costs nothing.
+                }
+
+                if (string.Equals(_name, name, StringComparison.Ordinal))
+                {
+                    _name = _models
+                        .Where(m => m.Value.Count > 0)
+                        .Select(m => (Name: m.Key, Last: m.Value.Values.Max(c => c.PushedAt)))
+                        .OrderByDescending(m => m.Last)
+                        .Select(m => m.Name)
+                        .FirstOrDefault();
+                }
+            }
+
+            return true;
         }
     }
 

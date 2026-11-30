@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Bobcat.Supervisor.Tests;
 using Bobcat.Ui.EventModel;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Shouldly;
@@ -574,5 +575,116 @@ public class EventModelStoreTests : IDisposable
 
         // No hotspot: a body is an example, never a disagreement
         merged.GetProperty("slices")[0].GetProperty("hotspots").GetArrayLength().ShouldBe(0);
+    }
+
+    // bobcat#878 — a host composing the console takes a half out of a model, and says how many slices each
+    // half brought, from the store's public surface.
+
+    private static string half(string name, params string[] slices)
+        => $$"""{ "name": "{{name}}", "slices": [{{string.Join(", ", slices.Select(x => $$"""{ "name": "{{x}}", "projectionTypes": [], "readModelTypes": [] }"""))}}] }""";
+
+    private static string[] slicesOf(string? json)
+        => JsonDocument.Parse(json!).RootElement.GetProperty("slices").EnumerateArray()
+            .Select(x => x.GetProperty("name").GetString()!).Order().ToArray();
+
+    [Fact]
+    public void each_half_says_how_many_slices_it_brought_beside_the_merged_count()
+    {
+        var store = new EventModelStore(_dataPath);
+        store.TryStore(half("Wallets", "CreditWallet", "DebitWallet", "OpenWallet")).ShouldBeNull();
+        store.TryStore(half("Wallets", "CreditWallet", "WalletBalance"), "Wallets-Tests").ShouldBeNull();
+
+        var model = store.Models().ShouldHaveSingleItem();
+        model.Slices.ShouldBe(4, "the merge folds CreditWallet into one slice");
+        model.Sources.Single(s => s.Source == EventModelStore.DefaultSource).Slices.ShouldBe(3);
+        model.Sources.Single(s => s.Source == "Wallets-Tests").Slices.ShouldBe(2);
+    }
+
+    [Fact]
+    public void removing_one_half_leaves_the_other_and_the_merge_reads_without_it()
+    {
+        var store = new EventModelStore(_dataPath);
+        store.TryStore(half("Wallets", "CreditWallet", "DebitWallet")).ShouldBeNull();
+        store.TryStore(half("Wallets", "CreditWallet", "WalletBalance"), "Wallets-Tests").ShouldBeNull();
+
+        store.Remove("Wallets-Tests").ShouldBeTrue();
+
+        slicesOf(store.Read()).ShouldBe(["CreditWallet", "DebitWallet"]);
+        store.Name.ShouldBe("Wallets");
+        store.Models().ShouldHaveSingleItem().Sources.ShouldHaveSingleItem().Source.ShouldBe(EventModelStore.DefaultSource);
+
+        // Gone from disk too: a restart does not bring it back.
+        var restarted = new EventModelStore(_dataPath);
+        slicesOf(restarted.Read()).ShouldBe(["CreditWallet", "DebitWallet"]);
+        restarted.Models().ShouldHaveSingleItem().Sources.ShouldHaveSingleItem().Source.ShouldBe(EventModelStore.DefaultSource);
+    }
+
+    [Fact]
+    public void a_source_name_matches_as_a_push_does_and_an_unknown_half_is_not_removed()
+    {
+        var store = new EventModelStore(_dataPath);
+        store.TryStore(half("Wallets", "CreditWallet"), "Wallets-Tests").ShouldBeNull();
+
+        store.Remove("nope").ShouldBeFalse();
+        store.Remove("Wallets-Tests", "Orders").ShouldBeFalse("no model of that name");
+        store.Remove("").ShouldBeFalse();
+
+        // Sources are file names, so they match ignoring case, as a re-push replaces one.
+        store.Remove("wallets-tests").ShouldBeTrue();
+        store.Remove("Wallets-Tests").ShouldBeFalse("already gone");
+    }
+
+    [Fact]
+    public void a_named_model_loses_only_its_own_half_from_that_source()
+    {
+        var time = new FakeTimeProvider();
+        var store = new EventModelStore(_dataPath, time);
+        store.TryStore(half("Wallets", "CreditWallet")).ShouldBeNull();
+        time.Advance(TimeSpan.FromMinutes(1));
+        store.TryStore(half("Orders", "PlaceOrder")).ShouldBeNull();
+
+        // Both models have a default half; the name says which goes.
+        store.Remove(EventModelStore.DefaultSource, "Wallets").ShouldBeTrue();
+
+        store.Read("Wallets").ShouldBeNull();
+        slicesOf(store.Read("Orders")).ShouldBe(["PlaceOrder"]);
+        store.Name.ShouldBe("Orders");
+        store.Models().Select(m => m.Name).ShouldBe(["Orders"]);
+    }
+
+    [Fact]
+    public void removing_the_last_half_of_the_current_model_makes_the_newest_remaining_model_current()
+    {
+        var time = new FakeTimeProvider();
+        var store = new EventModelStore(_dataPath, time);
+        store.TryStore(half("Wallets", "CreditWallet")).ShouldBeNull();
+        time.Advance(TimeSpan.FromMinutes(1));
+        store.TryStore(half("Orders", "PlaceOrder")).ShouldBeNull();
+        store.Name.ShouldBe("Orders");
+
+        // No name: the current model's half, as a bare read means the current model.
+        store.Remove(EventModelStore.DefaultSource).ShouldBeTrue();
+
+        store.Name.ShouldBe("Wallets");
+        slicesOf(store.Read()).ShouldBe(["CreditWallet"]);
+
+        store.Remove(EventModelStore.DefaultSource).ShouldBeTrue();
+        store.Name.ShouldBeNull();
+        store.Read().ShouldBeNull();
+        store.Models().ShouldBeEmpty();
+        new EventModelStore(_dataPath).Models().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void the_next_push_from_a_removed_source_brings_its_half_back()
+    {
+        var store = new EventModelStore(_dataPath);
+        store.TryStore(half("Wallets", "CreditWallet")).ShouldBeNull();
+        store.TryStore(half("Wallets", "WalletBalance"), "Wallets-Tests").ShouldBeNull();
+        store.Remove("Wallets-Tests").ShouldBeTrue();
+
+        store.TryStore(half("Wallets", "WalletBalance"), "Wallets-Tests").ShouldBeNull();
+
+        slicesOf(store.Read()).ShouldBe(["CreditWallet", "WalletBalance"]);
     }
 }

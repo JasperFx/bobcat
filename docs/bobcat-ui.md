@@ -411,6 +411,18 @@ The same lists are on the wire: `GET /api/event-models` lists the models with th
 `GET /api/event-model?name=…` reads one. A bare `GET /api/event-model` still serves the model pushed
 last.
 
+<!-- JEREMY: new for bobcat#878; a draft for you to rewrite. -->
+**Taking a half out of a model.** A source that no longer pushes, such as a renamed spec assembly or an
+old build's export, keeps merging into the canvas until it is removed:
+
+```bash
+curl -X DELETE "http://localhost:5525/api/event-model/BankAccountES-Tests?name=BankAccountES"
+```
+
+Without `?name=` it removes that source's half of the model a bare `GET` serves. The answer is 204 when a
+half was removed and 404 when the model has none from that source. The source's next push brings its
+half back.
+
 ### Reading it
 
 - **Slices are coloured from a run.** Pick a run from the selector at the top -- the newest by
@@ -508,6 +520,29 @@ The host calls `UseWolverine` itself and adds the console to it:
 After `AddBobcatUi` the host can resolve what the console keeps and build on it: `MonitorRunRegistry`
 (the runs, live and archived), `EventModelStore` (the Event Model, one document per source, merged on
 read), `RunnerRegistry`, `BuildStatusRegistry`, `IRepositoryIdentity` and `SignalRBatchAccumulator`.
+
+<!-- JEREMY: the members below are new for bobcat#878 (from the release after 1.2.3); a draft for you to
+rewrite. The names and behaviour are pinned by ComposingHostTests, RunProjectionHostFactsTests and
+EventModelStoreTests. -->
+
+A run read from `MonitorRunRegistry` (`Find`, `All`) carries what its publisher said about it, the same
+whether it arrived live or was rebuilt from its archive after a restart. A run archived before a
+publisher sent one of these reads it as null.
+
+| Member | What it says |
+|---|---|
+| `RunProjection.AcceptanceFailing` | Acceptance specs that failed outside strict mode, as the publisher counted them. In neither `Passed` nor `Failed` |
+| `RunProjection.DroppedEvents` | events the publisher dropped on the way to this console. When set, the scenarios may be short while the counts are complete |
+| `ScenarioProjection.ParentSpecId` | for one row of a data-driven spec (a theory case, a `[TestCase]`), the method's identity, which is what a slice binds. `Uid` is the row's own |
+| `ScenarioProjection.Lifecycle` | `Acceptance` for an Acceptance spec, null for a Regression one |
+
+`GET /api/runs` and `GET /api/runs/{id}` serve the same four as `acceptanceFailing`, `droppedEvents`,
+`parentSpecId` and `lifecycle`.
+
+| `EventModelStore` member | What it does |
+|---|---|
+| `Models()` | every model, newest push first. `EventModelSummary.Slices` counts the merged model's slices, and each source's `EventModelSourceSummary.Slices` the slices that half brought |
+| `Remove(source, name)` | takes one source's half out of the model `name` (or, with no name, the model a bare `Read()` serves), on disk too. True when there was such a half. `DELETE /api/event-model/{source}` ([above](#which-model)) calls it; a host calling it directly publishes `EventModelChanged` itself if its page should redraw |
 
 **Bind 5525 if runs should arrive with no configuration.** Every Bobcat publisher probes
 `http://localhost:5525` unless `BOBCAT_MONITOR_URL` says otherwise. A host that owns that port is the
