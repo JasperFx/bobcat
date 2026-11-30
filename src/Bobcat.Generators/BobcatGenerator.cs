@@ -35,10 +35,15 @@ public class BobcatGenerator : IIncrementalGenerator
             .SelectMany((input, ct) => StepCallCandidates.Extract(input.Left.Left, input.Right, input.Left.Right, ct))
             .WithTrackingName("StepCalls");
 
+        // bobcat#552: a planned step names its helper only where this Bobcat runtime's PlannedStep can carry it
+        var planCarriesHelper = context.CompilationProvider.Select((compilation, _) =>
+            compilation.GetTypeByMetadataName("Bobcat.PlannedStep")?.GetMembers("Helper").Length > 0);
+
         context.RegisterSourceOutput(
-            stepCalls.Collect().Combine(context.AnalyzerConfigOptionsProvider).Combine(context.ParseOptionsProvider),
-            (spc, input) =>
+            stepCalls.Collect().Combine(context.AnalyzerConfigOptionsProvider).Combine(context.ParseOptionsProvider).Combine(planCarriesHelper),
+            (spc, combined) =>
         {
+            var (input, carriesHelper) = combined;
             var ((extracted, config), parseOptions) = input;
 
             // Projected assertions are opt-in per PROJECT: extracted always (a transform cannot see
@@ -119,8 +124,47 @@ public class BobcatGenerator : IIncrementalGenerator
             // a suite using [BobcatStep] helpers outside one gains no initializer.
             if (StepInterceptors.HasPlan(calls))
             {
-                spc.AddSource("BobcatPlannedSteps.g.cs", StepInterceptors.EmitPlan(calls));
+                spc.AddSource("BobcatPlannedSteps.g.cs", StepInterceptors.EmitPlan(calls, carriesHelper));
             }
+        });
+
+        // 3c-vi. bobcat#552: the vocabulary catalogue `bobcat vocabulary` prints -- every step helper the
+        //        project can call, its own and its references', with how often the project calls each --
+        //        and BOBCAT046 for one of its own that nothing calls. Only for a compilation with test
+        //        methods in it: a shared vocabulary's helpers are called from the projects that reference it.
+        var vocabulary = context.CompilationProvider.Select((compilation, ct) =>
+        {
+            // A generator that throws emits nothing at all, interceptors included, and a suite with no
+            // interceptors records no steps and passes. A listing is never worth that: a defect in reading
+            // the catalogue costs the catalogue.
+            VocabularyCatalogue.Catalogue catalogue;
+            try
+            {
+                catalogue = VocabularyCatalogue.Read(compilation, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                catalogue = new VocabularyCatalogue.Catalogue();
+            }
+
+            return (Catalogue: catalogue,
+                Suite: compilation.AssemblyName ?? "Bobcat",
+                RuntimeVisible: compilation.GetTypeByMetadataName(VocabularyCatalogue.RuntimeTypeName) != null);
+        });
+
+        context.RegisterSourceOutput(vocabulary, (spc, input) =>
+        {
+            var catalogue = input.Catalogue;
+            if (catalogue.TestMethods == 0 || catalogue.Helpers.Count == 0) return;
+
+            foreach (var helper in VocabularyCatalogue.Unused(catalogue))
+            {
+                spc.ReportDiagnostic(Diagnostic.Create(
+                    Diagnostics.UnusedStepHelper, helper.Declaration, helper.Method, helper.ToString()));
+            }
+
+            if (input.RuntimeVisible)
+                spc.AddSource("BobcatVocabulary.g.cs", VocabularyCatalogue.Emit(VocabularyCatalogue.Json(catalogue, input.Suite)));
         });
 
         // 3c''. `var theOrderId = Guid.NewGuid();` in a test names that value theOrderId in the spec
@@ -468,7 +512,7 @@ public class BobcatGenerator : IIncrementalGenerator
 
 internal static class Diagnostics
 {
-    // Ids are never renumbered or reused; the next new one is BOBCAT046 (040 is bobcat#610's, 041 bobcat#615's, 042 bobcat#570's, 043 bobcat#623's, 044 bobcat#624's, 045 bobcat#681's). BOBCAT001-022, 030, 031 and 035 belonged to the Gherkin
+    // Ids are never renumbered or reused; the next new one is BOBCAT047 (040 is bobcat#610's, 041 bobcat#615's, 042 bobcat#570's, 043 bobcat#623's, 044 bobcat#624's, 045 bobcat#681's, 046 bobcat#552's). BOBCAT001-022, 030, 031 and 035 belonged to the Gherkin
     // lane and were retired with it (bobcat#471); 025/026 went with the spec-ownership manifest
     // (issue #406); 033 is an MSBuild warning (buildTransitive/Bobcat.Generators.targets). A
     // diagnostic id a consumer has suppressed or searched for must keep meaning one thing.
@@ -784,6 +828,34 @@ internal static class Diagnostics
         "BOBCAT045",
         "A specification's act goes through a helper that declares no Event Model role",
         "{0}",
+        "Bobcat",
+        DiagnosticSeverity.Info,
+        true);
+
+    /// <summary>
+    /// bobcat#552 (design/bdd-tools-comparison.md, C9): a step helper declared in this compilation that nothing
+    /// in it references -- no call, no method group, no <c>nameof</c>, not even its name in a string.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Info, and only for the project's own helpers.</b> A vocabulary grows a helper at a time, and one
+    /// nobody calls is still read by everyone choosing a step -- an agent most of all, which is how a suite
+    /// ends up with three spellings of one sentence. Nothing is wrong with the build, so it never fails one.
+    /// A helper from a referenced assembly is never reported: a shared vocabulary is there to be chosen from.
+    /// </para>
+    /// <para>
+    /// Reported only in a compilation that declares test methods, so a vocabulary library does not have
+    /// every helper flagged in its own build, and never for a test method, an abstract method, an
+    /// interface implementation or a method carrying another library's attribute (a runner's hook),
+    /// which are reached without a reference this compilation can see.
+    /// </para>
+    /// </remarks>
+    public static readonly DiagnosticDescriptor UnusedStepHelper = new(
+        "BOBCAT046",
+        "A step helper is declared and never called",
+        "Step helper '{0}' ({1}) is declared in this project and nothing in it calls it. Use it or remove it: " +
+        "an unused helper is still read by everyone choosing a step. 'bobcat vocabulary --usage' lists every " +
+        "helper with its calls.",
         "Bobcat",
         DiagnosticSeverity.Info,
         true);

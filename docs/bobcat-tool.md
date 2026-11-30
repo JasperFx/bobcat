@@ -108,6 +108,7 @@ Feature: Tables
 |---|---|
 | Run the specs and read them as specifications, not as a test log | `bobcat run`, or a bare `bobcat` in the spec project |
 | See what a project specifies before running it | `bobcat preview` |
+| See the steps a project can be written in before writing a new one, and which are unused or slow | `bobcat vocabulary`, `bobcat vocabulary --usage` |
 | Run only what was red last time, or the same selection again | `bobcat run --failed`, `bobcat run --repeat` |
 | Pick specifications from a menu | `bobcat pick` |
 | Rerun on every change while you work | `bobcat watch` |
@@ -130,6 +131,7 @@ Feature: Tables
 | **[`preview`](#run-preview-pick-watch)** | show a spec project's specifications without running them |
 | **[`pick`](#run-preview-pick-watch)** | choose specifications from a menu, then run them |
 | **[`watch`](#run-preview-pick-watch)** | run a spec project, and again whenever its source changes |
+| **[`vocabulary`](#vocabulary)** | list the step helpers a spec project can call: its own and its references', with their text, keyword, parameters and class; `--usage` adds calls, specs and p95 |
 | **[`import-event-model`](#import-event-model)** | convert an eventmodelers.ai board export into **C#**: stub records and an `EventModelDefinition` per chapter (specifications per example moved to a Wolverine-side command in 1.0.0-rc.2) |
 | **[`results-html`](#results-page)** | write the self-contained HTML results page from results files already written |
 | **[`results-docs`](living-docs.md#results-docs)** | write living documentation — Markdown per specification, indexes, the `<bobcat-spec>` web component — from results files already written |
@@ -336,7 +338,8 @@ the plain run. `--results`, `--verbose` and every selection flag work on both.
 
 A run asked for one writes **one JSON file per run** holding every scenario it finished: the
 specification identity (`{Feature}/{Scenario}`), the verdict, every step with its status, timing,
-logs and cells (`expected` / `actual` / `note`, or `value` for an input), set-verification grids,
+logs and cells (`expected` / `actual` / `note`, or `value` for an input), the `helper` it ran
+(the id [`bobcat vocabulary`](#vocabulary) lists it under), set-verification grids,
 the reports the visibility rule lets through, and the suite's timing block. It is the artifact a CI
 job archives and an agent reads when no console was running; TRX knows nothing about steps or cells.
 
@@ -477,6 +480,201 @@ is null (no chapter, a pattern nothing can tell) is left off rather than project
   a test runs, which is too late for a discovery-time filter. `bobcat run`'s coordinate flags don't
   cover it either: running an NUnit or MSTest suite by identity is refused until a filter spelling
   has been verified against a real host.
+
+## `vocabulary` {#vocabulary}
+
+<!-- JEREMY: the framing of this section is mine. The facts are checked against the command; the pitch
+     (what it is for, when an agent should reach for it) is yours to word. -->
+
+`bobcat preview` shows a project's specifications. `bobcat vocabulary` shows what they are written in:
+every step helper the project can call, with its step text, its keyword, its parameters and the class
+it lives on. Read it before writing a new step, so that the step you need is one you find rather than
+one you write a second time.
+
+```bash
+bobcat vocabulary                                   # the spec project found from the current directory
+bobcat vocabulary src/CritterCrush.Specs --class BookingSteps
+bobcat vocabulary --keyword Then --json
+bobcat vocabulary --usage
+```
+
+It builds the project and asks its test host for the catalogue; nothing runs. This is
+`src/Bobcat.Xunit.Samples`, narrowed to two of its classes:
+
+```
+$ bobcat vocabulary --class AccountSteps SampleScenario
+
+Bobcat.Xunit.Samples.Grammars.AccountSteps this project
+
+  Keyword   Step                                     Call
+───────────────────────────────────────────────────────────────────────────────────────────────
+  Given     an account with a balance of {balance}   AnAccountWithABalanceOf(decimal balance)
+  When      {amount} is withdrawn                    IsWithdrawn(decimal amount)
+  Then      the balance is {balance}                 TheBalanceIs(decimal balance)
+  Then      the transactions are                     TheTransactionsAre(StepTable expected)
+  Then      the withdrawal is {outcome}              TheWithdrawalIs(string outcome)
+  Then      withdrawals are decided as               WithdrawalsAreDecidedAs(StepTable table)
+
+
+Bobcat.Xunit.Samples.Scenarios.SampleScenario this project
+
+  Keyword   Step             Call                                                        Event Model
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Given     context          GivenContext<TContext>(Guid id, params object[] events)     Context(TContext), ArrangedEvent(events)
+  Given     events           GivenEvents<TAggregate>(Guid id, params object[] events)    Aggregate(TAggregate), ArrangedEvent(events)
+  Given     read model       GivenReadModel<T>(T document)                               ArrangedReadModel(T)
+  When      acting           WhenActing(string description, Func<SampleApp, Task> act)   act
+  When      posted           WhenPosted(object command, string route)                    Command(command), trigger: Http
+  When      received         WhenReceived(object command)                                Command(command), trigger: MessageHandler
+  Then      events           ThenEvents(params Type[] events)                            Event(events)
+  Then      message sent     ThenMessageSent<T>()                                        Message(T)
+  Then      stream started   ThenStreamStarted<TAggregate>()                             Aggregate(TAggregate)
+
+15 helpers in Bobcat.Xunit.Samples: 15 of its own, 0 from the vocabularies it references.
+```
+
+**What is listed.** A method is a step helper when it carries a step attribute (`[Given]`, `[When]`,
+`[Then]`, `[Check]`, `[Step]`, or an attribute of your own deriving from one), when it declares
+something to the Event Model (`[EventModelRole]`, `[EventModelTrigger]`, `[EventModelAct]`,
+`[EventModelOutcome]`), or when it is a `Given…`/`When…`/`Then…` method of WolverineFx.Bobcat's
+scenario and spec classes or of a class deriving from them, which is what `bobcat preview` shows as a
+step too. The project's own helpers come first, then those of every assembly it references, each class
+headed by where it comes from: `this project`, or the assembly's name.
+
+**The two kinds of step text.** A helper with a step attribute shows the attribute's template,
+placeholders and all (`an account with a balance of {balance}`); a placeholder is the parameter of
+that name. A scenario vocabulary method writes its sentence from its arguments when it runs, so there
+is no template to show: its text is its name after the keyword, as words (`GivenEvents` is `events`),
+and the Event Model column says what it declares. `--json` tells the two apart as `"kind": "step"`
+and `"kind": "vocabulary"`.
+
+| Flag | What it does |
+|---|---|
+| `--keyword <words>` | only helpers with one of these keywords, case-insensitive: `--keyword Given When` |
+| `--class <fragments>` | only helpers whose class name contains one of these, case-insensitive: `--class OrderSteps CustomerSteps` |
+| `--usage` | add each helper's calls, the specifications that call it, and its p95 step duration |
+| `--results <dir>` | with `--usage`: read step durations from the results files in this directory rather than from the project's last run |
+| `--json` | print the vocabulary as JSON on standard output; every other line goes to standard error |
+| `--framework <tfm>`, `--configuration <name>`, `--no-build` | as for `run` |
+
+The two filters narrow together, and a filter that matches nothing is refused with the list of
+classes and exit 1, as a `--feature` that matches nothing is.
+
+### `--usage`: calls, specs and p95 {#vocabulary-usage}
+
+```
+$ bobcat vocabulary --usage --class AccountSteps SentenceGrammar
+
+Bobcat.Xunit.Samples.Grammars.AccountSteps this project
+
+  Keyword   Step                                     Call                                       Calls   Specs    p95
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Given     an account with a balance of {balance}   AnAccountWithABalanceOf(decimal balance)       5       5   <1ms
+  When      {amount} is withdrawn                    IsWithdrawn(decimal amount)                    6       5   <1ms
+  Then      the balance is {balance}                 TheBalanceIs(decimal balance)                  2       2   <1ms
+  Then      the transactions are                     TheTransactionsAre(StepTable expected)         2       2    2ms
+  Then      the withdrawal is {outcome}              TheWithdrawalIs(string outcome)                3       3   <1ms
+  Then      withdrawals are decided as               WithdrawalsAreDecidedAs(StepTable table)       2       2    4ms
+
+
+Bobcat.Xunit.Samples.Grammars.SentenceGrammar this project
+
+  Keyword   Step                                                 Call                                          Calls   Specs   p95
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+            Divide by {operand}                                  DivideBy(int operand)                             0       0
+            Multiply by {multiplier} then add {delta}            MultiplyThenAdd(int multiplier, int delta)        3       3
+            Start with the number {number}                       StartWithTheNumber(int number = 5)                3       3
+            Subtract {operand}                                   Subtract(int operand)                             2       2
+            The number should now be {number}                    TheValueShouldBe(int number)                      3       3
+            The sum of {number1} and {number2} should be {sum}   TheSumOf(int number1, int number2, int sum)       2       2
+            This line always throws exceptions                   ThisLineAlwaysThrowsExceptions()                  1       1
+            This line is always false                            ThisLineIsAlwaysFalse()                           1       1
+            This line is always true                             ThisLineIsAlwaysTrue()                            2       2
+            {x} + {y} should be {sum}                            XplusYShouldBe(int x, int y, int sum)             2       2
+
+16 helpers in Bobcat.Xunit.Samples: 16 of its own, 0 from the vocabularies it references.
+p95 is each helper's step duration, from …/src/Bobcat.Xunit.Samples/obj/bobcat/helper-timings.json (11/30/2026 4:06
+AM). A helper with none was not timed: nothing has run it, a vocabulary method wrote its own step, or only another helper calls it.
+```
+
+That listing was taken after `bobcat run --feature Withdraw`, which ran `AccountSteps` and none of
+`SentenceGrammar`: the second class has its counts and no p95.
+
+- **Calls** is how many call sites in the project call the helper. **Specs** is how many test methods
+  call it directly. Both are counted by the compiler when the project builds, so they need no run. A
+  helper only another helper calls has calls and no specs, and a call made from another assembly is
+  not seen.
+- **p95** is the 95th percentile of the helper's step durations. `bobcat run` records them, per
+  project, in `obj/bobcat/helper-timings.json`: each helper keeps the durations from the most recent
+  run that executed it, so a run narrowed to one feature does not erase what a full run measured.
+  `--results <dir>` reads them from results files instead, such as a CI artifact; a step there names
+  its helper as `helper`.
+- **A helper with no recorded timing shows no p95**, never a zero. That is a helper nothing has run
+  yet, one that only another helper calls (the step it records sits inside the other's, and has no
+  call site of its own in a specification), and a scenario vocabulary method, which writes its own
+  step. `<1ms` is a measured figure.
+
+<!-- JEREMY: WolverineFx.Bobcat's GivenEvents / WhenReceived / ThenEvents are in that last group, so
+     their calls and specs are counted and their p95 is always empty. Timing them means the vocabulary
+     naming its helper on the steps it opens, which is a Wolverine-side change; say here whatever you
+     want to promise about it. -->
+
+A helper of the project's own that nothing references at all is also reported at build time, as
+[BOBCAT046](diagnostics.md#bobcat046).
+
+### `--json` {#vocabulary-json}
+
+One document on standard output. Each helper has its `id` (its full signature, which is what a results
+file's step names as `helper`), `keyword`, `text`, `class`, `method`, `kind`, `signature`, `returns`,
+`parameters` (`name`, `type`, and `modifier` or `optional` where they apply), `typeParameters`,
+`roles` (each `role` and the parameter it is read `from`), `act`, `trigger`, `outcome`, `source`
+(`project` or `reference`) and `assembly`. A member that does not apply is absent. With `--usage` each
+helper also has `usage`, and the document says where the durations came from:
+
+```
+$ bobcat vocabulary --json --usage --class AccountSteps --keyword Given
+{
+  "suite": "Bobcat.Xunit.Samples",
+  "helpers": [
+    {
+      "id": "Bobcat.Xunit.Samples.Grammars.AccountSteps.AnAccountWithABalanceOf(decimal)",
+      "keyword": "Given",
+      "text": "an account with a balance of {balance}",
+      "class": "Bobcat.Xunit.Samples.Grammars.AccountSteps",
+      "method": "AnAccountWithABalanceOf",
+      "kind": "step",
+      "signature": "AnAccountWithABalanceOf(decimal balance)",
+      "parameters": [
+        {
+          "name": "balance",
+          "type": "decimal"
+        }
+      ],
+      "source": "project",
+      "assembly": "Bobcat.Xunit.Samples",
+      "usage": {
+        "calls": 5,
+        "specs": 5,
+        "p95Ms": 0,
+        "samples": 6
+      }
+    }
+  ],
+  "timing": {
+    "source": "…/src/Bobcat.Xunit.Samples/obj/bobcat/helper-timings.json",
+    "recorded": "2026-11-30T10:06:38.169095+00:00"
+  }
+}
+```
+
+`p95Ms` and `samples` are absent for a helper no run timed, and `timing` is absent when there are no
+recorded durations at all.
+
+The project needs the `Bobcat` and `Bobcat.Generators` packages of the release that added the command,
+and at least one test method: the catalogue is read by the generator when the project builds, and a
+vocabulary library with no tests of its own carries none.
+
+<!-- JEREMY: name the release above once it has a number. -->
 
 ## `import-event-model` {#import-event-model}
 

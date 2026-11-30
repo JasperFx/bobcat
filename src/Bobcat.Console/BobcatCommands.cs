@@ -60,6 +60,9 @@ public static class BobcatCommands
         factory.RegisterCommand<Specs.SpecPickCommand>();
         factory.RegisterCommand<Specs.SpecWatchCommand>();
 
+        // What those specifications are written in (bobcat#552): every step helper the project can call
+        factory.RegisterCommand<Specs.VocabularyCommand>();
+
         // A bare `bobcat` runs the spec project found from the current directory, and so does
         // `bobcat --feature …` or `bobcat path/to/Specs`. This is NOT the #369 trap above: that `run`
         // started an application host and blocked; this one finds a spec project, runs it and exits —

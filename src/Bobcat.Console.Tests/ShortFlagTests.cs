@@ -66,7 +66,7 @@ public class ShortFlagTests
             "import-event-model", "resident", "ui", "watch-event-model", "generate-ui-contracts",
             "results-schema", "results-html", "results-docs", "list-runs", "run-status", "failing-tests", "failing-spec",
             "flaky-ledger", "event-model", "slice-coverage", "export-run", "await-run",
-            "run", "preview", "pick", "watch"
+            "run", "preview", "pick", "watch", "vocabulary"
         ], ignoreOrder: true);
     }
 

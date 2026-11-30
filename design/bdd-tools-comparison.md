@@ -471,3 +471,10 @@ Append-only. One entry per discussion: date, candidate ids, who decided, what, a
 - **Core owns** the resilience vocabulary, Preflight's result type and `ActTrigger`. The spec half of the Event Model
   reaches core through a generated bridge.
 - #745 follows #744. Plan: `design/jasperfx-decoupling.md`.
+
+### 2026-11-30: C9 built with #552 (at implementation)
+
+`bobcat vocabulary --usage` and BOBCAT046 shipped with the catalogue. The decisions taken while building
+them (the helper id, the compiler-counted calls and specs, the p95 join through the plan and what it
+cannot time, the diagnostic's exclusions) are in `design/storyteller-gap-analysis.md`'s log, under
+2026-11-30, G14.

@@ -123,7 +123,8 @@ public class PlannedTableTests
     [Fact]
     public void a_step_without_a_table_parameter_is_unchanged()
     {
-        // Five positional arguments, as before #827: the table is a trailing optional the plan leaves off
-        planFor("a step with no table").ShouldMatch(@"TheTotalIs"", null, \d+\)\);");
+        // Five positional arguments, as before #827: the table is a trailing optional the plan leaves off.
+        // What follows the constructor is the helper's vocabulary id (bobcat#552), an initializer.
+        planFor("a step with no table").ShouldMatch(@"TheTotalIs"", null, \d+\) \{ Helper = ""Specs\.Grammar\.TheTotalIs\(int\)"" \}\);");
     }
 }

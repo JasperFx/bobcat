@@ -241,7 +241,10 @@ public class SpecRender
 
             foreach (var match in matches)
             {
-                steps.Add(StepRender.FromRecordedStep(match, depth));
+                // bobcat#552: the helper this call site calls, known only here, where the plan is
+                var rendered = StepRender.FromRecordedStep(match, depth);
+                rendered.Helper = step.Helper;
+                steps.Add(rendered);
                 steps.AddRange(descendantsOf(match, depth + 1));
             }
         }
@@ -404,6 +407,14 @@ public class StepRender
     public long StartedAtMs { get; init; }
 
     public long DurationMs { get; init; }
+
+    /// <summary>
+    /// The id of the step helper this step ran (bobcat#552, <see cref="PlannedStep.Helper"/>), or null:
+    /// a marker comment, a vocabulary method that writes its own step, a helper another helper called,
+    /// or a plan from a generator that does not say.
+    /// </summary>
+    public string? Helper { get; internal set; }
+
     public string? ErrorMessage { get; init; }
     public string? ExceptionType { get; init; }
     public SetVerificationRender? SetVerification { get; init; }

@@ -70,6 +70,44 @@ public class PlannedStepRenderTests : IDisposable
     }
 
     [Fact]
+    public void a_step_that_ran_from_a_planned_call_site_names_its_helper_in_the_render_and_the_results_file()
+    {
+        // bobcat#552: the id `bobcat vocabulary` lists the helper under, so a run's timings join the catalogue
+        PlannedSteps.Register(Uid,
+            plan("When", "the service is called", 10) with { Helper = "Specs.Grammar.Call()" },
+            plan("Then", "the log is empty", 11) with { Helper = "Specs.Grammar.TheLogIsEmpty()" },
+
+            // A plan from a generator that predates the id
+            plan("Then", "the value should be {value}", 12));
+
+        using var recording = begin();
+
+        using (ScenarioRecorder.Step("When", "the service is called", -1, 0))
+        {
+            // Called from inside another helper: it has no call site in the plan, so it names no helper
+            using (ScenarioRecorder.Step("Given", "a nested arrangement")) { }
+        }
+
+        using (ScenarioRecorder.Step("Then", "the value should be 7", -1, 2)) { }
+
+        var render = SpecRender.FromRecording(recording);
+
+        render.Steps.Select(x => (x.StepText, x.Helper)).ShouldBe(
+        [
+            ("the service is called", "Specs.Grammar.Call()"),
+            ("a nested arrangement", null),
+
+            // Never reached, so nothing ran it
+            ("the log is empty", null),
+            ("the value should be 7", null)
+        ]);
+
+        var json = JsonRenderer.RenderScenario(render);
+        json.ShouldContain("\"helper\": \"Specs.Grammar.Call()\"");
+        System.Text.RegularExpressions.Regex.Matches(json, "\"helper\"").Count.ShouldBe(1);
+    }
+
+    [Fact]
     public void a_planned_step_called_twice_renders_twice()
     {
         PlannedSteps.Register(Uid, plan("When", "the service is called", 10));

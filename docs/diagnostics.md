@@ -33,6 +33,7 @@ the usual way:
 | [BOBCAT043](#bobcat043) | warning | A Task-returning step is called and never awaited |
 | [BOBCAT044](#bobcat044) | error | A member check is not one assertion on one member |
 | [BOBCAT045](#bobcat045) | info | A specification's act goes through a helper that declares no Event Model role |
+| [BOBCAT046](#bobcat046) | info | A step helper of the project's own is declared and never called |
 
 Ids that are not listed were [retired](#retired).
 
@@ -442,6 +443,43 @@ to show the EXTRA and MISSING rows):
 <<< ../src/Bobcat.Xunit.Samples/Specs/ExpectedObjectSpecs.cs#collection-extra-and-missing{cs}
 
 See [member checks](expected-objects.md#member-checks-and-the-c-version-they-need).
+
+## BOBCAT046 — a step helper is declared and never called {#bobcat046}
+
+**Info.** `Step helper 'DivideBy' (Divide by {operand}) is declared in this project and nothing in it calls it.
+Use it or remove it: an unused helper is still read by everyone choosing a step. 'bobcat vocabulary --usage' lists
+every helper with its calls.`
+
+**When:** a step helper declared in the spec project itself has no reference anywhere in the project: no call,
+no method group, no `nameof`, not even its name in a string. A step helper is a method with a step attribute
+(`[Given]`, `[When]`, `[Then]`, `[Check]`, `[Step]`), one that declares something to the Event Model
+(`[EventModelRole]`, `[EventModelTrigger]`, `[EventModelAct]`, `[EventModelOutcome]`), or a `Given…`/`When…`/`Then…`
+method on a class deriving from WolverineFx.Bobcat's scenario or spec classes.
+
+**Why:** info, because nothing is wrong with the build. A vocabulary grows a helper at a time, and one nobody calls
+is still read by whoever chooses a step next, which is how a suite ends up with three spellings of one sentence.
+
+<!-- JEREMY: the "why" is the design review's (C9: it stops agent-written vocabularies sprawling); reword to taste. -->
+
+**Fix:** call it or delete it. [`bobcat vocabulary --usage`](bobcat-tool.md#vocabulary-usage) lists every helper with
+its calls, the specifications that call it and its p95. To make it a warning or silence it:
+
+```ini
+# .editorconfig
+dotnet_diagnostic.BOBCAT046.severity = warning   # or none
+```
+
+It is *not* reported for:
+
+- **a helper from a referenced assembly.** A shared vocabulary, WolverineFx.Bobcat's included, is there to be chosen
+  from, and this project calling only some of it is the expected state.
+- **a project with no test methods**, so a vocabulary library does not have every helper reported in its own build.
+- **a helper another helper calls.** It is in use; `bobcat vocabulary --usage` shows it with calls and no specs.
+- **a test method, an abstract method, an interface implementation, or a helper that also carries another
+  library's attribute** (a runner's `[Before(Test)]` or `[SetUp]` hook), which are reached without a reference
+  the project's own code makes.
+- **a helper called only from another assembly.** That one *is* reported, because the compiler sees one project at
+  a time: a public helper in a spec project that only a second spec project calls is the case to silence.
 
 ## Retired
 

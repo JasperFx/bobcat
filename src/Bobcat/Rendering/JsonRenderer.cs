@@ -152,6 +152,7 @@ public static class JsonRenderer
             FailureLevel = step.FailureLevel != FailureLevel.None ? step.FailureLevel.ToString() : null,
             StartedAtMs = step.StartedAtMs,
             DurationMs = step.DurationMs > 0 ? step.DurationMs : null,
+            Helper = step.Helper,
             Error = step.ErrorMessage,
             ExceptionType = step.ExceptionType,
             Logs = step.Logs.Count > 0 ? step.Logs : null,
@@ -402,6 +403,10 @@ internal class JsonStepOutput
     public long StartedAtMs { get; set; }
 
     public long? DurationMs { get; set; }
+
+    [System.ComponentModel.Description("The id of the step helper this step ran, as `bobcat vocabulary --json` lists it. Absent for a marker comment, a step a vocabulary method wrote itself, and a helper called from inside another.")]
+    public string? Helper { get; set; }
+
     public string? Error { get; set; }
     public string? ExceptionType { get; set; }
     public List<string>? Logs { get; set; }

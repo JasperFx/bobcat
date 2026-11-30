@@ -42,7 +42,8 @@ public class ResultsFileReaderTests
                 new StepRender
                 {
                     StepId = "s1", Keyword = "When", Kind = StepKind.When, Depth = 1, StepText = "the order is placed", Status = ResultStatus.success,
-                    StartedAtMs = 2, DurationMs = 40, Logs = ["posting"], SuppressedLogs = 2, Diagnostics = { ["status"] = "400" }
+                    StartedAtMs = 2, DurationMs = 40, Logs = ["posting"], SuppressedLogs = 2, Diagnostics = { ["status"] = "400" },
+                    Helper = "Orders.OrderSteps.TheOrderIsPlaced()"
                 },
                 new StepRender
                 {
@@ -153,6 +154,8 @@ public class ResultsFileReaderTests
 
         ResultsFileReader.IdentityOf(read).ShouldBe("Orders/refuses an empty order");
         read.Steps[1].SuppressedLogs.ShouldBe(2);
+        read.Steps[1].Helper.ShouldBe("Orders.OrderSteps.TheOrderIsPlaced()");
+        read.Steps[2].Helper.ShouldBeNull();
         read.Steps[2].Attachments.ShouldHaveSingleItem().Path.ShouldBe("attachments/r/s/01-body.json");
         read.Steps[3].SetVerification.ShouldNotBeNull().Rows[1].RowType.ShouldBe(SetVerificationRowType.Missing);
         read.Reports.ShouldHaveSingleItem().SuppressedRows.ShouldBe(4);
