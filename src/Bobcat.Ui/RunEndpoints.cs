@@ -289,10 +289,25 @@ public static class RunEndpoints
     /// matching <c>BOBCAT_RUN_TAG</c> — the correlation hook for an external tool that wants
     /// its own runs and not the whole box's.
     /// </summary>
+    /// <remarks>
+    /// Kept with this exact signature for a host compiled against an earlier Bobcat.Ui; the endpoint
+    /// is the overload below, which adds the session filter (bobcat#881).
+    /// </remarks>
+    public static RunSummary[] All(MonitorRunRegistry registry, string? tag)
+        => All(registry, tag, session: null);
+
+    /// <summary>
+    /// Every known run, newest first. <paramref name="tag"/> filters to runs launched with a
+    /// matching <c>BOBCAT_RUN_TAG</c>, and <paramref name="session"/> to runs started by that agent
+    /// session (<c>BOBCAT_AGENT_SESSION</c>, else <c>CLAUDE_CODE_SESSION_ID</c>, bobcat#881) — the
+    /// correlation hooks for an external tool that wants its own runs and not the whole box's. Both
+    /// match exactly; given together, a run must match both.
+    /// </summary>
     [WolverineGet("/api/runs")]
-    public static RunSummary[] All(MonitorRunRegistry registry, string? tag = null)
+    public static RunSummary[] All(MonitorRunRegistry registry, string? tag = null, string? session = null)
         => registry.ReadAll(all => all
             .Where(r => tag is null || r.Tag == tag)
+            .Where(r => session is null || r.Session == session)
             .OrderByDescending(r => r.StartedAt ?? DateTimeOffset.MinValue)
             .Select(summarize)
             .ToArray());

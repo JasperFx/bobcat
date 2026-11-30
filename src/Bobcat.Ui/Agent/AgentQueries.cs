@@ -28,9 +28,17 @@ public static class AgentQueries
     private static string error(string message) => toJson(new { error = message });
 
     /// <summary>Every run this console knows — running, finished, and orphaned (rehydrated from an archive after its publisher died). Newest first.</summary>
-    public static string ListRuns(MonitorRunRegistry registry)
+    public static string ListRuns(MonitorRunRegistry registry) => ListRuns(registry, session: null);
+
+    /// <summary>
+    /// Every run this console knows, newest first, narrowed to the runs the agent
+    /// <paramref name="session"/> started when one is given (bobcat#881): an agent asks for its own
+    /// runs rather than the whole box's. An exact match, like <c>/api/runs?session=</c>.
+    /// </summary>
+    public static string ListRuns(MonitorRunRegistry registry, string? session)
     {
         return registry.ReadAll(runs => toJson(runs
+            .Where(r => string.IsNullOrEmpty(session) || r.Session == session)
             .OrderByDescending(r => r.StartedAt ?? DateTimeOffset.MinValue)
             .Select(summarize)
             .ToArray()));
@@ -615,6 +623,10 @@ public static class AgentQueries
             repositorySlug = run.RepositorySlug,
             branch = run.Branch,
             mode = run.Mode,
+            // The attribution a run was launched with (bobcat#881): BOBCAT_RUN_TAG, and the agent
+            // session that started it. Null when nothing set them.
+            tag = run.Tag,
+            session = run.Session,
             finished = run.Finished,
             orphaned = run.Orphaned,
             exitCode = run.ExitCode,

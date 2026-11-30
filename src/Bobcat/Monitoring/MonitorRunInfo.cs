@@ -64,6 +64,15 @@ public record MonitorRunInfo(Guid RunId, string Suite, string Repository, string
     public const string SessionVariable = "CLAUDE_CODE_SESSION_ID";
 
     /// <summary>
+    /// An explicit agent session id (bobcat#881), which wins over <see cref="SessionVariable"/> when
+    /// both are set. For whatever launches a run on an agent's behalf and knows the session better
+    /// than the environment does — a coordination tool's setup hook, an agent that is not Claude Code,
+    /// or a wrapper that runs a suite for a session other than its own. Opaque, like the session it
+    /// replaces; an empty value counts as unset, so the fallback still applies.
+    /// </summary>
+    public const string AgentSessionVariable = "BOBCAT_AGENT_SESSION";
+
+    /// <summary>
     /// True when whatever set <c>BOBCAT_RUN_OWNER</c> owns the run bracket — RunStarted,
     /// heartbeats, RunFinished. A participant process (a supervisor's worker) publishes only
     /// its scenario and step events; without this split, the first worker to finish would
@@ -83,7 +92,8 @@ public record MonitorRunInfo(Guid RunId, string Suite, string Repository, string
     public string? Tag { get; init; }
 
     /// <summary>
-    /// The agent session that launched this run, from <see cref="SessionVariable"/> — opaque and
+    /// The agent session that launched this run, from <see cref="AgentSessionVariable"/> when set and
+    /// otherwise <see cref="SessionVariable"/> (bobcat#881) — opaque and
     /// uninterpreted, like <see cref="Tag"/>, and travelling on <c>run_started</c> beside it.
     /// <b>Null whenever <see cref="Command"/> is set</b>, however the session was discovered.
     /// </summary>
@@ -153,12 +163,22 @@ public record MonitorRunInfo(Guid RunId, string Suite, string Repository, string
             Tag = Environment.GetEnvironmentVariable(RunTagVariable) is { Length: > 0 } tag
                 ? tag
                 : null,
-            Session = Environment.GetEnvironmentVariable(SessionVariable) is { Length: > 0 } session
-                ? session
-                : null,
+            Session = sessionForThisRun(),
             Command = commandForThisRun()
         };
     }
+
+    /// <summary>
+    /// The agent session this run speaks for: <see cref="AgentSessionVariable"/> when set, else
+    /// <see cref="SessionVariable"/>, else none (bobcat#881). The explicit variable wins because it is
+    /// the deliberate claim; the other is only what happened to be in the environment.
+    /// </summary>
+    private static string? sessionForThisRun()
+        => Environment.GetEnvironmentVariable(AgentSessionVariable) is { Length: > 0 } explicitSession
+            ? explicitSession
+            : Environment.GetEnvironmentVariable(SessionVariable) is { Length: > 0 } session
+                ? session
+                : null;
 
     /// <summary>
     /// The command this run is serving: the per-request file first, then the process-wide variable.

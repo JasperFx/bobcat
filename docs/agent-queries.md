@@ -33,6 +33,7 @@ Every command takes `-u, --url <url>`, the UI's base URL; `http://localhost:5525
 
 | Option | Commands | What it does |
 |---|---|---|
+| `--session <id>` | `list-runs` | only the runs that agent session started; see [Your own runs](#your-own-runs) |
 | `-r, --run <id>` | `run-status`, `failing-tests`, `failing-spec`, `export-run`, `await-run`, `flaky-ledger` | the run id, from `list-runs`. Defaults to the most recent run -- except for `flaky-ledger`, which reads every run unless narrowed, and `await-run`, described below |
 | `--uid <identity>` | `failing-spec` | the `{Feature}/{Scenario}` identity; the run's first failing scenario by default |
 | `--slice <name>` | `event-model` | only the slice with this name, case-insensitive |
@@ -40,6 +41,24 @@ Every command takes `-u, --url <url>`, the UI's base URL; `http://localhost:5525
 | `-f, --format <ctrf\|junit\|cucumber-messages>` | `export-run` | `ctrf` by default; see [`export-run`](#export-run) |
 | `-o, --output <file>` | `export-run` | write to a file instead of standard out |
 | `-t, --timeout <seconds>` | `await-run` | how long to wait; 600 by default, at most 3600 |
+
+### Your own runs
+
+<!-- JEREMY: new for bobcat#881, a draft for you to rewrite. The behaviour is pinned by
+MonitorRunInfoTests, RunAgentSessionTests, ComposingHostTests and ListRunsSessionTests. -->
+
+```bash
+bobcat list-runs --session "$CLAUDE_CODE_SESSION_ID"
+```
+
+A run records the agent session that started it: `BOBCAT_AGENT_SESSION` when that is set, otherwise
+`CLAUDE_CODE_SESSION_ID`, which Claude Code puts in the environment of every command an agent runs. A
+run started with neither, a person's run, has no session. `--session` keeps only the runs whose session
+is exactly the one given, so an agent sharing a box (or a checkout) with others sees its own runs.
+`list-runs` shows each run's `session`, and its `tag` from `BOBCAT_RUN_TAG`.
+
+A run the console asked for (a Run button, a resident runner's command) has no session even when the
+runner was started from one: the command, not the runner's launching session, is who asked.
 
 ### `await-run`
 
