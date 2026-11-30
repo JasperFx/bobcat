@@ -447,6 +447,63 @@ public class EventModelStoreTests : IDisposable
             .GetProperty("schedule").GetProperty("cron").GetString().ShouldBe("0 9 * * MON");
     }
 
+    // ---- bobcat#575 / #870: rules, questions and inferred hints (JasperFx 3.19) survive the store and the merge --
+
+    [Fact]
+    public void rules_questions_and_inferred_hints_ride_the_merge_with_the_example_map_the_renderer_reads()
+    {
+        // The import's half: the slice declares two rules and a question, and its aggregate is a guess
+        const string importHalf =
+            """
+            {
+              "name": "Bank",
+              "slices": [
+                {
+                  "name": "WithdrawFunds",
+                  "pattern": "Command",
+                  "aggregateTypes": [{ "name": "Account", "fullName": "Bank.Account", "assemblyName": "" }],
+                  "rules": [{ "text": "Cannot withdraw more than the balance" }, { "text": "A frozen account refuses every withdrawal" }],
+                  "hotspots": [{ "origin": "Prose", "text": "Does a pending deposit count?", "isQuestion": true }],
+                  "inferredHints": [{ "role": "AggregateTypes", "value": "Account", "type": { "name": "Account", "fullName": "Bank.Account", "assemblyName": "" } }]
+                }
+              ]
+            }
+            """;
+
+        // The spec half: one specification claiming the first rule, as the generated source states it
+        const string specsHalf =
+            """
+            {
+              "name": "Bank",
+              "slices": [
+                {
+                  "name": "WithdrawFunds",
+                  "specifications": [{ "identity": "Withdrawing/an overdraft is refused", "resolvedTypes": [], "rule": "Cannot withdraw more than the balance" }]
+                }
+              ]
+            }
+            """;
+
+        var store = new EventModelStore(_dataPath);
+        store.TryStore(importHalf, "import").ShouldBeNull();
+        store.TryStore(specsHalf, "specs").ShouldBeNull();
+
+        var slice = JsonDocument.Parse(store.Read()!).RootElement.GetProperty("slices")[0];
+        slice.GetProperty("rules").GetArrayLength().ShouldBe(2);
+        slice.GetProperty("specifications")[0].GetProperty("rule").GetString().ShouldBe("Cannot withdraw more than the balance");
+
+        var map = slice.GetProperty("exampleMap");
+        var claimed = map.GetProperty("rules").EnumerateArray().Single(x => x.GetProperty("text").GetString() == "Cannot withdraw more than the balance");
+        claimed.GetProperty("specifications").EnumerateArray().Select(x => x.GetString()).ShouldBe(["Withdrawing/an overdraft is refused"]);
+        map.GetProperty("questions").EnumerateArray().Select(x => x.GetString()).ShouldBe(["Does a pending deposit count?"]);
+
+        slice.GetProperty("ruleHotspots").EnumerateArray().Single().GetProperty("rule").GetString().ShouldBe("A frozen account refuses every withdrawal");
+        slice.GetProperty("hotspots").EnumerateArray().Single(x => x.GetProperty("isQuestion").GetBoolean())
+            .GetProperty("text").GetString().ShouldBe("Does a pending deposit count?");
+        slice.GetProperty("inferredHints")[0].GetProperty("value").GetString().ShouldBe("Account");
+        slice.GetProperty("inferredHintHotspots").GetArrayLength().ShouldBe(1);
+    }
+
     // ---- bobcat#861: specification bodies (jasperfx#1300) survive the store and the merge -------------------
 
     [Fact]

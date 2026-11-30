@@ -651,3 +651,90 @@ describe('EventModelPage — what the slice says of itself (0.18.0)', () => {
     expect(drilldown.find('[data-testid="field-question"]').exists()).toBe(false)
   })
 })
+
+/**
+ * bobcat#575 on renderer 0.20.0 (jasperfx#1307): a slice's Example Mapping rules, each over the specifications that
+ * claim it, read by this page's run evidence, and its questions. The descriptor carries `exampleMap` and
+ * `ruleHotspots` computed upstream; the renderer never recomputes them, so the fixture supplies them as the wire does.
+ */
+describe('EventModelPage — rules and questions (0.20.0)', () => {
+  const NO_EXAMPLES = 'A wallet credited twice is credited once'
+
+  function rulesDescriptor(): EventModelDescriptor {
+    const model = descriptor()
+    const slice = model.slices![0]!
+    slice.rules = [{ text: 'A credit must be positive' }, { text: NO_EXAMPLES }]
+    slice.specifications = [
+      { identity: 'Wallet/Crediting a wallet', resolvedTypes: [], rule: 'A credit must be positive' },
+      { identity: 'Wallet/Crediting a closed wallet', resolvedTypes: [] },
+    ]
+    slice.exampleMap = {
+      rules: [
+        { text: 'A credit must be positive', specifications: ['Wallet/Crediting a wallet'], declared: true, hasExamples: true },
+        { text: NO_EXAMPLES, specifications: [], declared: true, hasExamples: false },
+      ],
+      specificationsWithoutRule: ['Wallet/Crediting a closed wallet'],
+      questions: ['Does a pending credit count toward the balance?'],
+      isEmpty: false,
+      isSplitCandidate: false,
+    }
+    slice.ruleHotspots = [
+      { origin: 'UnclaimedRule', text: `No specification claims the rule "${NO_EXAMPLES}"`, rule: NO_EXAMPLES, sliceName: 'CreditWallet' },
+    ]
+    slice.hotspots = [{ origin: 'Prose', text: 'Does a pending credit count toward the balance?', isQuestion: true }]
+    return model
+  }
+
+  async function openRules() {
+    seedStores()
+    useEventModelStore().descriptor = rulesDescriptor()
+    const wrapper = await mountPage()
+    await wrapper.find('.em-slice-name').trigger('click')
+    return wrapper.find('[data-testid="slice-drilldown"]')
+  }
+
+  it('lists each rule over the specifications claiming it, the ones claiming none last', async () => {
+    const drilldown = await openRules()
+
+    const groups = drilldown.findAll('[data-testid="rule-group"]')
+    expect(groups.map((g) => g.attributes('data-rule') ?? null)).toEqual(['A credit must be positive', NO_EXAMPLES, null])
+    expect(groups[0]!.findAll('[data-testid="rule-spec"]').map((s) => s.text())).toEqual(['Wallet/Crediting a wallet'])
+    expect(groups[1]!.findAll('[data-testid="rule-spec"]')).toHaveLength(0)
+    expect(groups[2]!.text()).toContain('claiming no rule')
+    expect(groups[2]!.findAll('[data-testid="rule-spec"]').map((s) => s.text())).toEqual(['Wallet/Crediting a closed wallet'])
+
+    // The spec itself says which rule it claims, beside its verdict
+    expect(drilldown.find('[data-spec="Wallet/Crediting a wallet"] [data-testid="spec-rule"]').text()).toContain('A credit must be positive')
+    expect(drilldown.find('[data-spec="Wallet/Crediting a closed wallet"] [data-testid="spec-rule"]').exists()).toBe(false)
+  })
+
+  it('reads each rule by the run: all green is done, none is no examples, and the hotspot says why', async () => {
+    const drilldown = await openRules()
+    const groups = drilldown.findAll('[data-testid="rule-group"]')
+
+    // The seeded run passed the one specification claiming the first rule
+    expect(groups[0]!.attributes('data-verdict')).toBe('done')
+    expect(groups[0]!.find('[data-testid="rule-verdict"]').text()).toBe('done')
+    expect(groups[1]!.attributes('data-verdict')).toBe('noExamples')
+    expect(groups[1]!.find('[data-testid="rule-hotspot"]').text()).toContain('No specification claims the rule')
+    expect(groups[2]!.attributes('data-verdict')).toBeUndefined()
+  })
+
+  it("lists the slice's questions as red cards, and no split signal for two rules", async () => {
+    const drilldown = await openRules()
+
+    const questions = drilldown.findAll('[data-testid="slice-question"]')
+    expect(questions).toHaveLength(1)
+    expect(questions[0]!.text()).toContain('Does a pending credit count toward the balance?')
+    expect(drilldown.find('[data-testid="slice-split-candidate"]').exists()).toBe(false)
+  })
+
+  it('shows nothing of rules for a slice that has none', async () => {
+    seedStores()
+    const wrapper = await mountPage()
+    await wrapper.find('.em-slice-name').trigger('click')
+
+    expect(wrapper.find('[data-testid="slice-rules"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="slice-question"]').exists()).toBe(false)
+  })
+})

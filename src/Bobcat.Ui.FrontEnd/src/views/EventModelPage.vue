@@ -17,14 +17,21 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   EventModelView,
+  claimedRuleOf,
   consistencyBoundaryFor,
+  isSplitCandidate,
+  openQuestionsOf,
   questionsFor,
+  ruleGroupsOf,
+  ruleVerdictOf,
   scheduleLabel,
   stepsOf,
   viewportFromQuery,
   viewportToQuery,
   type EventModelElement,
   type EventModelSliceDescriptor,
+  type RuleGroup,
+  type RuleVerdict,
   type SpecificationStep,
   type ViewportState
 } from '@jasperfx/event-model-vue'
@@ -194,6 +201,8 @@ interface BoundSpec {
    * identity alone, or from a producer below JasperFx 3.18.
    */
   example: SpecificationStep[]
+  /** The Example Mapping rule the specification claims (jasperfx#1307, bobcat#575), or null. */
+  rule: string | null
 }
 
 const boundSpecs = computed<BoundSpec[]>(() =>
@@ -203,7 +212,8 @@ const boundSpecs = computed<BoundSpec[]>(() =>
       identity: spec.identity,
       scenario,
       undeclared: drilled.value ? undeclaredTouches(drilled.value, scenario) : [],
-      example: stepsOf(spec.body)
+      example: stepsOf(spec.body),
+      rule: claimedRuleOf(spec)
     }
   })
 )
@@ -230,6 +240,28 @@ const actorTitle = computed(() => {
   const roles = actor.requiredRoles ?? []
   return roles.length > 0 ? `${actor.name} — requires ${roles.join(', ')}` : actor.name
 })
+
+// ---------------------------------------------------------------- Example Mapping (0.20.0, bobcat#575)
+//
+// A slice's rules, each over the specifications that claim it, and its open questions (jasperfx#1307). The
+// canvas draws the same grouping in its examples strip; the drawer adds where each rule stands by this page's
+// run evidence, which is the reading C4 asks for: no examples, all green (done), any red (in progress).
+
+/** The slice's specifications grouped under the rule each claims, the ones claiming none last. Empty with no rules. */
+const ruleGroups = computed<RuleGroup[]>(() => ruleGroupsOf(drilled.value))
+
+/** Example Mapping's red cards: the slice's questions, conversations rather than tests. */
+const openQuestions = computed(() => openQuestionsOf(drilled.value))
+
+/** Many rules on one slice: a signal that it may be several, never a hotspot. */
+const splitCandidate = computed(() => isSplitCandidate(drilled.value))
+
+function ruleVerdict(group: RuleGroup): RuleVerdict | null {
+  return group.rule ? ruleVerdictOf(group.rule, sliceOutcomes.value) : null
+}
+
+const ruleVerdictLabels: Record<RuleVerdict, string> = { noExamples: 'no examples', done: 'done', inProgress: 'in progress' }
+const ruleVerdictTypes: Record<RuleVerdict, 'success' | 'danger' | 'info'> = { noExamples: 'info', done: 'success', inProgress: 'danger' }
 
 /** The model's questions about the slice's fields: what nothing in the model supplies (jasperfx#1299). */
 const questions = computed(() => (drilled.value ? questionsFor(model.descriptor, drilled.value.name) : []))
@@ -509,6 +541,51 @@ onBeforeUnmount(() => {
           class="bm-em-question"
           data-testid="field-question"
         />
+        <!-- jasperfx#1307 / bobcat#575: Example Mapping. A question is a red card on the canvas and here. -->
+        <el-alert
+          v-for="question in openQuestions"
+          :key="question.text"
+          type="error"
+          :closable="false"
+          :title="question.text"
+          class="bm-em-question"
+          data-testid="slice-question"
+        />
+        <div v-if="ruleGroups.length > 0" class="bm-em-rules" data-testid="slice-rules">
+          <div class="bm-em-rules-label">
+            rules
+            <el-tag v-if="splitCandidate" size="small" type="info" effect="plain" data-testid="slice-split-candidate">
+              split?
+            </el-tag>
+          </div>
+          <div
+            v-for="group in ruleGroups"
+            :key="group.rule?.text ?? ''"
+            class="bm-em-rule"
+            data-testid="rule-group"
+            :data-rule="group.rule?.text"
+            :data-declared="group.rule ? String(group.rule.declared !== false) : undefined"
+            :data-verdict="ruleVerdict(group) ?? undefined"
+          >
+            <div class="bm-em-rule-title">
+              <span v-if="group.rule" class="bm-em-rule-text">{{ group.rule.text }}</span>
+              <span v-else class="bm-em-rule-none">claiming no rule</span>
+              <el-tag
+                v-if="ruleVerdict(group)"
+                size="small"
+                :type="ruleVerdictTypes[ruleVerdict(group)!]"
+                data-testid="rule-verdict"
+              >
+                {{ ruleVerdictLabels[ruleVerdict(group)!] }}
+              </el-tag>
+            </div>
+            <p v-if="group.hotspot" class="bm-em-rule-hotspot" data-testid="rule-hotspot">{{ group.hotspot.text }}</p>
+            <ul v-if="group.specifications.length > 0" class="bm-em-rule-specs">
+              <li v-for="spec in group.specifications" :key="spec.identity" data-testid="rule-spec">{{ spec.identity }}</li>
+            </ul>
+          </div>
+        </div>
+
         <!-- stoat#78, the natural demo: every spec bound to the slice, on a resident runner. -->
         <div v-if="boundSpecs.length > 0" class="bm-em-run">
           <RunButton :target="{ specs: boundSpecs.map((b) => b.identity) }" label="Run this slice" />
@@ -537,6 +614,9 @@ onBeforeUnmount(() => {
             <template v-else>{{ bound.identity }}</template>
             <el-tag size="small" :type="verdictType(bound.scenario)" data-testid="spec-verdict">
               {{ verdictLabel(bound.scenario) }}
+            </el-tag>
+            <el-tag v-if="bound.rule" size="small" type="info" effect="plain" data-testid="spec-rule">
+              rule: {{ bound.rule }}
             </el-tag>
           </div>
 
@@ -596,6 +676,44 @@ onBeforeUnmount(() => {
 <style scoped>
 .bm-em-run {
   margin-bottom: 12px;
+}
+.bm-em-rules {
+  margin: 12px 0;
+}
+.bm-em-rules-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 4px;
+}
+.bm-em-rule {
+  border-left: 3px solid var(--el-border-color);
+  padding: 2px 0 2px 8px;
+  margin-bottom: 8px;
+}
+.bm-em-rule[data-verdict='done'] {
+  border-left-color: var(--el-color-success);
+}
+.bm-em-rule[data-verdict='inProgress'] {
+  border-left-color: var(--el-color-danger);
+}
+.bm-em-rule-title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.bm-em-rule-none {
+  color: var(--el-text-color-secondary);
+  font-style: italic;
+}
+.bm-em-rule-hotspot {
+  margin: 2px 0;
+  font-size: 12px;
+  color: var(--el-color-warning);
+}
+.bm-em-rule-specs {
+  margin: 2px 0;
+  padding-left: 18px;
+  font-size: 12px;
 }
 
 .bm-em-pattern {
