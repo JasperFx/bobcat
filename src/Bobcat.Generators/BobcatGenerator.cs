@@ -134,7 +134,19 @@ public class BobcatGenerator : IIncrementalGenerator
         //        methods in it: a shared vocabulary's helpers are called from the projects that reference it.
         var vocabulary = context.CompilationProvider.Select((compilation, ct) =>
         {
-            var catalogue = VocabularyCatalogue.Read(compilation, ct);
+            // A generator that throws emits nothing at all, interceptors included, and a suite with no
+            // interceptors records no steps and passes. A listing is never worth that: a defect in reading
+            // the catalogue costs the catalogue.
+            VocabularyCatalogue.Catalogue catalogue;
+            try
+            {
+                catalogue = VocabularyCatalogue.Read(compilation, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                catalogue = new VocabularyCatalogue.Catalogue();
+            }
+
             return (Catalogue: catalogue,
                 Suite: compilation.AssemblyName ?? "Bobcat",
                 RuntimeVisible: compilation.GetTypeByMetadataName(VocabularyCatalogue.RuntimeTypeName) != null);
