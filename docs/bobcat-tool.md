@@ -704,6 +704,12 @@ vocabulary library with no tests of its own carries none.
 bobcat import-event-model board.yaml --model K9Crush
 ```
 
+::: warning Moved to critterstack
+`import-event-model` is now `critterstack import-event-model` (`dotnet tool install -g critterstack`), with the same
+flags and the same `--json` callout codes. This command still runs as it did and then prints the critterstack command
+line for the same import on standard error. It is removed in the next release.
+:::
+
 Reads an [eventmodelers.ai](https://eventmodelers.ai) board export (or a
 [dcb.events Playground model](#dcb-playground), or [ESDM documents](#esdm)), segments it into slices, and
 writes the design out as **C#**:

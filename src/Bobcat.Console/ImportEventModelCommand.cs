@@ -89,7 +89,7 @@ public class ImportEventModelInput
 /// kept deliberately thin (the <c>watch-event-model</c> precedent).
 /// </para>
 /// </remarks>
-[Description("Import an eventmodelers.ai board export as C# stubs and an EventModelDefinition, and optionally push it to a console", Name = "import-event-model")]
+[Description("Import an eventmodelers.ai board export as C# stubs and an EventModelDefinition, and optionally push it to a console. Moved to `critterstack import-event-model`; removed in the next release", Name = "import-event-model")]
 public class ImportEventModelCommand : JasperFxAsyncCommand<ImportEventModelInput>
 {
     public ImportEventModelCommand()
@@ -97,7 +97,58 @@ public class ImportEventModelCommand : JasperFxAsyncCommand<ImportEventModelInpu
         Usage("Import a board export as C# and summarize the model").Arguments(x => x.FilePath);
     }
 
+    /// <summary>
+    /// bobcat#872: the command moved to the critterstack CLI (JasperFx/critterstack#6), with the same flags and the same
+    /// <c>--json</c> callout codes. For one release this one still runs as it did, then names the command that replaces
+    /// it on standard error, so a <c>--json</c> consumer still reads nothing but the JSON. The release after removes it.
+    /// </summary>
     public override async Task<bool> Execute(ImportEventModelInput input)
+    {
+        var imported = await import(input);
+        await System.Console.Error.WriteLineAsync(MovedNotice(input));
+        return imported;
+    }
+
+    /// <summary>The critterstack verb that replaces this command, and how to install it.</summary>
+    public const string ReplacementVerb = "critterstack import-event-model";
+
+    public const string InstallLine = "dotnet tool install -g critterstack";
+
+    /// <summary>
+    /// What this command prints after it runs: that it moved, and the critterstack command line that does the same import,
+    /// with the flags this run was given.
+    /// </summary>
+    public static string MovedNotice(ImportEventModelInput input)
+        => "bobcat import-event-model has moved to the critterstack CLI and is removed in the next Bobcat release. "
+           + "The same import, with the same flags and --json:" + Environment.NewLine
+           + "    " + ForwardedCommand(input) + Environment.NewLine
+           + "Install it with: " + InstallLine;
+
+    /// <summary>This run's command line, under <see cref="ReplacementVerb"/>.</summary>
+    public static string ForwardedCommand(ImportEventModelInput input)
+    {
+        var arguments = new List<string> { input.FilePath };
+        if (input.ModelFlag is { } model) arguments.AddRange(["--model", model]);
+        if (input.NamespaceFlag is { } ns) arguments.AddRange(["--namespace", ns]);
+        if (input.OutFlag is { } output) arguments.AddRange(["--out", output]);
+        if (input.SingleDefinitionFlag) arguments.Add("--single-definition");
+        if (input.StrongTypedIdsFlag) arguments.Add("--strong-typed-ids");
+        if (input.AggregateFlag.Count > 0) arguments.AddRange(["--aggregate", .. input.AggregateFlag]);
+        if (input.StartsStreamFlag.Count > 0) arguments.AddRange(["--starts-stream", .. input.StartsStreamFlag]);
+        if (input.ChapterFlag.Count > 0) arguments.AddRange(["--chapter", .. input.ChapterFlag]);
+        if (input.JsonFlag) arguments.Add("--json");
+        if (input.ForceFlag) arguments.Add("--force");
+        if (input.UrlFlag is { } url) arguments.AddRange(["--url", url]);
+
+        return ReplacementVerb + " " + string.Join(' ', arguments.Select(quote));
+    }
+
+    private static string quote(string argument)
+        => argument.Length > 0 && argument.All(x => char.IsLetterOrDigit(x) || "-_./=:@+,".Contains(x))
+            ? argument
+            : "'" + argument.Replace("'", "'\\''") + "'";
+
+    private static async Task<bool> import(ImportEventModelInput input)
     {
         // bobcat#850: a directory is an ESDM model split one kind per file; its documents are sniffed as one text
         var directory = Directory.Exists(input.FilePath);
