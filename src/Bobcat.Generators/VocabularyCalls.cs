@@ -90,6 +90,20 @@ internal static class VocabularyCalls
         => keywords.FirstOrDefault(k => name.StartsWith(k, StringComparison.Ordinal)
                                         && (name.Length == k.Length || char.IsUpper(name[k.Length])));
 
+    /// <summary>The keyword a vocabulary method's name opens with, which is the one a preview shows; null when it opens with none.</summary>
+    internal static string? KeywordOf(string name) => keywordOf(name);
+
+    /// <summary>Whether a method is declared on one of WolverineFx.Bobcat's scenario types, or on a type deriving from one.</summary>
+    internal static bool IsOnVocabularyType(IMethodSymbol method)
+    {
+        for (var type = method.OriginalDefinition.ContainingType; type is not null; type = type.BaseType)
+        {
+            if (vocabularyTypes.Contains(type.OriginalDefinition.ToDisplayString())) return true;
+        }
+
+        return false;
+    }
+
     private static bool isVocabulary(IMethodSymbol method)
     {
         var original = (method.ReducedFrom ?? method).OriginalDefinition;

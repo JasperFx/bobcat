@@ -94,6 +94,18 @@ public sealed record PlannedStep(
     public override string ToString() => Keyword.Length > 0 ? $"{Keyword} {Template}" : Template;
 
     /// <summary>
+    /// The helper's id in the suite's vocabulary (bobcat#552, <see cref="Runtime.VocabularyHelper.Id"/>): its
+    /// full signature, so overloads stay apart where <see cref="Grammar"/> runs them together. Null from a
+    /// generator that predates it. A step that ran from this call site carries it into the results file,
+    /// which is how <c>bobcat vocabulary --usage</c> knows what a helper cost.
+    /// </summary>
+    /// <remarks>
+    /// An init property rather than a constructor parameter, so plans compiled against an earlier Bobcat
+    /// still construct.
+    /// </remarks>
+    public string? Helper { get; init; }
+
+    /// <summary>
     /// <see cref="Table"/> read as a table, or null when there is none or the text is not one. Never
     /// throws: a preview must not fail over a literal the run itself would refuse.
     /// </summary>

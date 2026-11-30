@@ -130,6 +130,7 @@ public static class ResultsFileReader
             FailureLevel = parse(step.FailureLevel, FailureLevel.None),
             StartedAtMs = step.StartedAtMs,
             DurationMs = step.DurationMs ?? 0,
+            Helper = step.Helper,
             ErrorMessage = step.Error,
             ExceptionType = step.ExceptionType,
             Logs = step.Logs?.ToList() ?? [],
