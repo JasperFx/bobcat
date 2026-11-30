@@ -1230,7 +1230,12 @@ public static class CSharpModelWriter
     }
 
     /// <summary>What a per-chapter definition already says at the top, so its slices do not repeat it.</summary>
-    private sealed record SliceDefaults(bool Chapter, bool Domain, string? Aggregate);
+    /// <param name="AggregateInferred">
+    /// Whether the default aggregate is the import's guess (bobcat#870), written <c>model.ForAggregate&lt;T&gt;().Inferred()</c>:
+    /// a slice takes the default only when its own aggregate is a guess exactly when the default is, so the marker
+    /// JasperFx puts on every slice taking the default is true of each of them.
+    /// </param>
+    private sealed record SliceDefaults(bool Chapter, bool Domain, string? Aggregate, bool AggregateInferred = false);
 
     /// <summary>
     /// bobcat#448: one definition per chapter. The chapter, a domain every slice shares, and the
@@ -1294,7 +1299,9 @@ public static class CSharpModelWriter
                     writer.WriteLine("// default; .Against<T>() on a slice replaces it, and .NoAggregate() says it has none.");
                 }
 
-                writer.Write(declare("model.ForAggregate", dominant, stubbed) + identifiedBy(dominant, ids) + ";");
+                // bobcat#870 / jasperfx#1308: the marker after the whole chain, so it marks the default however the
+                // identity is declared, and every slice taking the default carries it
+                writer.Write(declare("model.ForAggregate", dominant, stubbed) + identifiedBy(dominant, ids) + (inferred ? Inferred : "") + ";");
                 declared.Add(dominant);
             }
 
@@ -1306,7 +1313,7 @@ public static class CSharpModelWriter
 
             writeTags(writer, model, slices);
 
-            var defaults = new SliceDefaults(Chapter: true, Domain: sharedDomain is not null, Aggregate: dominant);
+            var defaults = new SliceDefaults(Chapter: true, Domain: sharedDomain is not null, Aggregate: dominant, AggregateInferred: inferred);
             foreach (var slice in slices)
             {
                 writeSlice(writer, slice, stubbed, defaults, model.EventStreams);
@@ -1327,7 +1334,11 @@ public static class CSharpModelWriter
 
     /// <summary>
     /// The aggregate more than half of a chapter's deciding commands — those against an aggregate,
-    /// not starting a stream — decide against alone, and at least two; null when none does.
+    /// not starting a stream — decide against alone, and at least two; null when none does. It is
+    /// <c>Inferred</c> (bobcat#870) when every one of those commands' aggregate is the import's guess: a default
+    /// marked <c>.Inferred()</c> marks every slice taking it, so it is marked only when that is true of each. When
+    /// some are guesses and some are not, the default is unmarked and the guesses say their own
+    /// <c>.Against&lt;T&gt;().Inferred()</c>.
     /// </summary>
     private static (string? Aggregate, int Agreeing, int Deciding, bool Inferred) dominantAggregate(IReadOnlyList<CuratedSlice> slices)
     {
@@ -1344,7 +1355,7 @@ public static class CSharpModelWriter
 
         if (top is null || top.Count() < 2 || top.Count() * 2 <= deciding.Count) return (null, 0, deciding.Count, false);
 
-        var inferred = top.Any(x => x.Slice.Inferred.Keys.Any(k => Identifiers.Sanitize(k) == top.Key));
+        var inferred = top.All(x => IsInferred(x.Slice, top.Key));
         return (top.Key, top.Count(), deciding.Count, inferred);
     }
 
@@ -1353,7 +1364,18 @@ public static class CSharpModelWriter
     // The slice decides against exactly the default aggregate, so ForAggregate already says it
     private static bool takesDefault(CuratedSlice slice, SliceDefaults? defaults)
         => defaults?.Aggregate is { } aggregate && isCommand(slice) && slice.StartsStream is not { Length: > 0 }
-           && sanitized(slice.Aggregates).ToList() is [var only] && only == aggregate;
+           && sanitized(slice.Aggregates).ToList() is [var only] && only == aggregate
+           && IsInferred(slice, only) == defaults.AggregateInferred;
+
+    /// <summary>The marker JasperFx 3.19 reads as "the hint straight before this is a guess" (bobcat#870, jasperfx#1308).</summary>
+    internal const string Inferred = ".Inferred()";
+
+    /// <summary>
+    /// Whether <paramref name="aggregate"/> (sanitized) is one the import guessed for <paramref name="slice"/>
+    /// (<see cref="CuratedSlice.Inferred"/>), rather than one the board or the command line said (bobcat#870).
+    /// </summary>
+    internal static bool IsInferred(CuratedSlice slice, string aggregate)
+        => slice.Inferred.Keys.Any(k => Identifiers.Sanitize(k) == aggregate);
 
     private static void writeSlice(ISourceWriter writer, CuratedSlice slice, HashSet<string> stubbed)
         => writeSlice(writer, slice, stubbed, null);
@@ -1372,13 +1394,15 @@ public static class CSharpModelWriter
     /// Event → aggregate, the model's <see cref="ImportedEventModel.EventStreams"/>, for the <c>.OnStream</c> lanes
     /// (bobcat#845); null writes no lanes.
     /// </param>
+    /// <param name="aggregateDefaultInferred">Whether that default carries <c>.Inferred()</c> (bobcat#870).</param>
     internal static string SliceDeclaration(CuratedSlice slice, IReadOnlyCollection<string> stubbed, string? chapterSaid, string? domainSaid,
-        string? aggregateDefault, IReadOnlyDictionary<string, string>? eventStreams = null)
+        string? aggregateDefault, IReadOnlyDictionary<string, string>? eventStreams = null, bool aggregateDefaultInferred = false)
     {
         var defaults = new SliceDefaults(
             Chapter: chapterSaid is not null && string.Equals(chapterSaid, slice.Chapter, StringComparison.Ordinal),
             Domain: domainSaid is not null && string.Equals(domainSaid, slice.Domain, StringComparison.Ordinal),
-            Aggregate: aggregateDefault);
+            Aggregate: aggregateDefault,
+            AggregateInferred: aggregateDefaultInferred);
 
         using var writer = new SourceWriter();
         writeSlice(writer, slice, stubbed.ToHashSet(StringComparer.Ordinal), defaults, eventStreams);
@@ -1514,10 +1538,18 @@ public static class CSharpModelWriter
             calls.Add($".HandledBy(`{escape(Identifiers.Sanitize(handler))}`)");
         }
 
-        if (slice.StartsStream is { Length: > 0 } started) calls.Add(role(".StartsStream", Identifiers.Sanitize(started), stubbed));
+        // bobcat#870: a hint the import guessed says so on the model, straight after it; one the board or the command
+        // line stated does not. The comment above the slice keeps the reason, which the marker does not carry
+        if (slice.StartsStream is { Length: > 0 } started)
+        {
+            var startedName = Identifiers.Sanitize(started);
+            calls.Add(role(".StartsStream", startedName, stubbed) + (IsInferred(slice, startedName) ? Inferred : ""));
+        }
+
         if (!takesDefault(slice, defaults))
         {
-            foreach (var aggregate in sanitized(slice.Aggregates)) calls.Add(role(".Against", aggregate, stubbed));
+            foreach (var aggregate in sanitized(slice.Aggregates))
+                calls.Add(role(".Against", aggregate, stubbed) + (IsInferred(slice, aggregate) ? Inferred : ""));
         }
         // jasperfx#1203 / bobcat#845: the stream lane of an emitted event, right after its Emits, on the aggregates
         // the slice decides against or starts — the only lanes the builder accepts (ImportedModelMapper.StreamLanes)
@@ -1607,6 +1639,12 @@ public static class CSharpModelWriter
         {
             if (hotspot is { Length: > 0 }) calls.Add($".Hotspot(`{escape(hotspot)}`)");
         }
+
+        // bobcat#575 / jasperfx#1307: Example Mapping's middle layer, as the source states it
+        foreach (var rule in slice.Rules.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.Ordinal))
+            calls.Add($".Rule(`{escape(rule)}`)");
+        foreach (var question in slice.Questions.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.Ordinal))
+            calls.Add($".Question(`{escape(question)}`)");
 
         // bobcat#851 / jasperfx#1298: the board's prose, on the slice and on its elements, so a canvas shows it
         if (slice.Description is { Length: > 0 } description) calls.Add($".Describe(`{escape(description.Trim())}`)");

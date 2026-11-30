@@ -37,7 +37,8 @@ public class ChapterDefinitionTests
     {
         var volunteering = generate().DefinitionFiles.Single(x => x.Path.EndsWith("VolunteeringModel.cs")).Content;
 
-        volunteering.ShouldContain("model.ForAggregate<VolunteerApplication>();");
+        // bobcat#870: every command taking the default had its aggregate inferred, so the default is marked a guess
+        volunteering.ShouldContain("model.ForAggregate<VolunteerApplication>().Inferred();");
         volunteering.ShouldContain("// ⚠ inferred: 3 of the 5 commands here decide against VolunteerApplication");
         // Only AcceptHomeCheckAssignment, which decides against two streams, still says it
         System.Text.RegularExpressions.Regex.Matches(volunteering, @"\.Against<VolunteerApplication>\(\)").Count.ShouldBe(1);

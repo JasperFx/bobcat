@@ -19,7 +19,7 @@ public class BookingModel : EventModelDefinition
         // From chapter 'Booking', actor 'Member'.
         // ⚠ inferred: starts the Appointment stream — no example gives it an earlier Appointment event; 'Appointment' is the subject 2 of its 2 events share.
         model.Command<BookAppointment>()
-            .StartsStream<Appointment>()
+            .StartsStream<Appointment>().Inferred()
             .Emits<AppointmentBooked>()
             .OnStream<Appointment>()
             .LinksToSpecification("BookAppointment/booked", new SpecificationBody
@@ -34,7 +34,7 @@ public class BookingModel : EventModelDefinition
         // From chapter 'Booking', actor 'Staff'.
         // ⚠ inferred: decides against Appointment — its examples give Appointment events before it appends; 'Appointment' is the subject 2 of its 2 events share.
         model.Command<RecordAppointmentNoShow>()
-            .Against<Appointment>()
+            .Against<Appointment>().Inferred()
             .Emits<AppointmentMissed>()
             .OnStream<Appointment>()
             .LinksToSpecification("RecordAppointmentNoShow/missed", new SpecificationBody

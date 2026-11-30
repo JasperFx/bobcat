@@ -15,7 +15,7 @@ public class OrderingModel : EventModelDefinition
         model.InChapter("Ordering");
         // ⚠ inferred: 2 of the 2 commands here decide against Order, so it is the
         // default; .Against<T>() on a slice replaces it, and .NoAggregate() says it has none.
-        model.ForAggregate<Order>().IdentifiedBy<OrderId>();
+        model.ForAggregate<Order>().IdentifiedBy<OrderId>().Inferred();
 
         // From chapter 'Ordering', actor 'Member'.
         // ⚠ no example says whether it starts the Order stream, so it is assumed to append to one.

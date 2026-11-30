@@ -282,6 +282,8 @@ public static class DcbPlaygroundReader
             {
                 var rejection = text(rule, "rejection");
                 if (rejection.Length > 0 && !slice.RejectionReasons.Contains(rejection)) slice.RejectionReasons.Add(rejection);
+                // bobcat#575: dcb.events calls a command's conditions Rules and knows each by its message
+                if (rejection.Length > 0 && !slice.Rules.Contains(rejection)) slice.Rules.Add(rejection);
             }
 
             _model.Slices.Add(slice);
@@ -491,6 +493,8 @@ public static class DcbPlaygroundReader
                 GivenEvents = given,
                 Act = new MessageReceived(command, arguments),
                 Outcomes = outcomes,
+                // bobcat#575: a rejected scenario names the rule that refused it, by its message
+                Rule = rejected && rejection.Length > 0 ? rejection : null,
             };
 
             attach(slice, model, then: rejected
