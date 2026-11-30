@@ -387,6 +387,9 @@ internal static class SupervisedHost
             // An unreadable results file leaves the run's verdicts unknown, never the run failed
         }
 
+        // bobcat#552: what each step helper cost, for `bobcat vocabulary --usage`
+        HelperTimings.Remember(project, written);
+
         foreach (var directory in ownResults ? [results, renders] : new[] { renders })
         {
             try { Directory.Delete(directory, recursive: true); }
