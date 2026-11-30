@@ -30,7 +30,7 @@ hands Bobcat the JSON to publish. Without JasperFx.Events, no Event Model is gen
 The runtime packages are unchanged from 1.1: `net9.0;net10.0;net11.0`, no JasperFx or Wolverine. What moves is the
 tooling (bobcat#776), with the Critter Stack .NET 11 release train:
 
-- **`Bobcat.EventModel` and the `bobcat` tool are built against JasperFx / JasperFx.Events 3.19.0 and the
+- **`Bobcat.EventModel` and the `bobcat` tool are built against JasperFx / JasperFx.Events 3.19.1 and the
   WolverineFx 7.0 packages.** An `import-event-model` consumer is therefore on JasperFx 3, which means Wolverine 7
   and Marten 10 beside it. Until Wolverine 7 is released the pin is its current prerelease from nuget.org.
 - **`Bobcat.EventModel` targets `net10.0;net11.0`.** JasperFx 3 ships no `net9.0` assembly, so neither can a package
@@ -41,7 +41,7 @@ tooling (bobcat#776), with the Critter Stack .NET 11 release train:
 - **YamlDotNet 18.** Only `Bobcat.EventModel` references it, for reading emlang.
 - **`Bobcat.Ui` is a package** (bobcat#871): the run console as a library, for an ASP.NET Core host to compose
   ([Hosting the console in another application](bobcat-ui.md#hosting-the-console-in-another-application)). It
-  targets `net10.0` and depends on JasperFx / JasperFx.Events 3.19.0 and `WolverineFx.Http`, `WolverineFx.SignalR`
+  targets `net10.0` and depends on JasperFx / JasperFx.Events 3.19.1 and `WolverineFx.Http`, `WolverineFx.SignalR`
   and `WolverineFx.RuntimeCompilation` 7.0, the same pins as the `bobcat` tool, which ships the same assembly. No
   runtime package references it, so the rule above is unchanged.
 
