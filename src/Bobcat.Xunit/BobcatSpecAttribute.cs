@@ -104,6 +104,12 @@ public class BobcatSpecAttribute : FactAttribute, IBeforeAfterTestAttribute, ITr
     public string? TriggeredBy { get; set; }
 
     /// <summary>
+    /// The Example Mapping rule this specification claims (bobcat#575), by its text. Wins over the class's
+    /// <c>[BobcatSlice(Rule = "…")]</c>. See <see cref="BobcatSliceAttribute.Rule"/>.
+    /// </summary>
+    public string? Rule { get; set; }
+
+    /// <summary>
     /// The scenario part of this specification's <c>{Feature}/{Scenario}</c> identity, stated outright
     /// instead of read off the method name (bobcat#489). Taken verbatim, the way a
     /// <c>[BobcatFeature("…")]</c> title is.

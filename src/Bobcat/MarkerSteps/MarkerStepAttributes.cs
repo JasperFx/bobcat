@@ -129,6 +129,29 @@ public sealed class BobcatSliceAttribute : Attribute
     /// </para>
     /// </remarks>
     public string? TriggeredBy { get; set; }
+
+    /// <summary>
+    /// The Example Mapping rule the specifications claim (bobcat#575): <c>"Cannot withdraw more than the
+    /// balance"</c>. On a class it is the default for every test in it; a method's own <c>Rule</c> wins.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A rule is a sentence the model declares (<c>model.Command&lt;WithdrawFunds&gt;().Rule("…")</c>) and a
+    /// specification claims, and the two meet by text: trimmed, otherwise exact. A claim the slice does not declare
+    /// is an <c>UndeclaredRule</c> hotspot once the slice declares any rule, which is how a typo shows up; a declared
+    /// rule nothing claims is an <c>UnclaimedRule</c> hotspot.
+    /// </para>
+    /// <para>
+    /// <b>The class default follows the class's slice.</b> A method that states no rule takes the class's, unless it
+    /// binds another slice than the class does: a rule belongs to its slice. A method-level attribute that sets only
+    /// this (or only it and <see cref="TriggeredBy"/>) keeps the class's slice binding.
+    /// </para>
+    /// <para>
+    /// <b>There is no nested class per rule</b>, on purpose: a class name feeds the feature title, so moving a spec
+    /// under a rule would change its identity. A rule is a claim, not a grouping in code.
+    /// </para>
+    /// </remarks>
+    public string? Rule { get; set; }
 }
 
 /// <summary>

@@ -17,7 +17,7 @@ namespace Bobcat.Generators.Tests;
 /// </remarks>
 public class SpecificationBodyTests
 {
-    private const string Usings =
+    internal const string Usings =
         """
         using System;
         using System.Collections.Generic;
@@ -31,7 +31,7 @@ public class SpecificationBodyTests
 
         """;
 
-    private const string Domain =
+    internal const string Domain =
         """
         namespace Bank
         {
@@ -53,7 +53,7 @@ public class SpecificationBodyTests
 
         """;
 
-    private const string Vocabulary =
+    internal const string Vocabulary =
         """
         namespace Vocab
         {

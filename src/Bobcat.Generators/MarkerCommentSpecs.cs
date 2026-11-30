@@ -83,6 +83,12 @@ internal static class MarkerCommentSpecs
         /// </summary>
         public string? TriggeredBy;
 
+        /// <summary>
+        /// The class-level <c>Rule</c> on <c>[BobcatSlice]</c> (bobcat#575): the Example Mapping rule every test
+        /// in the class claims unless it states its own, or binds another slice than the class does.
+        /// </summary>
+        public string? Rule;
+
         /// <summary>What was wrong with a <c>[BobcatSlice]</c>, reported by the generator.</summary>
         public readonly List<MarkedProblem> Problems = new();
     }
@@ -137,6 +143,12 @@ internal static class MarkerCommentSpecs
 
         /// <summary>The method-level <c>TriggeredBy</c> (bobcat#463), which wins over the class's.</summary>
         public string? TriggeredBy;
+
+        /// <summary>
+        /// The method-level <c>Rule</c> on <c>[BobcatSpec]</c> / <c>[BobcatTheory]</c> / <c>[BobcatSlice]</c>
+        /// (bobcat#575), which wins over the class's. Read <see cref="ClaimedRuleOf"/> for the rule the test claims.
+        /// </summary>
+        public string? Rule;
 
         /// <summary>
         /// The Event Modeling roles the test body states through role-stamped vocabulary calls
@@ -211,6 +223,7 @@ internal static class MarkerCommentSpecs
 
         spec.Tags.AddRange(sliceTags(declaration, ctx.SemanticModel, spec.Problems));
         spec.TriggeredBy = triggeredBy(declaration);
+        spec.Rule = RuleOf(declaration, ctx.SemanticModel, ct);
 
         // Issue #379. A marked class renders nothing unless something OPENS a recording:
         // ScenarioRecorder.Step is null-conditional on the ambient one, so with no scenario every
@@ -266,6 +279,7 @@ internal static class MarkerCommentSpecs
             }
             scenario.Tags.AddRange(sliceTags(method, ctx.SemanticModel, spec.Problems));
             scenario.TriggeredBy = triggeredBy(method);
+            scenario.Rule = RuleOf(method, ctx.SemanticModel, ct);
             scenario.Roles = ProjectedRoles.Read(method, ctx.SemanticModel, ct);
             scenario.Vocabulary = VocabularyCalls.Read(method, ctx.SemanticModel, ct);
 
@@ -557,6 +571,39 @@ internal static class MarkerCommentSpecs
             .Where(argument => argument.NameEquals?.Name.Identifier.Text == "TriggeredBy")
             .Select(argument => literalOf(argument.Expression)?.Trim())
             .FirstOrDefault(label => label is { Length: > 0 });
+
+    /// <summary>
+    /// <c>Rule = "…"</c> on this member's <c>[BobcatSlice]</c> or <c>[BobcatSpec]</c> / <c>[BobcatTheory]</c>
+    /// (bobcat#575): the Example Mapping rule a specification claims. Read with the semantic model so a
+    /// <c>const</c> works, the literal as the fallback, and trimmed the way JasperFx's
+    /// <c>RuleDescriptor.Normalize</c> trims, since a rule matches the model's by its text. Blank is no claim.
+    /// </summary>
+    internal static string? RuleOf(MemberDeclarationSyntax node, SemanticModel model, CancellationToken ct)
+        => node.AttributeLists
+            .SelectMany(list => list.Attributes)
+            .Where(a => ShortName(a.Name.ToString()) is "BobcatSlice" || IsSpecAttribute(ShortName(a.Name.ToString())))
+            .SelectMany(a => a.ArgumentList?.Arguments ?? default)
+            .Where(argument => argument.NameEquals?.Name.Identifier.Text == "Rule")
+            .Select(argument => (model.GetConstantValue(argument.Expression, ct).Value as string
+                                 ?? literalOf(argument.Expression))?.Trim())
+            .FirstOrDefault(rule => rule is { Length: > 0 });
+
+    /// <summary>
+    /// The rule <paramref name="scenario"/> claims (bobcat#575): its own <c>Rule</c>, else its class's — unless
+    /// the test binds another slice than the class does, because a class default names a rule of the class's
+    /// slice and would be a claim on a rule the other slice never declared. Unlike <c>TriggeredBy</c>, a
+    /// <c>[BobcatSpec(typeof(X))]</c> that names the class's own slice keeps the default: that is the shape every
+    /// spec in a one-slice class has, and a default no spec could use would be no default.
+    /// </summary>
+    internal static string? ClaimedRuleOf(MarkedSpec spec, MarkedScenario scenario)
+    {
+        if (scenario.Rule is { } own) return own;
+        if (spec.Rule is null) return null;
+
+        var methodSlice = GeneratorSliceTags.Slice(scenario.Tags);
+        var classSlice = GeneratorSliceTags.Slice(spec.Tags);
+        return methodSlice is null || classSlice is null || methodSlice == classSlice ? spec.Rule : null;
+    }
 
     /// <summary>
     /// The scenario title of a projected test method: its <c>[BobcatSpec(Name = "…")]</c> when it
@@ -948,6 +995,13 @@ internal static class MarkerCommentSpecs
                     var bound = coordinates != null && coordinates.TryGetValue(identity, out var at)
                         ? $", {Quote(at.Slice)}, {quoteOrNull(at.Chapter)}, {quoteOrNull(at.Domain)}, {quoteOrNull(at.Pattern)}"
                         : "";
+
+                    // bobcat#575: the claimed rule rides the binding too, on the overload that takes it, only when
+                    // there is one -- a suite claiming no rule generates exactly what it did before
+                    if (ClaimedRuleOf(spec, scenario) is { } rule)
+                    {
+                        bound = (bound.Length > 0 ? bound : ", null, null, null, null") + $", {Quote(rule)}";
+                    }
 
                     // The method's own binding has no parent; with coordinates it takes the full overload
                     sb.AppendLine(

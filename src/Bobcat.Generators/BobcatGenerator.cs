@@ -311,14 +311,16 @@ public class BobcatGenerator : IIncrementalGenerator
             return (Visible: visible,
                 CarriesResolvedTypes: visible && descriptor!.GetMembers("ResolvedTypes").Length > 0,
                 // bobcat#861: and Body only on JasperFx 3.18+ (jasperfx#1300)
-                CarriesBody: visible && descriptor!.GetMembers("Body").Length > 0);
+                CarriesBody: visible && descriptor!.GetMembers("Body").Length > 0,
+                // bobcat#575: and the claimed rule only on JasperFx 3.19+ (jasperfx#1307)
+                CarriesRule: visible && descriptor!.GetMembers("Rule").Length > 0);
         });
 
         context.RegisterSourceOutput(specBindings.Collect().Combine(bindingContractVisible), (spc, pair) =>
         {
             var (features, contract) = pair;
             if (!contract.Visible || features.Length == 0) return;
-            spc.AddSource("BobcatSpecificationBindings.g.cs", SpecificationManifest.Emit(features, contract.CarriesResolvedTypes, contract.CarriesBody));
+            spc.AddSource("BobcatSpecificationBindings.g.cs", SpecificationManifest.Emit(features, contract.CarriesResolvedTypes, contract.CarriesBody, contract.CarriesRule));
         });
 
         // 3d. Collect [BobcatFeature] classes whose test bodies declare their steps as marker
@@ -481,6 +483,7 @@ public class BobcatGenerator : IIncrementalGenerator
                             RouteName = compilation.GetTypeByMetadataName("JasperFx.Events.EventModeling.PublisherOrigin")?.GetMembers("HttpRouteName").Length > 0,
                             Bridge = compilation.GetTypeByMetadataName(EventModelEmitter.BridgeTypeName) != null,
                             Body = compilation.GetTypeByMetadataName("JasperFx.Events.EventModeling.SpecificationDescriptor")?.GetMembers("Body").Length > 0,
+                            Rule = compilation.GetTypeByMetadataName("JasperFx.Events.EventModeling.SpecificationDescriptor")?.GetMembers("Rule").Length > 0,
                         }));
             }
         });

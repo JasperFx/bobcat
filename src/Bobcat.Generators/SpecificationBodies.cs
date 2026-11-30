@@ -702,10 +702,18 @@ internal static class SpecificationBodies
     // ---------------------------------------------------------------- emitting
 
     /// <summary>The body as a C# object creation of JasperFx's <c>SpecificationBody</c>, every name <c>global::</c>-qualified.</summary>
-    public static string Emit(Body body)
+    public static string Emit(Body body) => Emit(body, null);
+
+    /// <summary>
+    /// The same, with the Example Mapping rule the specification claims (bobcat#575) as the body's <c>Rule</c>,
+    /// so a body on the wire agrees with the binding's claim. <c>SpecificationBody.Rule</c> is JasperFx 3.18's,
+    /// as old as the body itself.
+    /// </summary>
+    public static string Emit(Body body, string? rule)
     {
         var members = new List<string>();
         if (body.Status != "Normal") members.Add($"Status = {Ns}.SpecificationStatus.{body.Status}");
+        if (rule is not null) members.Add($"Rule = {literal(rule)}");
 
         if (body.GivenEvents.Length > 0)
         {

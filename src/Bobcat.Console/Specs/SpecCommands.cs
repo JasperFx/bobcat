@@ -50,7 +50,11 @@ public class SpecInput
     [Description("Only the specifications whose slice has this pattern (Command, View, Query, Automation, Translation); repeatable")]
     public IEnumerable<string> PatternFlag { get; set; } = [];
 
-    [Description("Only the specifications with this trait, Name=Value (Slice/Chapter/Domain/Pattern included); repeatable")]
+    [Description("Only the specifications claiming this Example Mapping rule, by its exact text; repeatable")]
+    [FlagAlias("rule", true)]
+    public IEnumerable<string> RuleFlag { get; set; } = [];
+
+    [Description("Only the specifications with this trait, Name=Value (Slice/Chapter/Domain/Pattern/Rule included); repeatable")]
     public IEnumerable<string> TraitFlag { get; set; } = [];
 
     [Description("Use the last build as it is")]
@@ -185,7 +189,7 @@ public class SpecRunCommand : JasperFxAsyncCommand<SpecRunInput>
             && (input.FeatureFlag.Any() || input.ScenarioFlag.Any() || SpecSelectionFlow.CoordinatesOf(input).NarrowsAnything))
         {
             AnsiConsole.MarkupLine($"[red]--{(input.FailedFlag ? "failed" : "repeat")} chooses what to run from the last run; "
-                                   + "it cannot be combined with --feature, --scenario, --slice, --chapter, --domain, --pattern or --trait.[/]");
+                                   + "it cannot be combined with --feature, --scenario, --slice, --chapter, --domain, --pattern, --rule or --trait.[/]");
             return false;
         }
 
@@ -584,6 +588,7 @@ internal static class SpecSelectionFlow
         Chapters = input.ChapterFlag.ToList(),
         Domains = input.DomainFlag.ToList(),
         Patterns = input.PatternFlag.ToList(),
+        Rules = input.RuleFlag.ToList(),
         Traits = input.TraitFlag.ToList()
     };
 

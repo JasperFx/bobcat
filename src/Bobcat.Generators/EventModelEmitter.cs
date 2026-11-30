@@ -190,7 +190,11 @@ internal static class EventModelEmitter
         /// </summary>
         public readonly List<string> ArrangedReadModels = new();
         /// <summary>Each specification: its identity, its resolved types, and its body (bobcat#861) when the test states one.</summary>
-        public readonly List<(string Identity, List<string> Types, SpecificationBodies.Body? Body)> Specifications = new();
+        /// <summary>
+        /// Each specification on the slice: its identity, the types it resolved, its body (bobcat#861) and the
+        /// Example Mapping rule it claims (bobcat#575), or null.
+        /// </summary>
+        public readonly List<(string Identity, List<string> Types, SpecificationBodies.Body? Body, string? Rule)> Specifications = new();
         public readonly List<string> PendingSpecifications = new();
     }
 
@@ -427,7 +431,8 @@ internal static class EventModelEmitter
             // claiming an identity the model lacks) and the slice it names is not a hole (a
             // declared behaviour no test covers). It is one declaration, not yet answered.
             if (scenario.Pending) slice.PendingSpecifications.Add(identity);
-            else slice.Specifications.Add((identity, roles.ResolvedTypes(), scenario.Body is { IsEmpty: false } ? scenario.Body : null));
+            else slice.Specifications.Add((identity, roles.ResolvedTypes(), scenario.Body is { IsEmpty: false } ? scenario.Body : null,
+                MarkerCommentSpecs.ClaimedRuleOf(spec, scenario)));
         }
     }
 
@@ -522,7 +527,7 @@ internal static class EventModelEmitter
     /// </summary>
     internal sealed class Contract
     {
-        public static readonly Contract Latest = new() { Query = true, RouteName = true, Bridge = true, Body = true };
+        public static readonly Contract Latest = new() { Query = true, RouteName = true, Bridge = true, Body = true, Rule = true };
 
         public bool Query;
         public bool RouteName;
@@ -540,6 +545,13 @@ internal static class EventModelEmitter
         /// keeps compiling.
         /// </summary>
         public bool Body;
+
+        /// <summary>
+        /// Whether the compilation's JasperFx has <c>SpecificationDescriptor.Rule</c> (jasperfx#1307, 3.19), so a
+        /// specification's claimed rule (bobcat#575) rides the descriptor. Without it the claim still reaches a
+        /// body's <c>Rule</c> when a body is emitted, which 3.18 already has.
+        /// </summary>
+        public bool Rule;
     }
 
     /// <summary>The type the publishing bridge registers with (bobcat#744).</summary>
@@ -818,10 +830,16 @@ internal static class EventModelEmitter
         if (slice.Specifications.Count == 0)
             return $"global::System.Array.Empty<global::{Ns}.SpecificationDescriptor>()";
 
-        // bobcat#861: the body rides the descriptor only where this JasperFx has the member
+        // bobcat#861: the body rides the descriptor only where this JasperFx has the member; bobcat#575: so does the
+        // claimed rule, which the body states as well so the two cannot be read to disagree
         var items = slice.Specifications.Select(spec =>
-            $"new global::{Ns}.SpecificationDescriptor({literal(spec.Identity)}, {typeDescriptorList(spec.Types)})"
-            + (contract.Body && spec.Body is not null ? $" {{ Body = {SpecificationBodies.Emit(spec.Body)} }}" : ""));
+        {
+            var init = new List<string>();
+            if (contract.Rule && spec.Rule is not null) init.Add($"Rule = {literal(spec.Rule)}");
+            if (contract.Body && spec.Body is not null) init.Add($"Body = {SpecificationBodies.Emit(spec.Body, spec.Rule)}");
+            return $"new global::{Ns}.SpecificationDescriptor({literal(spec.Identity)}, {typeDescriptorList(spec.Types)})"
+                   + (init.Count > 0 ? $" {{ {string.Join(", ", init)} }}" : "");
+        });
         return $"new global::{Ns}.SpecificationDescriptor[] {{ {string.Join(", ", items)} }}";
     }
 

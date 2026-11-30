@@ -78,4 +78,25 @@ public class SpecTraitsTests
 
         DeclaredSteps.CoordinatesFor(typeof(TraitedSpecs), nameof(TraitedSpecs.a_traited_spec)).ShouldBeNull();
     }
+
+    [Fact]
+    public void a_bound_rule_is_read_back_with_the_coordinates_even_without_a_slice()
+    {
+        var uid = "Coordinates/" + Guid.NewGuid().ToString("n");
+        try
+        {
+            // bobcat#575: a spec claiming a rule and bound to no slice still has something to project
+            DeclaredSteps.Bind(uid, typeof(TraitedSpecs).FullName!, nameof(TraitedSpecs.a_traited_spec), null,
+                null, null, null, null, "A deposit must be positive");
+
+            var coordinates = DeclaredSteps.CoordinatesFor(typeof(TraitedSpecs), nameof(TraitedSpecs.a_traited_spec)).ShouldNotBeNull();
+            coordinates.Rule.ShouldBe("A deposit must be positive");
+            coordinates.ToTraits().ShouldBe([new KeyValuePair<string, string>("Rule", "A deposit must be positive")]);
+            DeclaredSteps.BindingFor(uid)!.Rule.ShouldBe("A deposit must be positive");
+        }
+        finally
+        {
+            DeclaredSteps.Remove(uid);
+        }
+    }
 }
