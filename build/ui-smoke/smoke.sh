@@ -133,7 +133,8 @@ grep -q ':host' "$docs_dir/bobcat-spec.js" || fail "bobcat-spec.js carries no th
 grep -qE 'process\.env\.NODE_ENV' "$docs_dir/bobcat-spec.js" && fail "bobcat-spec.js still reads process.env, which a page has no"
 echo "ok   bobcat results-docs writes the living docs and the web component"
 
-# --- A second UI on the same port refuses, clearly, rather than hanging or dying with a stack trace.
+# --- A second UI on the same port stands aside (bobcat#871): one line saying a console is already
+#     there, exit 0, and no stack trace. The first UI keeps serving.
 "$bobcat" ui --no-browser --port "$port" > "$work/second.log" 2>&1 &
 second_pid=$!
 for _ in $(seq 1 60); do
@@ -145,9 +146,12 @@ if kill -0 "$second_pid" 2>/dev/null; then
   fail "a second bobcat ui on port $port did not exit"
 fi
 set +e; wait "$second_pid"; second_exit=$?; set -e
-[[ "$second_exit" != "0" ]] || fail "a second bobcat ui on port $port exited 0"
-grep -q "Could not listen on $url" "$work/second.log" || { cat "$work/second.log" >&2; fail "a second bobcat ui did not say why it stopped"; }
-echo "ok   a second bobcat ui on the same port refuses (exit $second_exit)"
+[[ "$second_exit" == "0" ]] || { cat "$work/second.log" >&2; fail "a second bobcat ui on port $port exited $second_exit, not 0"; }
+grep -q "A console is already listening on $url" "$work/second.log" || { cat "$work/second.log" >&2; fail "a second bobcat ui did not say it was standing aside"; }
+grep -q -- "--port" "$work/second.log" || { cat "$work/second.log" >&2; fail "a second bobcat ui did not say how to choose another port"; }
+[[ "$(wc -l < "$work/second.log" | tr -d ' ')" == "1" ]] || { cat "$work/second.log" >&2; fail "a second bobcat ui said more than one line"; }
+curl -sf "$url/api/runs" > /dev/null || fail "the first bobcat ui stopped answering after a second one stood aside"
+echo "ok   a second bobcat ui on the same port stands aside"
 
 # --- A real browser: the run board and the canvas render without console errors.
 if [[ "${BOBCAT_UI_SMOKE_SKIP_BROWSER:-0}" == "1" ]]; then

@@ -7,12 +7,19 @@
     It came back from Stoat's Stoat.Console, which took it out of this repository on 2026-09-17
     (3ee3db9). The wire is unchanged: publishers (BobcatRunner, the supervisor, worker processes,
     a Wolverine application's event-model export) talk to it over plain HTTP, and no Bobcat.*
-    library references this project. Only the `bobcat` tool does.
+    library references this project. In this repository only the `bobcat` tool does.
+
+    It is also a PACKAGE (bobcat#871), so that one more host can compose the console instead of
+    forking it: ConsoleComposition (IncludeBobcatUi, AddBobcatUi, UseBobcatUiActivity) and
+    EmbeddedSpa.UseBobcatUiSpa are the calls. The page travels INSIDE the assembly, embedded by
+    the EmbedFrontend path below, rather than as a second static-assets package: the tool already
+    ships that assembly, so one `npm run build` and one Bobcat.Ui.dll serve both, and the page a
+    composing host serves cannot be a different build from the endpoints it talks to.
 
     Wolverine + Wolverine.SignalR, as it was in both earlier homes: the HTTP endpoints, the SignalR
-    relay to the SPA, and the Event Model change notice all ride them. That makes the tool depend
-    on WolverineFx; no Bobcat library does, so the WolverineFx.Bobcat -> Bobcat direction is
-    untouched.
+    relay to the SPA, and the Event Model change notice all ride them. That makes the tool, and a
+    host that takes the package, depend on WolverineFx; no other Bobcat library does, so the
+    WolverineFx.Bobcat -> Bobcat direction is untouched.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -27,6 +34,17 @@
       its UI baked in.
     -->
     <EmbedFrontend Condition="'$(EmbedFrontend)' == ''">false</EmbedFrontend>
+
+    <!--
+      Packable only with the page embedded, the same gate as the tool's: the solution-level pack
+      skips this project, and the Pack target packs it with -p:EmbedFrontend=true after the tool
+      (SkipFrontendBuild=true there, so the front end is built once and both packages carry the
+      same build). A Bobcat.Ui package without its page would restore, compile and serve 404s at /.
+    -->
+    <IsPackable>$(EmbedFrontend)</IsPackable>
+    <PackageId>Bobcat.Ui</PackageId>
+    <Description>The Bobcat run console as a library: the run board and the Event Model canvas, the endpoints test runs publish to, and the embedded page, for an ASP.NET Core host to compose with AddBobcatUi. The bobcat tool's `bobcat ui` is this console on its own.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
   <!--
@@ -93,9 +111,9 @@
     <!-- Wolverine 6.24 split the runtime (Roslyn) codegen compiler out of core; without this the
          host dies at startup in TypeLoadMode.Dynamic. -->
     <PackageReference Include="WolverineFx.RuntimeCompilation" />
-    <!-- GenerateCommand: the SPA's generated TypeScript contracts, from Contracts/MonitorEvents.cs. -->
-    <PackageReference Include="NJsonSchema" />
-    <PackageReference Include="NJsonSchema.CodeGeneration.TypeScript" />
+    <!-- No NJsonSchema here (bobcat#871): the SPA's TypeScript contract generator lives in
+         Bobcat.Ui.ContractGeneration, so a host composing this package does not restore a
+         contributor's code generator. -->
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The generator behind `bobcat generate-ui-contracts` (./build.sh UiContracts): the Vue SPA's
+    TypeScript mirrors of Bobcat.Ui's wire records.
+
+    Apart from Bobcat.Ui since bobcat#871, when Bobcat.Ui became a package another host composes:
+    the generator needs NJsonSchema and its TypeScript code generator, which are a contributor's
+    tools and nothing a host serving the console should restore. Its types keep the namespaces
+    they had in Bobcat.Ui (Bobcat.Ui, Bobcat.Ui.Contracts), so nothing that names them changed.
+
+    Never packed. The `bobcat` tool references it and carries it in its own tool folder.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Bobcat.Ui</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NJsonSchema" />
+    <PackageReference Include="NJsonSchema.CodeGeneration.TypeScript" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bobcat.Ui\Bobcat.Ui.csproj" />
+  </ItemGroup>
+
+</Project>

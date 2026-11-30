@@ -43,6 +43,8 @@
     <ProjectReference Include="..\Bobcat\Bobcat.csproj" />
     <ProjectReference Include="..\Bobcat.Xunit\Bobcat.Xunit.csproj" />
     <ProjectReference Include="..\Bobcat.Ui\Bobcat.Ui.csproj" />
+    <!-- TypeScriptContractTests: the SPA's contract generator, apart from Bobcat.Ui since bobcat#871. -->
+    <ProjectReference Include="..\Bobcat.Ui.ContractGeneration\Bobcat.Ui.ContractGeneration.csproj" />
     <!-- Issue #294: a real generated BobcatEventModelSource from the projected WalletSpecs. -->
     <ProjectReference Include="..\Bobcat.Generators\Bobcat.Generators.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

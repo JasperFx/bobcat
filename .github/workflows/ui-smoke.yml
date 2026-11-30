@@ -3,7 +3,7 @@ name: ui smoke
 # The packed `bobcat ui`, driven from the outside (bobcat#524): `./build.sh UiSmoke` packs the tool
 # exactly as publish.yml does (EmbedFrontend=true), installs it into a tool path, starts it and runs
 # build/ui-smoke/smoke.sh against it — the embedded page and its assets, deep links, the publisher
-# wire, the CLI queries, a second UI refusing the same port, and a Chromium pass over the run board
+# wire, the CLI queries, a second UI standing aside on the same port, and a Chromium pass over the run board
 # and the Event Model canvas. build/UiSmoke.cs and the script say why each check is there.
 #
 # Every src/** change: the tool bundles core, the supervisor and the Event Model
@@ -39,8 +39,10 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Pack, install and smoke the bobcat tool
-        run: ./build.sh UiSmoke
+      # UiPackageSmoke (bobcat#871) runs second and reuses the front end UiSmoke built: it packs
+      # Bobcat.Ui as the library package and composes it from a host that knows only the package.
+      - name: Pack, install and smoke the bobcat tool, then the Bobcat.Ui package
+        run: ./build.sh UiSmoke UiPackageSmoke
 
       - name: Upload Playwright traces
         if: failure()

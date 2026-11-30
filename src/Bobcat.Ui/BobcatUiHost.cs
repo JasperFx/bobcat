@@ -15,12 +15,20 @@ namespace Bobcat.Ui;
 /// </summary>
 /// <remarks>
 /// One method builds the application and one maps it, so the <c>ui</c> command and the end-to-end
-/// specs (<c>Bobcat.Ui.Specs</c>, over Alba's TestServer) compose exactly the same host.
+/// specs (<c>Bobcat.Ui.Specs</c>, over Alba's TestServer) compose exactly the same host. This is
+/// the standalone host, where the console is the whole application; a host with endpoints of its
+/// own composes the same pieces through <see cref="ConsoleComposition"/> instead (bobcat#871).
 /// </remarks>
 public static class BobcatUiHost
 {
     /// <summary>The address every Bobcat publisher already probes.</summary>
     public const int DefaultPort = 5525;
+
+    /// <summary>
+    /// Where the page listens for live updates: the Wolverine SignalR hub's route. A host composing
+    /// the console maps the hub here, or Bobcat's page shows a run only after a refresh.
+    /// </summary>
+    public const string HubRoute = "/api/messages";
 
     /// <summary>
     /// Configure <paramref name="builder"/> as a Bobcat UI host. The caller chooses the URLs; the
@@ -49,16 +57,7 @@ public static class BobcatUiHost
             // MissingPreBuiltTypesException (bobcat#776).
             opts.CodeGeneration.TypeLoadMode = TypeLoadMode.Dynamic;
 
-            opts.UseSignalR();
-
-            // Everything a publisher POSTs to /api/ingest is queued into the SignalRBatchAccumulator,
-            // whose 100ms flush publishes a single BatchedWebSocketPayload; this rule relays it, and
-            // the Event Model change notice, to the browser.
-            opts.Publish(x =>
-            {
-                x.MessagesImplementing<WebSocketMessage>();
-                x.ToSignalR();
-            });
+            opts.RelayBobcatUiToSignalR();
         });
 
         builder.Services.AddWolverineHttp();
@@ -80,7 +79,7 @@ public static class BobcatUiHost
         // A query value that is present but unparseable answers 400 rather than binding the default
         // (?olderThan=yesterday must not eject every run).
         app.MapWolverineEndpoints(opts => opts.RejectUnparseableQueryValues = true);
-        app.MapWolverineSignalRHub("/api/messages");
+        app.MapWolverineSignalRHub(HubRoute);
 
         return app;
     }

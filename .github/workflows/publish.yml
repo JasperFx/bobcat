@@ -64,8 +64,10 @@ jobs:
         with:
           node-version: '22'
 
-      # The same `CI` target tests.yml runs, then `Pack`: every packable project plus the bobcat
-      # tool, into artifacts/packages.
+      # The same `CI` target tests.yml runs, then `Pack`: every packable project, the bobcat tool
+      # and Bobcat.Ui (the console as a library, bobcat#871; packed from the same front-end build
+      # as the tool), into artifacts/packages. Everything in that folder is pushed below, so a
+      # package joins a release by being packed there and nowhere else.
       - name: Build, test and pack
         run: ./build.sh CI Pack
 

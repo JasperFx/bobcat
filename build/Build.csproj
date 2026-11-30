@@ -11,6 +11,12 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
+  <!-- The Bobcat.Ui package smoke's consumer host is a project of its own (bobcat#871), copied out
+       of the repository before it is built. Its Program.cs is not part of this build. -->
+  <ItemGroup>
+    <Compile Remove="ui-package-smoke/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Nuke.Common" Version="10.1.0" />
 

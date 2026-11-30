@@ -55,7 +55,7 @@ repo with the vocabulary (#744). The compose file and the `Docker` target stay.
 ## Package Structure
 
 Every shipped package is `<IsPackable>true</IsPackable>` in its own csproj (src/ defaults to false)
-and is packed by the Nuke `Pack` target; `./build.sh Pack` lists exactly these nine.
+and is packed by the Nuke `Pack` target; `./build.sh Pack` lists exactly these ten.
 
 | Package | Target | Responsibility |
 |---------|--------|----------------|
@@ -67,6 +67,7 @@ and is packed by the Nuke `Pack` target; `./build.sh Pack` lists exactly these n
 | **Bobcat.NUnit** | net9.0; net10.0; net11.0 | The same projection for NUnit `[Test]`/`[TestCase]` methods (an `ITestAction`) |
 | **Bobcat.MSTest** | net9.0; net10.0; net11.0 | The same projection for MSTest `[TestMethod]`s — references no MSTest; ships global hooks as source |
 | **Bobcat.EventModel** | net10.0; net11.0 (JasperFx.Events 3.x has no net9.0, bobcat#776) | Imports an eventmodelers.ai emlang board and writes it as C# stub types plus an `EventModelDefinition`; the curated YAML format is retired (#406) |
+| **Bobcat.Ui** | net10.0 | The run console as a library another ASP.NET Core host composes (#871): `ConsoleComposition` (`IncludeBobcatUi`, `AddBobcatUi`, `UseBobcatUiActivity`), `EmbeddedSpa.UseBobcatUiSpa`, the endpoints, the stores and the embedded SPA. Depends on JasperFx(.Events) and WolverineFx.Http / SignalR / RuntimeCompilation, nothing else: `Pack` and `./build.sh UiPackageSmoke` fail if that set changes. Packable only with `EmbedFrontend=true`, like the tool |
 | **Bobcat.Console** | net10.0, `RollForward=Major` | The `bobcat` global tool: `run` (the default), `preview`, `pick` and `watch` over a spec project, `import-event-model`, `resident` for the out-of-process resident runner, `ui` (the run board and Event Model canvas, `src/Bobcat.Ui`), `watch-event-model`, and the agent queries (`list-runs`, `run-status`, `failing-tests`, `failing-spec`, `flaky-ledger`, `await-run`, `export-run`, `event-model`, `slice-coverage`). Packable only with `EmbedFrontend=true`, so it never ships without its page |
 
 `design/history/acceptance-coverage-map.md` maps the retired acceptance suite onto
@@ -78,7 +79,7 @@ store-only `CritterStackScenario`/`CritterStackSpec`, so no Bobcat runtime packa
 Wolverine.
 
 Not packed: `Bobcat.Xunit.Samples` and `Bobcat.Supervisor.ProjectedWorker` are hosts the tests drive;
-`Bobcat.Ui` ships inside the tool, never as a package of its own.
+`Bobcat.Ui.ContractGeneration` (the SPA's TypeScript contract generator and its NJsonSchema, kept out of the `Bobcat.Ui` package) ships inside the tool.
 
 ## Consuming Project Setup
 

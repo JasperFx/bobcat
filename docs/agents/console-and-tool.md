@@ -11,7 +11,9 @@ licence. What came back:
   resident-runner wire, the idle ceiling, and `/api/agent/*` for the CLI queries. It keeps
   **Wolverine + Wolverine.HTTP + Wolverine.SignalR**, as in both earlier homes. **Only the `bobcat`
   tool references it, never a Bobcat library**, so `WolverineFx.Bobcat → Bobcat` stays the only edge
-  between the repositories and there is no package cycle.
+  between the repositories and there is no package cycle. It is also the **`Bobcat.Ui` package**
+  (#871), which a host outside this repository composes through `ConsoleComposition`;
+  `ComposingHostTests` pins the members such a host calls, so treat a change to one as a break.
 - **`src/Bobcat.Ui.FrontEnd`** — the Vue SPA, embedded under `EmbedFrontend=true` (the CritterWatch
   pattern); `ui-frontend.yml` and `./build.sh UiSmoke` are its gates.
 - **`Bobcat.Ui.Tests` / `Bobcat.Ui.Specs`** — `ContractRoundTripTests` and `TypeScriptContractTests`
