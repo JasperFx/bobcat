@@ -422,7 +422,8 @@ bobcat run --trait Category=Slow
 The spec-driven loop works slice by slice, so a run can be narrowed to a slice, a chapter, a domain
 or a pattern (bobcat#573). **A repeated flag ORs and different flags AND**, so `--slice A --slice B
 --pattern View` means "slice A or B, and a View". There is no expression language and no NOT.
-`--feature` and `--scenario` narrow further on top.
+`--feature` and `--scenario` narrow further on top. Several values may also follow one flag
+(`--slice A B`), and the two forms mix.
 
 The coordinates come from the suite's [spec manifest](spec-identities.md#what-a-suite-says-it-specifies).
 Each entry carries the slice the generator folded the specification into, and that slice's chapter,
@@ -472,11 +473,7 @@ different rule, and it is refused by name with the rules that are claimed:
 Refused: No specification claims the rule "an appointment is confirmed at most once". The rules specifications claim are: "An appointment is confirmed at most once".
 ```
 
-Quote the rule, since it has spaces, and give several after one flag.
-
-<!-- JEREMY: the coordinate flags take several values after one flag; written as a repeated flag
-(`--slice A --slice B`), the command-line parser keeps only the last value. That is pre-existing for every
-coordinate flag and is not changed here, so the --rule example above uses the form that works. -->
+Quote the rule, since it has spaces. Several rules go after one flag or in a repeated one, as for every coordinate.
 
 ### The same coordinates as platform traits
 

@@ -199,4 +199,47 @@ public class ShortFlagTests
         filter.Rules.ShouldBe(["Cannot withdraw more than the balance", "A frozen account refuses"]);
         filter.NarrowsAnything.ShouldBeTrue();
     }
+
+    public static TheoryData<string, string> RepeatableFlags => new()
+    {
+        { "--slice", nameof(SpecInput.SliceFlag) }, { "--chapter", nameof(SpecInput.ChapterFlag) },
+        { "--domain", nameof(SpecInput.DomainFlag) }, { "-d", nameof(SpecInput.DomainFlag) },
+        { "--pattern", nameof(SpecInput.PatternFlag) }, { "--trait", nameof(SpecInput.TraitFlag) },
+        { "--rule", nameof(SpecInput.RuleFlag) },
+        { "--feature", nameof(SpecInput.FeatureFlag) }, { "--scenario", nameof(SpecInput.ScenarioFlag) }
+    };
+
+    private static IEnumerable<string> valuesOf(SpecInput input, string member)
+        => (IEnumerable<string>)typeof(SpecInput).GetProperty(member)!.GetValue(input)!;
+
+    [Theory]
+    [MemberData(nameof(RepeatableFlags))]
+    public void a_repeated_flag_keeps_every_value(string flag, string member)
+    {
+        // The docs promise "a repeated flag ORs": --slice A --slice B is both slices, not the last one.
+        // Several values after one flag and a repeated flag mix, with another flag in between.
+        var run = (SpecInput)new SpecRunCommand().Usages.BuildInput(
+            new Queue<string>([flag, "A", flag, "B", "C", "--no-build", flag, "D"]), new ActivatorCommandCreator());
+
+        valuesOf(run, member).ShouldBe(["A", "B", "C", "D"]);
+
+        foreach (var usages in new[] { new SpecPreviewCommand().Usages, new SpecPickCommand().Usages, new SpecWatchCommand().Usages })
+        {
+            var input = (SpecInput)usages.BuildInput(new Queue<string>([flag, "A", flag, "B"]), new ActivatorCommandCreator());
+
+            valuesOf(input, member).ShouldBe(["A", "B"]);
+        }
+    }
+
+    [Fact]
+    public void a_repeated_coordinate_flag_reaches_the_filter_as_an_or()
+    {
+        var input = (SpecRunInput)new SpecRunCommand().Usages.BuildInput(
+            new Queue<string>(["--slice", "Open account", "--slice", "Close account", "--domain", "Banking"]),
+            new ActivatorCommandCreator());
+
+        var filter = SpecSelectionFlow.CoordinatesOf(input);
+        filter.Slices.ShouldBe(["Open account", "Close account"]);
+        filter.Domains.ShouldBe(["Banking"]);
+    }
 }
