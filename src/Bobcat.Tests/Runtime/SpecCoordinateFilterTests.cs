@@ -14,11 +14,11 @@ public class SpecCoordinateFilterTests
         SpecManifest.ProjectedLane, SpecManifest.XunitFramework, "BankSpecs",
         [
             new SpecManifestEntry("Banking/a deposit is accepted", "Bank.Specs", "a_deposit_is_accepted",
-                null, "Deposit funds", "Money in", "Accounts", "Command"),
+                null, "Deposit funds", "Money in", "Accounts", "Command") { Rule = "A deposit must be positive" },
             new SpecManifestEntry("Banking/a deposit refund is issued", "Bank.Specs", "a_deposit_refund_is_issued",
                 null, "Deposit refund", "Money in", "Accounts", "Command") { Traits = traits(("Category", "Slow")) },
             new SpecManifestEntry("Banking/the summary shows the balance", "Bank.Specs", "the_summary_shows_the_balance",
-                null, "AccountSummary", "Reporting", "Accounts", "View"),
+                null, "AccountSummary", "Reporting", "Accounts", "View") { Rule = "The balance is the sum of the deposits" },
             new SpecManifestEntry("Plain/nothing about a model", "Plain.Specs", "nothing_about_a_model")
         ]);
 
@@ -149,6 +149,60 @@ public class SpecCoordinateFilterTests
         // Null coordinates are left off, so a spec bound to nothing reads exactly as before
         read.Specs[3].Slice.ShouldBeNull();
         read.Specs[3].Traits.ShouldBeNull();
+    }
+
+    // ---------------------------------------------------------------- bobcat#575: --rule and the Rule trait
+
+    [Fact]
+    public void a_rule_selects_the_specifications_claiming_it_and_ands_with_the_other_flags()
+    {
+        new SpecCoordinateFilter { Rules = ["A deposit must be positive"] }.NarrowsAnything.ShouldBeTrue();
+
+        chosen(new SpecCoordinateFilter { Rules = ["A deposit must be positive"] })
+            .ShouldBe(["Banking/a deposit is accepted"]);
+
+        // A repeated --rule ORs; surrounding spaces are trimmed, as JasperFx's RuleDescriptor.SameText trims
+        chosen(new SpecCoordinateFilter { Rules = ["A deposit must be positive", "  The balance is the sum of the deposits "] })
+            .ShouldBe(["Banking/a deposit is accepted", "Banking/the summary shows the balance"]);
+
+        new SpecCoordinateFilter { Rules = ["A deposit must be positive"], Patterns = ["View"] }.Resolve(manifest).Refusal
+            .ShouldBe("No specification is pattern 'View' and rule \"A deposit must be positive\": each of those exists, but never together.");
+    }
+
+    [Fact]
+    public void a_rule_matches_by_its_exact_text_and_one_nobody_claims_is_refused_by_name()
+    {
+        // Case counts: a rule is a sentence the model and the specs agree on, and a different case is a typo
+        new SpecCoordinateFilter { Rules = ["a deposit must be positive"] }.Resolve(manifest).Refusal
+            .ShouldBe("No specification claims the rule \"a deposit must be positive\". The rules specifications claim are: "
+                      + "\"A deposit must be positive\", \"The balance is the sum of the deposits\".");
+
+        var plain = manifest with { Specs = [manifest.Specs[3]] };
+        new SpecCoordinateFilter { Rules = ["A deposit must be positive"] }.Resolve(plain).Refusal
+            .ShouldBe("No specification claims the rule \"A deposit must be positive\" — no specification in BankSpecs claims a rule at all.");
+    }
+
+    [Fact]
+    public void the_rule_is_a_trait_too()
+    {
+        chosen(new SpecCoordinateFilter { Traits = ["Rule=The balance is the sum of the deposits"] })
+            .ShouldBe(["Banking/the summary shows the balance"]);
+
+        (new SpecCoordinates(null, null, null, null) { Rule = "A deposit must be positive" }).ToTraits()
+            .ShouldBe([new KeyValuePair<string, string>("Rule", "A deposit must be positive")]);
+        SpecCoordinates.Of(manifest.Specs[0])!.Rule.ShouldBe("A deposit must be positive");
+    }
+
+    [Fact]
+    public void a_rule_round_trips_through_the_manifest_json_and_is_absent_when_none_is_claimed()
+    {
+        var json = manifest.ToJson();
+        json.ShouldContain("\"rule\": \"A deposit must be positive\"");
+
+        var read = SpecManifest.FromJson(json)!;
+        read.Specs[0].Rule.ShouldBe("A deposit must be positive");
+        read.Specs[1].Rule.ShouldBeNull();
+        read.Specs[3].Rule.ShouldBeNull();
     }
 
     [Fact]

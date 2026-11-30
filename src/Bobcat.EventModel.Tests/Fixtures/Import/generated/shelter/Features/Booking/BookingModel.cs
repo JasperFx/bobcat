@@ -18,14 +18,14 @@ public class BookingModel : EventModelDefinition
         model.InChapter("Booking");
         // ⚠ inferred: 2 of the 2 commands here decide against Appointment, so it is the
         // default; .Against<T>() on a slice replaces it, and .NoAggregate() says it has none.
-        model.ForAggregate<Appointment>();
+        model.ForAggregate<Appointment>().Inferred();
 
         // From chapter 'Booking', actor 'System'.
         // ⚠ inferred: starts the Appointment stream — no example gives it an earlier Appointment event; 'Appointment' is the subject 3 of its 3 events share.
         model.Automation("ProposeHomeCheckAppointment")
             .TriggeredBy(TriggerKind.MessageHandler)
             .Command<ProposeHomeCheckAppointment>()
-            .StartsStream<Appointment>()
+            .StartsStream<Appointment>().Inferred()
             .Emits<HomeCheckAppointmentProposed>()
             .OnStream<Appointment>()
             .LinksToSpecification("ProposeHomeCheckAppointment/home check proposed", new SpecificationBody
@@ -42,7 +42,7 @@ public class BookingModel : EventModelDefinition
         model.Automation("ProposeFosterHandoverAppointment")
             .TriggeredBy(TriggerKind.MessageHandler)
             .Command<ProposeFosterHandoverAppointment>()
-            .StartsStream<Appointment>()
+            .StartsStream<Appointment>().Inferred()
             .Emits<FosterHandoverAppointmentProposed>()
             .OnStream<Appointment>()
             .LinksToSpecification("ProposeFosterHandoverAppointment/foster proposed", new SpecificationBody

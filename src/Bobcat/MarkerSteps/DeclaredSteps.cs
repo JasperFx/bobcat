@@ -107,8 +107,16 @@ public static class DeclaredSteps
     /// </remarks>
     public static void Bind(string uid, string testClass, string testMethod, string? parent,
         string? slice, string? chapter, string? domain, string? pattern)
+        => Bind(uid, testClass, testMethod, parent, slice, chapter, domain, pattern, null);
+
+    /// <summary>
+    /// The same, with the Example Mapping rule the specification claims (bobcat#575), which the manifest carries for
+    /// <c>bobcat run --rule</c> and the adapters project as the <c>Rule</c> trait. Called from generated code.
+    /// </summary>
+    public static void Bind(string uid, string testClass, string testMethod, string? parent,
+        string? slice, string? chapter, string? domain, string? pattern, string? rule)
     {
-        var entry = new SpecManifestEntry(uid, testClass, testMethod, parent, slice, chapter, domain, pattern);
+        var entry = new SpecManifestEntry(uid, testClass, testMethod, parent, slice, chapter, domain, pattern) { Rule = rule };
 
         if (SpecCoordinates.Of(entry) is { } coordinates)
         {

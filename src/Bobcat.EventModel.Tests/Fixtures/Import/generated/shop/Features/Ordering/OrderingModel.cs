@@ -16,7 +16,7 @@ public class OrderingModel : EventModelDefinition
         // ⚠ inferred: 2 of the 2 commands here decide against Order, so it is the
         // default; .Against<T>() on a slice replaces it, and .NoAggregate() says it has none.
         // #region identified-by
-        model.ForAggregate<Order>().IdentifiedBy<OrderId>();
+        model.ForAggregate<Order>().IdentifiedBy<OrderId>().Inferred();
         // #endregion identified-by
 
         // From chapter 'Ordering', actor 'Member'.

@@ -19,8 +19,14 @@ namespace Bobcat.Runtime;
 /// </para>
 /// <para>
 /// <b><c>--trait</c> sees the coordinates too</b>, under the names the adapters project them as
-/// (<c>Slice</c>, <c>Chapter</c>, <c>Domain</c>, <c>Pattern</c>), so <c>--trait Slice=X</c> means
+/// (<c>Slice</c>, <c>Chapter</c>, <c>Domain</c>, <c>Pattern</c>, <c>Rule</c>), so <c>--trait Slice=X</c> means
 /// what <c>dotnet test --filter-trait "Slice=X"</c> means.
+/// </para>
+/// <para>
+/// <b><c>--rule</c> matches a rule's text as the model does</b> (bobcat#575): trimmed, then exact, case and inner
+/// spacing included — JasperFx's <c>RuleDescriptor.SameText</c>. A rule is a sentence the model and the specs
+/// agree on by its text, so a <c>--rule</c> that differs from every claim in case is a different rule, and is
+/// refused by name with the rules that are claimed.
 /// </para>
 /// </remarks>
 public sealed class SpecCoordinateFilter
@@ -33,12 +39,16 @@ public sealed class SpecCoordinateFilter
 
     public IReadOnlyList<string> Patterns { get; init; } = [];
 
+    /// <summary>Each <c>--rule</c>: the text of an Example Mapping rule specifications claim (bobcat#575).</summary>
+    public IReadOnlyList<string> Rules { get; init; } = [];
+
     /// <summary>Each <c>--trait</c> as written, <c>Name=Value</c>.</summary>
     public IReadOnlyList<string> Traits { get; init; } = [];
 
     /// <summary>Whether any flag was given — when none was, the filter selects everything.</summary>
     public bool NarrowsAnything
-        => Slices.Count > 0 || Chapters.Count > 0 || Domains.Count > 0 || Patterns.Count > 0 || Traits.Count > 0;
+        => Slices.Count > 0 || Chapters.Count > 0 || Domains.Count > 0 || Patterns.Count > 0 || Rules.Count > 0
+           || Traits.Count > 0;
 
     /// <summary>
     /// The identities in <paramref name="manifest"/> this filter selects, in manifest order, or the
@@ -63,6 +73,7 @@ public sealed class SpecCoordinateFilter
         unknown("chapter", Chapters, entry => entry.Chapter);
         unknown("domain", Domains, entry => entry.Domain);
         unknown("pattern", Patterns, entry => entry.Pattern);
+        unknownRule();
 
         foreach (var trait in traits)
         {
@@ -87,6 +98,7 @@ public sealed class SpecCoordinateFilter
                             && matches(Chapters, entry.Chapter)
                             && matches(Domains, entry.Domain)
                             && matches(Patterns, entry.Pattern)
+                            && (Rules.Count == 0 || (entry.Rule is not null && Rules.Any(x => SameRule(x, entry.Rule))))
                             && traits.All(trait => hasTrait(entry, trait.Name, trait.Value)))
             .Select(entry => entry.Identity)
             .ToList();
@@ -94,6 +106,22 @@ public sealed class SpecCoordinateFilter
         return chosen.Count == 0
             ? SpecCoordinateResolution.Refused($"No specification is {describe(traits)}: each of those exists, but never together.")
             : SpecCoordinateResolution.Chose(chosen);
+
+        void unknownRule()
+        {
+            var known = manifest.Specs.Select(entry => entry.Rule).OfType<string>()
+                .Select(x => x.Trim())
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+
+            foreach (var value in Rules.Where(value => !known.Any(x => SameRule(x, value))))
+            {
+                problems.Add(known.Count > 0
+                    ? $"No specification claims the rule \"{value}\". The rules specifications claim are: {string.Join(", ", known.Select(x => $"\"{x}\""))}."
+                    : $"No specification claims the rule \"{value}\" — no specification in {manifest.Suite} claims a rule at all.");
+            }
+        }
 
         void unknown(string noun, IReadOnlyList<string> wanted, Func<SpecManifestEntry, string?> read)
         {
@@ -118,6 +146,7 @@ public sealed class SpecCoordinateFilter
         add("chapter", Chapters);
         add("domain", Domains);
         add("pattern", Patterns);
+        if (Rules.Count > 0) parts.Add($"rule {string.Join(" or ", Rules.Select(x => $"\"{x}\""))}");
         parts.AddRange(traits.Select(x => $"{x.Name}={x.Value}"));
         return string.Join(" and ", parts);
 
@@ -143,6 +172,13 @@ public sealed class SpecCoordinateFilter
             foreach (var value in values) yield return new KeyValuePair<string, string>(name, value);
         }
     }
+
+    /// <summary>
+    /// Whether two rule texts are the same rule: trimmed, then ordinal — JasperFx's <c>RuleDescriptor.SameText</c>,
+    /// restated because core references no JasperFx (bobcat#744).
+    /// </summary>
+    public static bool SameRule(string? left, string? right)
+        => left is not null && right is not null && string.Equals(left.Trim(), right.Trim(), StringComparison.Ordinal);
 
     private static bool same(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 }

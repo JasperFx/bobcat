@@ -169,6 +169,19 @@ public sealed class CuratedSlice
     public List<string> RejectionReasons { get; set; } = [];
 
     /// <summary>
+    /// The Example Mapping rules the source states for the slice (bobcat#575, jasperfx#1307), in its words:
+    /// written as <c>.Rule("…")</c>. A dcb.events command's conditions and an ESDM command's constraints and its
+    /// unit's invariants are rules; a board example illustrating one claims it by this text.
+    /// </summary>
+    public List<string> Rules { get; set; } = [];
+
+    /// <summary>
+    /// The open questions the source states for the slice (bobcat#575): written as <c>.Question("…")</c>, a red card
+    /// on the canvas. No reader Bobcat ships fills it yet: none of their formats has a question.
+    /// </summary>
+    public List<string> Questions { get; set; } = [];
+
+    /// <summary>
     /// Free text carried for the scaffolding layer (descriptions, provenance of an import, board
     /// comments). Never part of the descriptor roles.
     /// </summary>

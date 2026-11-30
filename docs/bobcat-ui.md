@@ -320,8 +320,9 @@ it; an application declares the rest with JasperFx 3.17's fluent verbs (`Tag`, `
   rule from the selected run: green when every claiming specification passed, red when one failed. A question
   is a red card in the wireframe lane, counted in the slice header; a slice with many rules shows a muted
   `split?`. A guessed hint is a dotted hotspot card labelled `Inferred` until someone decides it. Bobcat's own
-  producers do not write rules yet: a projected specification cannot claim one, and `import-event-model` does
-  not carry a board's.
+  producers write them too: a projected specification [claims a rule](marker-steps.md#rule) with `Rule = "…"`,
+  `import-event-model` carries the rules a dcb.events or ESDM model states, and it marks every hint it guessed
+  [`.Inferred()`](bobcat-tool.md#reimport-inferred).
 
 Click a slice and the drawer lists the specifications bound to it, each with its example in the same
 given / when / then lines the canvas draws, its outcome in the selected run and the types it touched,

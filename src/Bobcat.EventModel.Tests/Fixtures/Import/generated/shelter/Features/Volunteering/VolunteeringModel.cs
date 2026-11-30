@@ -17,13 +17,13 @@ public class VolunteeringModel : EventModelDefinition
         model.InChapter("Volunteering");
         // ⚠ inferred: 3 of the 5 commands here decide against VolunteerApplication, so it is the
         // default; .Against<T>() on a slice replaces it, and .NoAggregate() says it has none.
-        model.ForAggregate<VolunteerApplication>();
+        model.ForAggregate<VolunteerApplication>().Inferred();
         model.Aggregate<HomeCheck>();
 
         // From chapter 'Volunteering', actor 'Volunteer'.
         // ⚠ inferred: starts the VolunteerApplication stream — no example gives it an earlier VolunteerApplication event; 'VolunteerApplication' is the subject 3 of its 4 events share.
         model.Command<ApplyToVolunteer>()
-            .StartsStream<VolunteerApplication>()
+            .StartsStream<VolunteerApplication>().Inferred()
             .Emits<VolunteerApplicationSubmitted>()
             .OnStream<VolunteerApplication>()
             .LinksToSpecification("ApplyToVolunteer/submitted", new SpecificationBody
@@ -92,7 +92,7 @@ public class VolunteeringModel : EventModelDefinition
         // From chapter 'Volunteering', actor 'Staff'.
         // ⚠ starts the HomeCheck stream? It is inferred to decide against HomeCheck, but the only HomeCheck events its examples give first, ApplicationReviewed, come from chapter 'ShelterReviewsApplication', which was not imported. If it starts the stream, import with --starts-stream RequestHomeCheck=HomeCheck.
         model.Command<RequestHomeCheck>()
-            .Against<HomeCheck>()
+            .Against<HomeCheck>().Inferred()
             .Emits<HomeCheckRequested>()
             .OnStream<HomeCheck>()
             .LinksToSpecification("RequestHomeCheck/requested", new SpecificationBody
@@ -113,8 +113,8 @@ public class VolunteeringModel : EventModelDefinition
         // ⚠ inferred: decides against VolunteerApplication — its examples give VolunteerApproved from the VolunteerApplication stream; 'VolunteerApplication' is the subject 3 of its 4 events share.
         // ⚠ draws on several streams (HomeCheck, VolunteerApplication): choose several [WriteModel] IEventStream<T> parameters or a DCB decider (bobcat#443).
         model.Command<AcceptHomeCheckAssignment>()
-            .Against<HomeCheck>()
-            .Against<VolunteerApplication>()
+            .Against<HomeCheck>().Inferred()
+            .Against<VolunteerApplication>().Inferred()
             .Emits<HomeCheckAssignmentAccepted>()
             .OnStream<HomeCheck>()
             .LinksToSpecification("AcceptHomeCheckAssignment/accepted", new SpecificationBody

@@ -337,7 +337,7 @@ public class EsdmReaderTests
                 - { copyId: c1, memberId: m1, due: 2026-12-24 }
         """;
 
-    private static ImportedEventModel library() => EsdmReader.ToCurated([Library, Features], null, "Library").Model;
+    internal static ImportedEventModel library() => EsdmReader.ToCurated([Library, Features], null, "Library").Model;
 
     [Fact]
     public void the_sniffer_knows_an_esdm_document_and_the_reader_names_the_model_for_the_domain()
@@ -483,7 +483,8 @@ public class EsdmReaderTests
         // The rejection names an invariant; the refusal is that invariant's rule, which the slice declares
         var refused = lend.Single(x => x.Name == "a copy already out is refused").Model!;
         refused.Outcomes.Single().ShouldBeOfType<Refusal>().Reason.ShouldBe("A copy can only be lent while it is on the shelf.");
-        refused.Rule.ShouldBe("on-shelf");
+        // bobcat#575: the example claims the rule by the text the slice declares it with (.Rule("…")), not the invariant's name
+        refused.Rule.ShouldBe("A copy can only be lent while it is on the shelf.");
 
         var sixth = model.Slices.Single(x => x.Name == "ReserveCopy").Specifications!.Scenarios.Single().Model!;
         sixth.Outcomes.Single().ShouldBeOfType<Refusal>().Reason.ShouldBe("A member holds at most five copies at once.");

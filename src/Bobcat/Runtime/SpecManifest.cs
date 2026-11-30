@@ -232,6 +232,13 @@ public sealed record SpecManifestEntry(
     public bool IsRow => Parent is not null;
 
     /// <summary>
+    /// The Example Mapping rule the specification claims (bobcat#575), or null — what <c>bobcat run --rule</c>
+    /// selects on and the <c>Rule</c> trait carries. Additive, like the coordinates: a manifest without it reads as
+    /// "claims no rule".
+    /// </summary>
+    public string? Rule { get; init; }
+
+    /// <summary>
     /// The traits the test declares through its framework's own attributes (bobcat#573) — xUnit's
     /// <c>[Trait]</c> (any <c>ITraitAttribute</c>), TUnit's and NUnit's <c>[Property]</c>, NUnit's
     /// <c>[Category]</c> and MSTest's <c>[TestProperty]</c>/<c>[TestCategory]</c>, on the method, its

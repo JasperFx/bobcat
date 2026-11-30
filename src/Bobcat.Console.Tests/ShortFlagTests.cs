@@ -119,6 +119,8 @@ public class ShortFlagTests
         { "run", "--shard" }, { "run", "--ledger" },
         // --distribution (bobcat#577) likewise: -d is --domain
         { "run", "--distribution" },
+        // --rule (bobcat#575): -r went long-only three ways over
+        { "run", "--rule" },
         { "preview", "--framework" }, { "preview", "--feature" }, { "preview", "--configuration" }, { "preview", "--chapter" },
         { "watch", "--scenario" }, { "watch", "--slice" }, { "watch", "--results" },
         // results-schema: --baseline and --baseline-name were both -b
@@ -181,5 +183,20 @@ public class ShortFlagTests
         input.FailedFlag.ShouldBeTrue();
         input.WorkersFlag.ShouldBe(2);
         input.DomainFlag.ShouldBe(["Orders"]);
+    }
+
+    [Fact]
+    public void the_rule_flag_takes_several_rules_and_reaches_the_coordinate_filter()
+    {
+        var usages = new SpecRunCommand().Usages;
+
+        // bobcat#575: a rule is a sentence, so it is passed whole (quoted) and matched by its text
+        var input = (SpecRunInput)usages.BuildInput(
+            new Queue<string>(["--rule", "Cannot withdraw more than the balance", "A frozen account refuses"]),
+            new ActivatorCommandCreator());
+
+        var filter = SpecSelectionFlow.CoordinatesOf(input);
+        filter.Rules.ShouldBe(["Cannot withdraw more than the balance", "A frozen account refuses"]);
+        filter.NarrowsAnything.ShouldBeTrue();
     }
 }

@@ -28,7 +28,7 @@ public class DcbPlaygroundReaderTests
     private static readonly Lazy<JsonSchema> schema = new(() => JsonSchema.FromFile(Path.Combine(vendored(), "dcb-model.schema.json")));
 
     /// <summary>A course with a capacity and students subscribing to it: the dcb.events opening example, cut down.</summary>
-    private const string Course =
+    internal const string Course =
         """
         {
           "$schema": "https://dcb.events/schemas/model/v10.json",

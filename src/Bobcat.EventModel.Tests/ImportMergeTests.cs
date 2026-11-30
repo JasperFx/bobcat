@@ -90,6 +90,17 @@ public sealed class ImportMergeTests : IDisposable
 
     private string read(string relative) => File.ReadAllText(Path.Combine(_root, relative));
 
+    /// <summary>
+    /// The author decides every guess in a file (bobcat#870): each <c>.Inferred()</c> marker deleted, so a re-import treats
+    /// the hints as decisions and leaves them where they are.
+    /// </summary>
+    private static string decide(string path)
+    {
+        var decided = File.ReadAllText(path).Replace(".Inferred()", "");
+        File.WriteAllText(path, decided);
+        return decided;
+    }
+
     /// <summary>What <paramref name="after"/> holds beyond <paramref name="before"/>, failing unless the only change is one insertion.</summary>
     private static string insertedOnly(string before, string after)
     {
@@ -129,7 +140,8 @@ public sealed class ImportMergeTests : IDisposable
     public void a_new_slice_in_an_existing_chapter_is_declared_at_the_end_of_its_definition_and_nothing_else_moves()
     {
         import(withoutAcceptSlice());
-        var before = read("Shelter/Features/Volunteering/VolunteeringModel.cs");
+        // The guesses decided, so the fuller board's other guess for RequestHomeCheck changes nothing (bobcat#870)
+        var before = decide(Path.Combine(_root, "Shelter/Features/Volunteering/VolunteeringModel.cs"));
         before.ShouldNotContain("AcceptHomeCheckAssignment");
 
         var writer = import(Full);
@@ -360,7 +372,8 @@ public sealed class ImportMergeTests : IDisposable
     {
         import(Full, strongTypedIds: true);
         var path = Path.Combine(app, "Features", "Booking", "BookingModel.cs");
-        File.ReadAllText(path).ShouldContain("model.ForAggregate<Appointment>().IdentifiedBy<AppointmentId>();");
+        // bobcat#870: and the marker after the whole chain, since every command taking the default had it inferred
+        File.ReadAllText(path).ShouldContain("model.ForAggregate<Appointment>().IdentifiedBy<AppointmentId>().Inferred();");
         var before = snapshot();
 
         var writer = import(Full, strongTypedIds: true);
@@ -375,7 +388,10 @@ public sealed class ImportMergeTests : IDisposable
     {
         import(Full);
         var path = Path.Combine(app, "Features", "Booking", "BookingModel.cs");
-        File.ReadAllText(path).ShouldContain("model.ForAggregate<Appointment>();");
+        // The author decided the default (bobcat#870): the marker deleted, the statement flat again
+        var decided = File.ReadAllText(path).Replace("model.ForAggregate<Appointment>().Inferred();", "model.ForAggregate<Appointment>();");
+        decided.ShouldContain("model.ForAggregate<Appointment>();");
+        File.WriteAllText(path, decided);
 
         var writer = import(Full);
 
@@ -388,7 +404,7 @@ public sealed class ImportMergeTests : IDisposable
         import(Full, strongTypedIds: true);
         var path = Path.Combine(app, "Features", "Booking", "BookingModel.cs");
         var edited = File.ReadAllText(path).Replace("model.Command<ConfirmAppointment>()", "model.Command<ConfirmAppointment>().Against(\"Visit\")");
-        edited.ShouldContain("model.ForAggregate<Appointment>().IdentifiedBy<AppointmentId>();");
+        edited.ShouldContain("model.ForAggregate<Appointment>().IdentifiedBy<AppointmentId>().Inferred();");
         File.WriteAllText(path, edited);
 
         var writer = import(Full, strongTypedIds: true);
@@ -413,10 +429,10 @@ public sealed class ImportMergeTests : IDisposable
         text.ShouldContain("        model.InChapter(\"Booking\");\n");
         var chained = text
             .Replace("        model.InChapter(\"Booking\");\n", "")
-            .Replace("model.ForAggregate<Appointment>().IdentifiedBy<AppointmentId>();",
-                "model.InChapter(\"Booking\").InDomain(\"Shelter\").ForAggregate<Appointment>().IdentifiedBy<AppointmentId>();")
+            .Replace("model.ForAggregate<Appointment>().IdentifiedBy<AppointmentId>().Inferred();",
+                "model.InChapter(\"Booking\").InDomain(\"Shelter\").ForAggregate<Appointment>().IdentifiedBy<AppointmentId>().Inferred();")
             .Replace("model.Command<ConfirmAppointment>()", "model.Command<ConfirmAppointment>().InChapter(\"Confirming\")");
-        chained.ShouldContain("model.InChapter(\"Booking\").InDomain(\"Shelter\").ForAggregate<Appointment>().IdentifiedBy<AppointmentId>();");
+        chained.ShouldContain("model.InChapter(\"Booking\").InDomain(\"Shelter\").ForAggregate<Appointment>().IdentifiedBy<AppointmentId>().Inferred();");
         File.WriteAllText(path, chained);
 
         var writer = import(Full, strongTypedIds: true);
@@ -492,11 +508,13 @@ public sealed class ImportMergeTests : IDisposable
     public void a_slice_the_board_no_longer_has_is_reported_and_never_removed()
     {
         import(Full);
+        decide(Path.Combine(app, "Features", "Volunteering", "VolunteeringModel.cs"));
         var before = snapshot();
 
         var writer = import(withoutAcceptSlice());
 
         // Without that slice the board infers another aggregate for RequestHomeCheck, whose stub is a new file;
+        // the guesses were decided (bobcat#870), so the declaration keeps its own;
         // every file that was there is as it was, except that the definition gains that new type's field shape
         // (bobcat#851) and nothing else
         var now = snapshot();
@@ -684,13 +702,141 @@ public sealed class ImportMergeTests : IDisposable
         writer.Callouts.ShouldNotContain(x => x.Code == ImportCalloutCodes.MergedSliceDeclaration);
     }
 
+    // ---------------------------------------------------------------- bobcat#870: the .Inferred() markers on a re-import
+
+    [Fact]
+    public void a_guess_still_marked_follows_the_boards_new_inference_without_a_callout()
+    {
+        import(withoutAcceptSlice());
+        var path = Path.Combine(app, "Features", "Volunteering", "VolunteeringModel.cs");
+        File.ReadAllText(path).ShouldContain("""
+                    model.Command<RequestHomeCheck>()
+                        .Against<Application>().Inferred()
+            """.Replace("\r", ""));
+
+        // The fuller board infers HomeCheck for RequestHomeCheck: the marker says the code's Application was the
+        // import's guess, so the re-import puts the board's answer in its place, marked, with its lane and its reason
+        var writer = import(Full);
+
+        var after = File.ReadAllText(path);
+        after.ShouldContain("""
+                    model.Command<RequestHomeCheck>()
+                        .Against<HomeCheck>().Inferred()
+                        .Emits<HomeCheckRequested>()
+                        .OnStream<HomeCheck>()
+            """.Replace("\r", ""));
+        after.ShouldNotContain("decides against Application");
+        after.ShouldContain("// ⚠ starts the HomeCheck stream? It is inferred to decide against HomeCheck");
+        writer.Callouts.ShouldNotContain(x => x.Code == ImportCalloutCodes.SliceAggregateDiffers);
+        writer.Lines.ShouldContain(x => x.Contains("the board's aggregate on 1 still-inferred slice (RequestHomeCheck)"));
+
+        // JasperFx accepts it: the lane is on the aggregate the slice now decides against, and the marker is read
+        var request = buildApp().Single(x => x.Name == "RequestHomeCheck");
+        request.AggregateTypes.Select(x => x.Name).ShouldBe(["HomeCheck"]);
+        request.InferredHints.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            h => h.Role.ShouldBe(EventModelRole.AggregateTypes),
+            h => h.Value.ShouldBe("HomeCheck"));
+
+        // Following is idempotent: the same board again changes nothing
+        var settled = snapshot();
+        import(Full);
+        snapshot().ShouldBe(settled);
+    }
+
+    [Fact]
+    public void a_marker_the_author_deleted_is_a_decision_the_reimport_keeps_without_a_callout_while_it_matches()
+    {
+        import(Full);
+        var path = Path.Combine(app, "Features", "Volunteering", "VolunteeringModel.cs");
+        var decided = decide(path);
+        decided.ShouldNotContain(".Inferred()");
+        var before = snapshot();
+
+        var writer = import(Full);
+
+        // Not put back, and nothing reported: the decided hints still match what the board infers
+        snapshot().ShouldBe(before);
+        writer.Callouts.ShouldNotContain(x => x.Code == ImportCalloutCodes.SliceAggregateDiffers);
+        buildApp().Where(x => x.Chapter == "Volunteering").ShouldAllBe(x => x.InferredHints.Count == 0);
+    }
+
+    [Fact]
+    public void a_decided_hint_the_board_now_infers_otherwise_is_reported_and_kept()
+    {
+        import(withoutAcceptSlice());
+        var path = Path.Combine(app, "Features", "Volunteering", "VolunteeringModel.cs");
+        var decided = decide(path);
+
+        var writer = import(Full);
+
+        File.ReadAllText(path).ShouldContain("""
+                    model.Command<RequestHomeCheck>()
+                        .Against<Application>()
+            """.Replace("\r", ""));
+        var differs = writer.Callouts.Single(x => x.Code == ImportCalloutCodes.SliceAggregateDiffers && x.Slice == "RequestHomeCheck");
+        differs.Message.ShouldContain("The board's aggregate is the import's inference");
+    }
+
+    [Fact]
+    public void a_slice_taking_a_marked_default_follows_the_board_with_its_own_marked_hint()
+    {
+        import(Full);
+        var path = Path.Combine(app, "Features", "Booking", "BookingModel.cs");
+        var text = File.ReadAllText(path);
+        text.ShouldContain("model.ForAggregate<Appointment>().Inferred();");
+
+        // A guess the code holds through the default that the board no longer makes: the default stays (other slices
+        // take it) and this slice says the board's answer, marked, straight after its opener
+        var edited = text.Replace("model.ForAggregate<Appointment>().Inferred();", "model.ForAggregate<Visit>().Inferred();")
+            .Replace("model.Aggregate<Visit>();", "");
+        File.WriteAllText(path, edited);
+        File.WriteAllText(Path.Combine(app, "Features", "Booking", "Visit.cs"), "namespace Shelter.Booking;\n\npublic record Visit;\n");
+
+        var writer = import(Full);
+
+        writer.Callouts.ShouldNotContain(x => x.Code == ImportCalloutCodes.SliceAggregateDiffers);
+        var after = File.ReadAllText(path);
+        after.ShouldContain("model.ForAggregate<Visit>().Inferred();");
+        after.ShouldContain("""
+                    model.Command<ConfirmAppointment>()
+                        .Against<Appointment>().Inferred()
+            """.Replace("\r", ""));
+        buildApp().Single(x => x.Name == "ConfirmAppointment").AggregateTypes.Select(x => x.Name).ShouldBe(["Appointment"]);
+    }
+
+    [Theory]
+    [InlineData("model.ForAggregate<Appointment>().IdentifiedBy<AppointmentId>().Inferred();")]
+    [InlineData("model.ForAggregate<Appointment>().Inferred().IdentifiedBy<AppointmentId>();")]
+    [InlineData("model.ForAggregate<Appointment>().IdentifiedBy<AppointmentId>();\n        model.Inferred();")]
+    public void every_order_jasperfx_takes_a_marked_default_in_is_read_as_marked(string written)
+    {
+        import(Full, strongTypedIds: true);
+        var path = Path.Combine(app, "Features", "Booking", "BookingModel.cs");
+        var text = File.ReadAllText(path);
+        var marked = "model.ForAggregate<Appointment>().IdentifiedBy<AppointmentId>().Inferred();";
+        text.ShouldContain(marked);
+
+        // A slice decided by hand against another aggregate keeps its own; one relying on the marked default whose
+        // board answer moved would follow -- here nothing moved, so a marked default reads as agreeing
+        File.WriteAllText(path, text.Replace(marked, written));
+        var before = snapshot();
+
+        var writer = import(Full, strongTypedIds: true);
+
+        snapshot().ShouldBe(before);
+        writer.Callouts.ShouldNotContain(x => x.Code == ImportCalloutCodes.SliceAggregateDiffers);
+        // JasperFx reads each order the same, so the default's marker reaches every slice taking it
+        buildApp().Where(x => x.Chapter == "Booking" && x.Pattern == SlicePattern.Command && x.StartsStream is null)
+            .ShouldAllBe(x => x.InferredHints.Any(h => h.Role == EventModelRole.AggregateTypes && h.Value == "Appointment"));
+    }
+
     [Fact]
     public void a_definition_reformatted_by_hand_still_takes_the_new_slice_inside_configure()
     {
         import(withoutAcceptSlice());
         var path = Path.Combine(app, "Features", "Volunteering", "VolunteeringModel.cs");
         // Two-space indentation, a trailing comment, a block namespace: none of it is the generated shape
-        var reformatted = File.ReadAllText(path)
+        var reformatted = decide(path)
             .Replace("namespace Shelter.Volunteering;", "namespace Shelter.Volunteering\n{")
             .Replace("    ", "  ")
             .TrimEnd() + "\n// the end\n}\n";

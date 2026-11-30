@@ -284,6 +284,10 @@ public static class EsdmReader
             {
                 var reason = reasonOf(rule);
                 if (reason.Length > 0 && !slice.RejectionReasons.Contains(reason)) slice.RejectionReasons.Add(reason);
+                // bobcat#575: a command's own constraints are its Example Mapping rules. A unit's invariants are not
+                // copied onto every command of the unit (ESDM: "do not duplicate invariants as command-level rules");
+                // one becomes a slice's rule when a scenario of that slice names it (invariantReason)
+                if (property == "constraints" && reason.Length > 0 && !slice.Rules.Contains(reason)) slice.Rules.Add(reason);
             }
         }
 
@@ -537,7 +541,8 @@ public static class EsdmReader
                     {
                         var invariant = str(rejection, "invariant");
                         var reason = invariantReason(unit, slice, invariant);
-                        rule = invariant;
+                        // bobcat#575: the example claims the rule by the text the slice declares it with
+                        rule = reason.Length > 0 ? reason : null;
                         outcomes.Add(new Refusal(reason, RefusalKind.Refused, []));
                         curatedThen.Add(new CuratedThen { ValidationFails = reason });
                     }
@@ -581,6 +586,7 @@ public static class EsdmReader
             var named = list(unit, "invariants").FirstOrDefault(x => str(x, "name") == invariant);
             var reason = named is not null ? reasonOf(named) : invariant;
             if (slice is not null && reason.Length > 0 && !slice.RejectionReasons.Contains(reason)) slice.RejectionReasons.Add(reason);
+            if (slice is not null && reason.Length > 0 && !slice.Rules.Contains(reason)) slice.Rules.Add(reason);
             return reason;
         }
 

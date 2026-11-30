@@ -419,15 +419,36 @@ public static class ImportMerge
         var chapter = said("InChapter");
         var domain = said("InDomain");
         var aggregate = said("ForAggregate");
+
+        // bobcat#870: whether a ForAggregate default carries .Inferred(), wherever JasperFx accepts it after the default
+        // (straight after it, or after its IdentifiedBy, in the same statement or the next). The builder's verbs all
+        // return the builder, so the chain is read in order rather than by position: every call of one chain starts
+        // where the statement does.
+        var defaults = new List<(InvocationExpressionSyntax Call, bool Marked)>();
+        foreach (var call in top)
+        {
+            var verb = memberName((MemberAccessExpressionSyntax)call.Expression);
+            if (verb == "ForAggregate") defaults.Add((call, false));
+            else if (verb == "Inferred" && defaults.Count > 0) defaults[^1] = (defaults[^1].Call, true);
+        }
+
+        var aggregateInferred = defaults.FirstOrDefault(x => Named(x.Call) is not null).Marked;
+        bool defaultInferredBefore(int position)
+            => defaults.LastOrDefault(x => x.Call.SpanStart < position && Named(x.Call) is not null).Marked;
         var stubbed = index.TypeNames;
         var file = Path.GetFileName(path);
 
         var reported = new List<ImportCallout>();
+        // The fresh import's statements, for what the merge's own declaration of a slice leaves out (its stream lanes)
+        var freshStatements = SliceStatements(CSharpSyntaxTree.ParseText(generated, Parse).GetCompilationUnitRoot())
+            .GroupBy(x => x.Slice, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.First().Statement, StringComparer.Ordinal);
         var reopens = new List<(CuratedSlice Slice, IReadOnlyList<DeclaredRole> Roles, string Statement)>();
+        var followed = new List<(CuratedSlice Slice, string Calls, IReadOnlyList<(int Position, int Length, string Text)> Edits)>();
         foreach (var slice in slices.Except(missing))
         {
             var name = SliceName(slice);
-            var board = SyntaxFactory.ParseStatement(CSharpModelWriter.SliceDeclaration(slice, stubbed, chapter, domain, aggregate), options: Parse);
+            var board = SyntaxFactory.ParseStatement(
+                CSharpModelWriter.SliceDeclaration(slice, stubbed, chapter, domain, aggregate, aggregateDefaultInferred: aggregateInferred), options: Parse);
             var boardRoles = RolesOf(board).DistinctBy(x => x.Key).ToList();
             var boardKeys = boardRoles.Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
             var declared = index.RolesOf(name);
@@ -457,8 +478,11 @@ public static class ImportMerge
                 }
             }
 
-            // Roles a declaration says and the board no longer gives: a role added by hand looks the same
-            var removed = declared.Where(x => !x.Role.Implied && !boardKeys.Contains(x.Role.Key)).DistinctBy(x => x.Role.Key).ToList();
+            // Roles a declaration says and the board no longer gives: a role added by hand looks the same. A rule or a
+            // question (bobcat#575) is not compared this way: most boards cannot state one, so a rule the author wrote
+            // in code is the normal case, not a removal
+            var removed = declared.Where(x => !x.Role.Implied && !boardKeys.Contains(x.Role.Key) && !x.Role.AuthoredInCode)
+                .DistinctBy(x => x.Role.Key).ToList();
             if (removed.Count > 0)
             {
                 var where = string.Join(", ", removed.Select(x => Path.GetFileName(x.Path)).Distinct(StringComparer.Ordinal));
@@ -477,11 +501,25 @@ public static class ImportMerge
             // Declared to declared: what the board's declaration would say against what the file's statements say
             var boardFacts = FactsOf([board]);
             var code = FactsOf(own);
+            var codeDefault = saidBefore("ForAggregate", own[0].SpanStart);
+
+            // bobcat#870: a declaration whose aggregate is still marked .Inferred() is the import's own guess, so it
+            // follows the board's answer now, without a callout. One the author decided (the marker deleted) is left
+            // alone, and reported only when it no longer matches the board
+            if (followGuess(slice, board, freshStatements.GetValueOrDefault(name), boardFacts, aggregate, own, code, codeDefault,
+                    defaultInferredBefore(own[0].SpanStart), existing) is { } follow)
+            {
+                followed.Add((slice, follow.Calls, follow.Edits));
+            }
+            else
+            {
+                reported.AddRange(new[] { aggregateDiffers(slice, name, boardFacts, aggregate, code, codeDefault, path) }.OfType<ImportCallout>());
+            }
+
             reported.AddRange(new[]
             {
                 patternDiffers(slice, name, boardFacts, code, path),
-                triggerDiffers(slice, name, boardFacts, code, path),
-                aggregateDiffers(slice, name, boardFacts, aggregate, code, saidBefore("ForAggregate", own[0].SpanStart), path)
+                triggerDiffers(slice, name, boardFacts, code, path)
             }.OfType<ImportCallout>());
         }
 
@@ -496,7 +534,7 @@ public static class ImportMerge
             statements.Add(CSharpModelWriter.AggregateDeclaration(name, stubbed));
         }
 
-        statements.AddRange(missing.Select(x => CSharpModelWriter.SliceDeclaration(x, stubbed, chapter, domain, aggregate)));
+        statements.AddRange(missing.Select(x => CSharpModelWriter.SliceDeclaration(x, stubbed, chapter, domain, aggregate, aggregateDefaultInferred: aggregateInferred)));
         statements.AddRange(reopens.Select(x => x.Statement));
 
         // bobcat#851: the field shapes the fresh definition declares for types no definition declares the fields of
@@ -504,13 +542,17 @@ public static class ImportMerge
         var shapes = ShapeStatements(fresh).Where(x => !index.DeclaresShape(x.Type)).ToList();
         statements.AddRange(shapes.Select(x => Reindent(x.Statement.ToFullString(), "")));
 
-        if (statements.Count == 0) return Result.Unchanged(reported.ToArray());
+        if (statements.Count == 0 && followed.Count == 0) return Result.Unchanged(reported.ToArray());
 
         var text = existing;
         var newline = newlineOf(text);
         var block = string.Join("\n\n", statements.Select(x => Reindent(x, "")));
         var edits = new List<(int, string)>();
-        if (body.Statements.Count > 0)
+        if (statements.Count == 0)
+        {
+            // Only guesses followed: nothing to insert at the end
+        }
+        else if (body.Statements.Count > 0)
         {
             var indent = IndentOf(text, body.Statements[0].SpanStart);
             edits.Add(insertion(text, body.Statements.Last().FullSpan.End, Reindent(block, indent), newline, blankBefore: true));
@@ -537,6 +579,8 @@ public static class ImportMerge
         callouts.AddRange(reported);
 
         var parts = new List<string>();
+        if (followed.Count > 0)
+            parts.Add($"the board's aggregate on {counted(followed.Select(x => x.Slice.Name).ToList(), "still-inferred slice")}");
         if (missing.Count > 0) parts.Add(counted(missing.Select(x => x.Name).ToList(), "slice declaration"));
         if (aggregates.Count > 0) parts.Add(counted(aggregates, "aggregate declaration"));
         if (reopens.Count > 0)
@@ -550,8 +594,12 @@ public static class ImportMerge
         var added = missing.Select(x => x.Name).Concat(aggregates)
             .Concat(reopens.SelectMany(x => x.Roles.Select(r => $"{x.Slice.Name}.{r.Display}")))
             .Concat(shapes.Select(x => $"Shape({x.Type})"))
+            .Concat(followed.Select(x => $"{x.Slice.Name}{x.Calls}"))
             .ToList();
-        return new Result(apply(text, edits), added, callouts) { Description = string.Join(" and ", parts) };
+
+        var replacements = edits.Select(x => (Position: x.Item1, Length: 0, Text: x.Item2))
+            .Concat(followed.SelectMany(x => x.Edits).Select(x => (x.Position, x.Length, x.Text.Replace("\n", newline))));
+        return new Result(replace(text, replacements.ToList()), added, callouts) { Description = string.Join(" and ", parts) };
     }
 
     /// <summary>
@@ -629,6 +677,132 @@ public static class ImportMerge
             (null, { } kind) => kind,
             ({ } label, { } kind) => $"'{label}' ({kind})"
         };
+
+    /// <summary>One aggregate hint a slice statement writes, and the <c>.Inferred()</c> straight after it, if any (bobcat#870).</summary>
+    internal sealed record AggregateHint(InvocationExpressionSyntax Call, InvocationExpressionSyntax? Marker)
+    {
+        /// <summary>The call as written, with its marker: <c>.Against&lt;A&gt;().Inferred()</c>.</summary>
+        public string Text => "." + ((MemberAccessExpressionSyntax)Call.Expression).Name + Call.ArgumentList + (Marker is null ? "" : CSharpModelWriter.Inferred);
+    }
+
+    private static readonly HashSet<string> GuessableAggregateVerbs = new(StringComparer.Ordinal) { "StartsStream", "Against", "UsesAggregate" };
+
+    /// <summary>The <c>StartsStream</c> / <c>Against</c> hints in a statement, in the order written, each with its marker.</summary>
+    internal static IReadOnlyList<AggregateHint> AggregateHints(StatementSyntax statement)
+        => statement.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Reverse()
+            .Where(x => x.Expression is MemberAccessExpressionSyntax access && !IsOpener(x) && GuessableAggregateVerbs.Contains(memberName(access)))
+            .Select(x => new AggregateHint(x, MarkerOf(x)))
+            .ToList();
+
+    /// <summary>The <c>.Inferred()</c> call straight after <paramref name="hint"/>, or null (jasperfx#1308: "straight before" is strict).</summary>
+    internal static InvocationExpressionSyntax? MarkerOf(InvocationExpressionSyntax hint)
+        => hint.Parent is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Inferred" } access && access.Parent is InvocationExpressionSyntax marker
+                                                                                                      && marker.ArgumentList.Arguments.Count == 0
+            ? marker
+            : null;
+
+    /// <summary>
+    /// bobcat#870: when the code's aggregate for a slice is entirely the import's guess — every <c>StartsStream</c> /
+    /// <c>Against</c> it writes carries <c>.Inferred()</c>, or it writes none and takes a default that does — and the
+    /// board now says something else, the edits that replace the code's hints with the board's (marked where the board's
+    /// are guesses too). Null when there is nothing to follow: the code agrees, the board claims no aggregate, or the
+    /// author decided (a marker deleted, <c>NoAggregate()</c>, a decider).
+    /// </summary>
+    private static (string Calls, IReadOnlyList<(int Position, int Length, string Text)> Edits)? followGuess(CuratedSlice slice, StatementSyntax board,
+        StatementSyntax? fresh, SliceFacts boardFacts, string? boardDefault, IReadOnlyList<StatementSyntax> own, SliceFacts code, string? codeDefault, bool codeDefaultInferred,
+        string text)
+    {
+        var (boardStarts, boardAgainst) = boardFacts.Effective(boardDefault);
+        if (boardStarts is null && boardAgainst.Count == 0) return null;
+        if (code.NoAggregate || code.Decider is not null) return null;
+
+        var (codeStarts, codeAgainst) = code.Effective(codeDefault);
+        if (boardStarts == codeStarts && boardAgainst.ToHashSet(StringComparer.Ordinal).SetEquals(codeAgainst)) return null;
+
+        var hints = own.SelectMany(AggregateHints).ToList();
+        var guessed = hints.Count > 0
+            ? hints.All(x => x.Marker is not null)
+            : code.Pattern == "Command" && codeDefault is not null && codeDefaultInferred;
+        if (!guessed) return null;
+
+        var boardHints = AggregateHints(board).Select(x => x.Text).ToList();
+        var calls = string.Concat(boardHints);
+        var edits = new List<(int Position, int Length, string Text)>();
+        if (hints.Count > 0)
+        {
+            // Each hint goes with its marker and the line break before it; the board's go where the first was
+            var first = (MemberAccessExpressionSyntax)hints[0].Call.Expression;
+            var indent = IndentOf(text, first.OperatorToken.SpanStart);
+            foreach (var hint in hints)
+            {
+                var start = ((MemberAccessExpressionSyntax)hint.Call.Expression).Expression.Span.End;
+                var end = (hint.Marker ?? hint.Call).Span.End;
+                edits.Add((start, end - start, ""));
+            }
+
+            var at = edits[0].Position;
+            edits[0] = (at, edits[0].Length, lines(boardHints, indent, onOwnLine: text[first.OperatorToken.SpanStart - 1] is ' ' or '\t' or '\n'));
+        }
+        else
+        {
+            // Nothing of its own: the board's hints go straight after the opener, as the import writes them
+            var opener = own[0].DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().First(IsOpener);
+            var next = opener.Parent as MemberAccessExpressionSyntax;
+            var onOwnLine = next is not null && text[next.OperatorToken.SpanStart - 1] is ' ' or '\t' or '\n';
+            var indent = onOwnLine ? IndentOf(text, next!.OperatorToken.SpanStart) : IndentOf(text, own[0].SpanStart) + "    ";
+            edits.Add((opener.Span.End, 0, lines(boardHints, indent, onOwnLine: true)));
+        }
+
+        // An emitted event's stream lane must be an aggregate the slice starts or decides against, so a lane on an
+        // aggregate the slice no longer names moves to the board's lane for that event, or goes
+        var aggregates = new[] { boardStarts }.Concat(boardAgainst).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var boardLanes = lanesOf([fresh ?? board]).GroupBy(x => x.Event, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.First().Call, StringComparer.Ordinal);
+        foreach (var (@event, call) in lanesOf(own))
+        {
+            if (Named(call) is not { } lane || aggregates.Contains(lane)) continue;
+
+            var access = (MemberAccessExpressionSyntax)call.Expression;
+            edits.Add(boardLanes.TryGetValue(@event, out var moved)
+                ? (access.OperatorToken.SpanStart, call.Span.End - access.OperatorToken.SpanStart, "." + ((MemberAccessExpressionSyntax)moved.Expression).Name + moved.ArgumentList)
+                : (access.Expression.Span.End, call.Span.End - access.Expression.Span.End, ""));
+        }
+
+        // The import's own warning comments above the slice explain the guess, so they follow it: the board's replace
+        // the code's. Only the "// ⚠" lines the import writes; any other comment is the author's
+        var warnings = own[0].GetLeadingTrivia().Where(isWarning).ToList();
+        var boardWarnings = board.GetLeadingTrivia().Where(isWarning).Select(x => x.ToString().TrimEnd()).ToList();
+        var statementIndent = IndentOf(text, own[0].SpanStart);
+        var block = string.Concat(boardWarnings.Select(x => statementIndent + x + "\n"));
+        if (warnings.Count > 0)
+        {
+            for (var i = 0; i < warnings.Count; i++)
+            {
+                var lineStart = text.LastIndexOf('\n', Math.Max(0, warnings[i].SpanStart - 1)) + 1;
+                var lineEnd = text.IndexOf('\n', warnings[i].Span.End) is var newline and >= 0 ? newline + 1 : warnings[i].Span.End;
+                edits.Add((lineStart, lineEnd - lineStart, i == 0 ? block : ""));
+            }
+        }
+        else if (block.Length > 0)
+        {
+            edits.Add((text.LastIndexOf('\n', Math.Max(0, own[0].SpanStart - 1)) + 1, 0, block));
+        }
+
+        return (calls, edits);
+
+        // Each .OnStream<L>() straight after an .Emits<E>(), with E
+        static IEnumerable<(string Event, InvocationExpressionSyntax Call)> lanesOf(IEnumerable<StatementSyntax> statements)
+            => statements.SelectMany(x => x.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+                .Where(x => x.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "OnStream", Expression: InvocationExpressionSyntax emits }
+                            && emits.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Emits" } && Named(emits) is not null)
+                .Select(x => (Named((InvocationExpressionSyntax)((MemberAccessExpressionSyntax)x.Expression).Expression)!, x));
+
+        static bool isWarning(SyntaxTrivia trivia)
+            => trivia.IsKind(SyntaxKind.SingleLineCommentTrivia) && trivia.ToString().StartsWith("// ⚠", StringComparison.Ordinal);
+
+        // One hint per line, its marker beside it, as CSharpModelWriter writes them; inline where the code was inline
+        static string lines(IReadOnlyList<string> hints, string indent, bool onOwnLine)
+            => onOwnLine ? string.Concat(hints.Select(x => "\n" + indent + x)) : string.Concat(hints);
+    }
 
     /// <summary>
     /// <c>slice-aggregate-differs</c> when the board claims an aggregate for the slice (a stream it starts, one
@@ -783,7 +957,9 @@ public static class ImportMerge
     private static readonly Dictionary<string, string> ComparedRoles = new(StringComparer.Ordinal)
     {
         ["Emits"] = "Emits", ["Publishes"] = "Publishes", ["On"] = "On", ["From"] = "On", ["Reads"] = "Reads",
-        ["Produces"] = "Produces", ["Projects"] = "Projects"
+        ["Produces"] = "Produces", ["Projects"] = "Projects",
+        // bobcat#575: a rule or a question the board states is added on a re-import like a role; see AuthoredInCode
+        ["Rule"] = "Rule", ["Question"] = "Question"
     };
 
     /// <summary>One role a slice statement declares.</summary>
@@ -798,6 +974,12 @@ public static class ImportMerge
 
         /// <summary>How a callout says it: <c>Emits(Booked)</c>.</summary>
         public string Display => $"{Verb}({Name})";
+
+        /// <summary>
+        /// A rule or a question (bobcat#575): added when the board states one the code does not, never reported as
+        /// removed when the board does not state it, because most boards cannot state one and the author writes it.
+        /// </summary>
+        public bool AuthoredInCode => Verb is "Rule" or "Question";
     }
 
     /// <summary>The roles a slice statement declares, in the order written, including any its opener implies.</summary>
@@ -1133,6 +1315,19 @@ public static class ImportMerge
     {
         var builder = new StringBuilder(text);
         foreach (var (position, inserted) in edits.OrderByDescending(x => x.Position)) builder.Insert(position, inserted);
+        return builder.ToString();
+    }
+
+    /// <summary>Replace spans (an insertion has length 0), last first, so every offset still means what Roslyn said.</summary>
+    private static string replace(string text, IReadOnlyList<(int Position, int Length, string Text)> edits)
+    {
+        var builder = new StringBuilder(text);
+        foreach (var (position, length, inserted) in edits.OrderByDescending(x => x.Position).ThenBy(x => x.Length))
+        {
+            builder.Remove(position, length);
+            builder.Insert(position, inserted);
+        }
+
         return builder.ToString();
     }
 

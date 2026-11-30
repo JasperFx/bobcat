@@ -21,7 +21,7 @@ public class TheSwiperModel : EventModelDefinition
         // ⚠ inferred: decides against Dog — its examples give Dog events before it appends; 'Dog' is the subject 2 of its 2 events share.
         model.Command<SwipeOnDog>()
             .TriggeredBy("Discovery Feed", TriggerKind.Human)
-            .Against<Dog>()
+            .Against<Dog>().Inferred()
             .Emits<DogLiked>()
             .OnStream<Dog>()
             .Emits<DogPassed>()
@@ -46,7 +46,7 @@ public class TheSwiperModel : EventModelDefinition
             .InDomain("Discovery")
             .TriggeredBy("Dog Liked", TriggerKind.MessageHandler)
             .Command<DetectMutualMatch>()
-            .Against<MutualMatch>()
+            .Against<MutualMatch>().Inferred()
             .Emits<MutualMatchDetected>()
             .OnStream<MutualMatch>();
 

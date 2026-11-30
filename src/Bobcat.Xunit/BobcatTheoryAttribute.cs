@@ -74,6 +74,12 @@ public class BobcatTheoryAttribute : TheoryAttribute, IBeforeAfterTestAttribute,
     /// <inheritdoc cref="BobcatSliceAttribute.TriggeredBy"/>
     public string? TriggeredBy { get; set; }
 
+    /// <summary>
+    /// The Example Mapping rule this specification claims (bobcat#575), by its text. Wins over the class's
+    /// <c>[BobcatSlice(Rule = "…")]</c>. See <see cref="BobcatSliceAttribute.Rule"/>.
+    /// </summary>
+    public string? Rule { get; set; }
+
     /// <inheritdoc cref="BobcatSpecAttribute.Name"/>
     public string? Name { get; set; }
 

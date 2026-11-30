@@ -128,6 +128,27 @@ public static class ImportedModelMapper
         }
     }
 
+    /// <summary>
+    /// The hints the import guessed (bobcat#870), as JasperFx records an <c>.Inferred()</c> after them: a guessed
+    /// stream start is a <c>StartsStream</c> hint and a guessed aggregate to decide against an <c>AggregateTypes</c>
+    /// one, each with the aggregate's simple name and type. A chapter default marked <c>.Inferred()</c> is the same
+    /// <c>AggregateTypes</c> hint on each slice taking it, so the mapper, which has no defaults, says it per slice.
+    /// </summary>
+    private static IReadOnlyList<InferredHintDescriptor> inferredHints(CuratedSlice slice, Func<string, TypeDescriptor> type)
+    {
+        var hints = new List<InferredHintDescriptor>();
+        if (slice.StartsStream is { Length: > 0 } started && CSharpModelWriter.IsInferred(slice, CSharpModelWriter.Identifiers.Sanitize(started)))
+            hints.Add(new InferredHintDescriptor(EventModelRole.StartsStream, started) { Type = type(started) });
+
+        foreach (var aggregate in slice.Aggregates.Distinct(StringComparer.Ordinal))
+        {
+            if (aggregate == slice.StartsStream || !CSharpModelWriter.IsInferred(slice, CSharpModelWriter.Identifiers.Sanitize(aggregate))) continue;
+            hints.Add(new InferredHintDescriptor(EventModelRole.AggregateTypes, aggregate) { Type = type(aggregate) });
+        }
+
+        return hints;
+    }
+
     private static EventModelSliceDescriptor toSlice(CuratedSlice slice, IReadOnlyDictionary<string, string> eventStreams, ModelLayout? layout)
     {
         TypeDescriptor type(string name) => new(name, layout?.FullNameOf(name) ?? name, string.Empty);
@@ -166,6 +187,8 @@ public static class ImportedModelMapper
             AggregateTypes = types(slice.Aggregates),
             EmittedEventStreams = StreamLanes(slice, eventStreams).Select(x => new EmittedEventStream(type(x.Event), type(x.Aggregate))).ToList(),
             StartsStream = slice.StartsStream is null ? null : type(slice.StartsStream),
+            // bobcat#870 / jasperfx#1308: what the generated definition's .Inferred() markers build
+            InferredHints = inferredHints(slice, type),
             PublishedMessages = types(slice.Messages),
             ConsumedEvents = types(slice.ConsumedEvents),
             ReadsFrom = readsFrom.Select(type).ToList(),
@@ -186,7 +209,12 @@ public static class ImportedModelMapper
             ExternalSystems = slice.ExternalSystems
                 .Select(x => new ExternalSystemDescriptor(x.Name, parse<ExternalSystemDirection>(x.Direction) ?? ExternalSystemDirection.Inbound))
                 .ToList(),
-            Hotspots = slice.Hotspots.Select(HotspotDescriptor.Prose).ToList(),
+            // bobcat#575: a question is a prose hotspot marked IsQuestion, as EventModelSliceBuilder.Question writes it
+            Hotspots = slice.Hotspots.Select(HotspotDescriptor.Prose)
+                .Concat(slice.Questions.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.Ordinal).Select(HotspotDescriptor.Question))
+                .ToList(),
+            Rules = slice.Rules.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.Ordinal)
+                .Select(x => new RuleDescriptor(x)).ToList(),
             Specifications = specifications,
             // bobcat#851 / jasperfx#1298: the board's prose, as the generated definition's Describe calls say it
             Description = slice.Description is { Length: > 0 } description ? description.Trim() : null,
