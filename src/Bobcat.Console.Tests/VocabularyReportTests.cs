@@ -84,7 +84,11 @@ public class VocabularyReportTests
         {
             Ansi = AnsiSupport.No,
             ColorSystem = ColorSystemSupport.NoColors,
-            Out = new AnsiConsoleOutput(writer)
+            Out = new AnsiConsoleOutput(writer),
+
+            // Spectre turns ANSI back on when it sees a CI server's environment (GITHUB_ACTIONS), and an
+            // escape code between two words is not the text this asserts on
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         });
         console.Profile.Width = 200;
 

@@ -19,6 +19,13 @@ public class VocabularyCommandTests
     private static Task<(int ExitCode, string Output, string Error)> vocabulary(params string[] flags)
         => Tool.Run(["vocabulary", project, "--no-build", "--configuration", Tool.Configuration, .. flags]);
 
+    /// <summary>
+    /// The table as text. On a CI server Spectre writes colour whether or not the output is a terminal
+    /// (it reads GITHUB_ACTIONS), so the escape codes come out before the words are compared.
+    /// </summary>
+    private static string plain(string output)
+        => System.Text.RegularExpressions.Regex.Replace(output, @"\x1b\[[0-9;]*[A-Za-z]", "");
+
     private static JsonElement helperNamed(JsonElement document, string method)
         => document.GetProperty("helpers").EnumerateArray().Single(x => x.GetProperty("method").GetString() == method);
 
@@ -28,15 +35,16 @@ public class VocabularyCommandTests
         var result = await vocabulary();
 
         result.ExitCode.ShouldBe(0, result.Output + result.Error);
-        result.Output.ShouldContain($"{Steps} this project");
+        var text = plain(result.Output);
+        text.ShouldContain($"{Steps} this project");
 
-        var row = Tool.Lines(result.Output).Single(x => x.Contains("a visitor named {name}"));
+        var row = Tool.Lines(text).Single(x => x.Contains("a visitor named {name}"));
         row.ShouldStartWith("Given");
         row.ShouldEndWith("AVisitorNamed(string name)");
 
-        result.Output.ShouldContain("the greeting is {greeting}");
-        result.Output.ShouldContain($"4 helpers in {Specs}: 4 of its own, 0 from the vocabularies it references.");
-        result.Output.ShouldNotContain("Calls");
+        text.ShouldContain("the greeting is {greeting}");
+        text.ShouldContain($"4 helpers in {Specs}: 4 of its own, 0 from the vocabularies it references.");
+        text.ShouldNotContain("Calls");
     }
 
     [Fact]
@@ -77,8 +85,8 @@ public class VocabularyCommandTests
         var result = await vocabulary("--class", "NoSuchSteps");
 
         result.ExitCode.ShouldBe(1);
-        result.Output.ShouldContain("No helper matches.");
-        result.Output.ShouldContain(Steps);
+        plain(result.Output).ShouldContain("No helper matches.");
+        plain(result.Output).ShouldContain(Steps);
     }
 
     [Fact]
@@ -116,7 +124,7 @@ public class VocabularyCommandTests
         shouted.GetProperty("specs").GetInt32().ShouldBe(0);
 
         var table = await vocabulary("--usage");
-        table.Output.ShouldContain("No step durations are recorded for this project, so no p95 is shown.");
+        plain(table.Output).ShouldContain("No step durations are recorded for this project, so no p95 is shown.");
 
         // A run, keeping its results as well
         var kept = Directory.CreateTempSubdirectory("bobcat-vocabulary-results-").FullName;
