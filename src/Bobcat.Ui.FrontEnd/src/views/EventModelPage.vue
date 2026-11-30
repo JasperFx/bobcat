@@ -17,14 +17,23 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   EventModelView,
+  claimedRuleOf,
   consistencyBoundaryFor,
+  exampleMapOf,
+  inferredHintsOf,
+  isSplitCandidate,
+  openQuestionsOf,
   questionsFor,
+  ruleHotspotsOf,
+  ruleVerdictOf,
   scheduleLabel,
   stepsOf,
   viewportFromQuery,
   viewportToQuery,
   type EventModelElement,
   type EventModelSliceDescriptor,
+  type HotspotOrigin,
+  type RuleVerdict,
   type SpecificationStep,
   type ViewportState
 } from '@jasperfx/event-model-vue'
@@ -194,6 +203,8 @@ interface BoundSpec {
    * identity alone, or from a producer below JasperFx 3.18.
    */
   example: SpecificationStep[]
+  /** The rule the specification claims (jasperfx#1307), on the binding or in its body; null when none. */
+  rule: string | null
 }
 
 const boundSpecs = computed<BoundSpec[]>(() =>
@@ -203,7 +214,8 @@ const boundSpecs = computed<BoundSpec[]>(() =>
       identity: spec.identity,
       scenario,
       undeclared: drilled.value ? undeclaredTouches(drilled.value, scenario) : [],
-      example: stepsOf(spec.body)
+      example: stepsOf(spec.body),
+      rule: claimedRuleOf(spec)
     }
   })
 )
@@ -233,6 +245,58 @@ const actorTitle = computed(() => {
 
 /** The model's questions about the slice's fields: what nothing in the model supplies (jasperfx#1299). */
 const questions = computed(() => (drilled.value ? questionsFor(model.descriptor, drilled.value.name) : []))
+
+// ---------------------------------------------------------------- Example Mapping (0.20.0)
+//
+// jasperfx#1307/#1308. The canvas draws the rules in the examples strip, the questions as red cards and the
+// guessed hints as dotted hotspot cards; the drawer lists the same facts through the renderer's own helpers,
+// so the two never disagree about which rule a specification claims or where a rule stands.
+
+interface SliceRule {
+  text: string
+  /** How many specifications claim the rule. */
+  claimedBy: number
+  /** Where the rule stands from this page's evidence run: null when the evidence does not say. */
+  verdict: RuleVerdict | null
+  /** The hotspot upstream raised about the rule (`UnclaimedRule` / `UndeclaredRule`), or null. */
+  finding: HotspotOrigin | null
+}
+
+/** The slice's rules, declared or only claimed, in the example map's order. */
+const rules = computed<SliceRule[]>(() => {
+  const slice = drilled.value
+  if (!slice) return []
+  const hotspots = ruleHotspotsOf(slice)
+  return exampleMapOf(slice).rules.map((rule) => ({
+    text: rule.text,
+    claimedBy: (rule.specifications ?? []).length,
+    verdict: ruleVerdictOf(rule, sliceOutcomes.value),
+    finding: hotspots.find((h) => h.rule === rule.text)?.origin ?? null
+  }))
+})
+
+/** The slice's Example Mapping questions, the red cards: prose hotspots marked `isQuestion`. */
+const openQuestions = computed(() => openQuestionsOf(drilled.value))
+
+/** The hints of the slice marked as guesses with `Inferred()` and not decided since. */
+const inferredHints = computed(() => inferredHintsOf(drilled.value))
+
+/** Whether the slice has enough rules to be worth splitting: a signal, never a hotspot. */
+const splitCandidate = computed(() => isSplitCandidate(drilled.value))
+
+function ruleVerdictLabel(verdict: RuleVerdict | null): string | null {
+  if (verdict === 'done') return 'done'
+  if (verdict === 'inProgress') return 'in progress'
+  if (verdict === 'noExamples') return 'no examples'
+  return null
+}
+
+function ruleVerdictType(verdict: RuleVerdict | null): 'success' | 'danger' | 'warning' | 'info' {
+  if (verdict === 'done') return 'success'
+  if (verdict === 'inProgress') return 'danger'
+  if (verdict === 'noExamples') return 'warning'
+  return 'info'
+}
 
 function verdictType(scenario: ScenarioState | undefined): 'success' | 'danger' | 'warning' | 'info' {
   if (!scenario || !scenario.outcome) return 'warning' // not run (or still running) — the drift colour
@@ -499,6 +563,61 @@ onBeforeUnmount(() => {
           </el-tag>
         </div>
 
+        <!-- jasperfx#1308: a hint the model's author marked as a guess, still undecided. -->
+        <div v-if="inferredHints.length > 0" class="bm-em-inferred" data-testid="slice-inferred-hints">
+          <span class="bm-em-refusals-label">guessed:</span>
+          <el-tag
+            v-for="hint in inferredHints"
+            :key="`${hint.role}:${hint.value}`"
+            size="small"
+            type="warning"
+            effect="plain"
+            :data-role="hint.role"
+            data-testid="inferred-hint"
+          >
+            {{ hint.role }}: {{ hint.value }}
+          </el-tag>
+        </div>
+
+        <!-- jasperfx#1307: the slice's rules, each with where it stands from the evidence run. -->
+        <div v-if="rules.length > 0" class="bm-em-rules" data-testid="slice-rules">
+          <div class="bm-em-rules-label">
+            rules:
+            <el-tag v-if="splitCandidate" size="small" type="info" data-testid="slice-split-candidate">
+              split?
+            </el-tag>
+          </div>
+          <ul>
+            <li
+              v-for="rule in rules"
+              :key="rule.text"
+              :data-rule="rule.text"
+              :data-verdict="rule.verdict ?? undefined"
+              :data-finding="rule.finding ?? undefined"
+              data-testid="slice-rule"
+            >
+              {{ rule.text }}
+              <span class="bm-em-rule-count">({{ rule.claimedBy }})</span>
+              <el-tag v-if="ruleVerdictLabel(rule.verdict)" size="small" :type="ruleVerdictType(rule.verdict)">
+                {{ ruleVerdictLabel(rule.verdict) }}
+              </el-tag>
+              <el-tag v-if="rule.finding === 'UndeclaredRule'" size="small" type="warning" effect="plain">
+                not declared
+              </el-tag>
+            </li>
+          </ul>
+        </div>
+
+        <!-- jasperfx#1307: an Example Mapping question, the red card. -->
+        <el-alert
+          v-for="question in openQuestions"
+          :key="question.text"
+          type="error"
+          :closable="false"
+          :title="question.text"
+          class="bm-em-question"
+          data-testid="slice-question"
+        />
         <!-- jasperfx#1299: a field of a view or an emitted event that nothing in the model supplies. -->
         <el-alert
           v-for="question in questions"
@@ -537,6 +656,9 @@ onBeforeUnmount(() => {
             <template v-else>{{ bound.identity }}</template>
             <el-tag size="small" :type="verdictType(bound.scenario)" data-testid="spec-verdict">
               {{ verdictLabel(bound.scenario) }}
+            </el-tag>
+            <el-tag v-if="bound.rule" size="small" type="info" effect="plain" data-testid="spec-rule">
+              rule: {{ bound.rule }}
             </el-tag>
           </div>
 
@@ -627,7 +749,8 @@ onBeforeUnmount(() => {
 
 .bm-em-reads {
   margin: 6px 0 0;
-  padding-left: 18px;
+  padding-left: 0;
+  list-style: none;
 }
 
 .bm-em-untagged {
@@ -635,7 +758,8 @@ onBeforeUnmount(() => {
   opacity: 0.75;
 }
 
-.bm-em-refusals {
+.bm-em-refusals,
+.bm-em-inferred {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -646,6 +770,36 @@ onBeforeUnmount(() => {
 
 .bm-em-refusals-label {
   opacity: 0.7;
+}
+
+.bm-em-rules {
+  margin-bottom: 12px;
+}
+
+.bm-em-rules-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.85;
+}
+
+.bm-em-rules ul {
+  margin: 4px 0 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.bm-em-rules li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.bm-em-rule-count {
+  opacity: 0.6;
+  font-size: 12px;
 }
 
 .bm-em-touched-badge {
