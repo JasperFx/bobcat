@@ -64,7 +64,7 @@ public class EventModelModelsTests : IDisposable
         // Newest first, and a push that said nothing about where it came from says nothing here either.
         summary.Sources.Select(s => s.Source).ShouldBe(["BankAccountES-Tests", "default"]);
         summary.Sources[1].ShouldBe(new EventModelSourceSummary(
-            "default", pushedAt, false, "/code/wolverine", "JasperFx/wolverine", "main"));
+            "default", pushedAt, false, "/code/wolverine", "JasperFx/wolverine", "main") { Slices = 1 });
         summary.Sources[0].Repository.ShouldBeNull();
         summary.Sources[0].Root.ShouldBeNull();
     }

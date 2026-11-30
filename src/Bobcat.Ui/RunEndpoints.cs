@@ -55,6 +55,18 @@ public record RunSummary(
     public int? Skipped { get; init; }
 
     /// <summary>
+    /// Acceptance specs that failed outside strict mode (bobcat#545), the publisher's own count (bobcat#878):
+    /// neither passed nor failed. Null when the publisher did not say. Additive.
+    /// </summary>
+    public int? AcceptanceFailing { get; init; }
+
+    /// <summary>
+    /// Events the publisher dropped on the way to this console (bobcat#767, #878): when set, the scenario
+    /// list may be short while the counts are complete. Null when nothing was dropped. Additive.
+    /// </summary>
+    public int? DroppedEvents { get; init; }
+
+    /// <summary>
     /// When this console last heard from the run (bobcat#784): the console's clock at the last event's
     /// arrival, or the last event's own stamp for a run replayed from its archive. What live orphan
     /// detection reads. Additive.
@@ -202,6 +214,18 @@ public record ScenarioResult(
     /// steps, and on a pass. Additive.
     /// </summary>
     public string? StackTrace { get; init; }
+
+    /// <summary>
+    /// The method's spec identity when this scenario is one row of a data-driven specification
+    /// (bobcat#569, #878); <c>Uid</c> is then the row's. Null for a scenario that is not a row. Additive.
+    /// </summary>
+    public string? ParentSpecId { get; init; }
+
+    /// <summary>
+    /// <c>Acceptance</c> for an Acceptance spec (bobcat#545, #878), null for the default, Regression.
+    /// Additive.
+    /// </summary>
+    public string? Lifecycle { get; init; }
 }
 
 public record StepResult(string StepId, string Kind, string Text, string Status, long? DurationMs, string? ErrorMessage)
@@ -315,6 +339,8 @@ public static class RunEndpoints
                     FinishedAt = s.FinishedAt,
                     State = s.State,
                     StackTrace = s.StackTrace,
+                    ParentSpecId = s.ParentSpecId,
+                    Lifecycle = s.Lifecycle,
                     DeclaredSteps = s.DeclaredSteps.ToArray(),
                     PlannedSteps = s.PlannedSteps.ToArray()
                 })
@@ -361,6 +387,8 @@ public static class RunEndpoints
             PassedOnRetry = r.PassedOnRetry,
             Indeterminate = r.Indeterminate,
             Skipped = r.Skipped,
+            AcceptanceFailing = r.AcceptanceFailing,
+            DroppedEvents = r.DroppedEvents,
             LastEventAt = r.LastEventAt == default ? null : r.LastEventAt
         };
 

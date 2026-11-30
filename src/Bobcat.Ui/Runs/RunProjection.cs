@@ -47,6 +47,21 @@ public class RunProjection
     public int? Skipped { get; private set; }
 
     /// <summary>
+    /// Acceptance specifications that failed outside strict mode (bobcat#545), as the publisher counted
+    /// them on its <c>RunFinished</c> (bobcat#878): in neither <see cref="Passed"/> nor <see cref="Failed"/>,
+    /// and never the reason for a non-zero <see cref="ExitCode"/>. Null from a publisher that does not say,
+    /// and until the run finishes.
+    /// </summary>
+    public int? AcceptanceFailing { get; private set; }
+
+    /// <summary>
+    /// Events the publisher dropped under backpressure on the way to this console (bobcat#767), from its
+    /// <c>RunFinished</c> (bobcat#878): when set, the per-scenario fold may be short while the counts above
+    /// are complete. Null from an older publisher, when nothing was dropped, and until the run finishes.
+    /// </summary>
+    public int? DroppedEvents { get; private set; }
+
+    /// <summary>
     /// When the console last heard from this run — the orphan detector's input (bobcat#784). On
     /// live ingest it is the CONSOLE's clock at arrival, never the publisher's stamp, because the
     /// detector compares it against the console's clock and a publisher on another box may keep a
@@ -165,6 +180,8 @@ public class RunProjection
                 PassedOnRetry = e.PassedOnRetry;
                 Indeterminate = e.Indeterminate;
                 Skipped = e.Skipped;
+                AcceptanceFailing = e.AcceptanceFailing;
+                DroppedEvents = e.DroppedEvents;
                 break;
 
             case ScenarioStarted e:
@@ -211,6 +228,8 @@ public class RunProjection
                 if (e.DeclaredSteps != null) scenario.DeclaredSteps = e.DeclaredSteps;
                 // The plan (stoat#59), by the same rule: assign, never clear.
                 if (e.PlannedSteps != null) scenario.PlannedSteps = e.PlannedSteps;
+                // A theory row's method identity (bobcat#569, #878), by the same rule.
+                if (e.ParentSpecId != null) scenario.ParentSpecId = e.ParentSpecId;
                 break;
             }
 
@@ -230,6 +249,10 @@ public class RunProjection
                 // evidence to erase with.
                 if (e.TouchedTypes != null) scenario.TouchedTypes = e.TouchedTypes;
                 if (e.Reports != null) scenario.Reports = e.Reports;
+                if (e.ParentSpecId != null) scenario.ParentSpecId = e.ParentSpecId;
+                // Assigned as sent (bobcat#878): only the terminal event carries it, and null is the
+                // publisher's word for the default lifecycle, Regression.
+                scenario.Lifecycle = e.Lifecycle;
                 scenario.FinishedAt = e.At;
 
                 // SpecLog lines (bobcat#547) arrive at the close, latched like reports, so they are
@@ -480,6 +503,23 @@ public class ScenarioProjection
     public string Uid { get; }
     public string Feature { get; set; } = "";
     public string Scenario { get; set; } = "";
+
+    /// <summary>
+    /// The method's spec identity when this scenario is one row of a data-driven specification — an
+    /// xUnit theory case, an NUnit <c>[TestCase]</c> (bobcat#569, #878). <see cref="Uid"/> is then the
+    /// row's own identity, and this is the <c>{Feature}/{Scenario}</c> the Event Model binds, so a reader
+    /// folds rows under their method without parsing <see cref="Uid"/>. Null for a scenario that is not
+    /// a row, and from an older publisher.
+    /// </summary>
+    public string? ParentSpecId { get; set; }
+
+    /// <summary>
+    /// The specification's lifecycle from the terminal <c>ScenarioFinished</c> (bobcat#545, #878):
+    /// <c>Acceptance</c>, or null for the default, Regression. A failing Acceptance spec finishes with
+    /// <see cref="Outcome"/> <c>AcceptanceFailing</c> outside strict mode; a passing one is ready to
+    /// promote. Null while the scenario runs and from an older publisher.
+    /// </summary>
+    public string? Lifecycle { get; set; }
 
     /// <summary>1-based attempt currently (or last) running.</summary>
     public int Attempt { get; set; } = 1;

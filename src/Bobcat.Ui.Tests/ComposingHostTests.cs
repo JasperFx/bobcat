@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using Bobcat.Ui.EventModel;
 using Bobcat.Ui.Hosting;
 using Bobcat.Ui.Runners;
@@ -90,6 +91,39 @@ public class ComposingHostTests
             pushed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
             (await http.GetStringAsync("/api/event-model")).ShouldContain("CreditWallet");
 
+            // bobcat#878: a half comes out of the model over the console's own route, as it went in.
+            const string specs = """{ "name": "Wallets", "slices": [ { "name": "WalletBalance", "pattern": "View" } ] }""";
+            (await http.PutAsync("/api/event-model/Wallets-Tests", new StringContent(specs, Encoding.UTF8, "application/json")))
+                .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            (await http.GetStringAsync("/api/event-model")).ShouldContain("WalletBalance");
+            (await http.DeleteAsync("/api/event-model/Wallets-Tests?name=Wallets")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            (await http.GetStringAsync("/api/event-model")).ShouldNotContain("WalletBalance");
+            (await http.DeleteAsync("/api/event-model/Wallets-Tests")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+            // bobcat#878: what the publisher's run_finished and scenario events carry reaches /api/runs.
+            var runId = Guid.NewGuid();
+            var at = DateTimeOffset.UtcNow;
+            var batch = JsonSerializer.Serialize(new
+            {
+                events = new Bobcat.Monitoring.MonitorEvent[]
+                {
+                    new Bobcat.Monitoring.RunStarted(runId, "Calc", "/repo", "main", "in-process", at, 1),
+                    new Bobcat.Monitoring.ScenarioStarted(runId, "Calc/adds (a: 1)", "Calc", "adds (a: 1)", 1, at, ParentSpecId: "Calc/adds"),
+                    new Bobcat.Monitoring.ScenarioFinished(runId, "Calc/adds (a: 1)", "AcceptanceFailing", 1, 3, "not yet",
+                        ParentSpecId: "Calc/adds", Lifecycle: "Acceptance"),
+                    new Bobcat.Monitoring.RunFinished(runId, 0, 0, 0, 0, 0, at, AcceptanceFailing: 1, DroppedEvents: 2)
+                }
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            (await http.PostAsync("/api/ingest", new StringContent(batch, Encoding.UTF8, "application/json")))
+                .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+
+            using var detail = JsonDocument.Parse(await http.GetStringAsync($"/api/runs/{runId}"));
+            detail.RootElement.GetProperty("run").GetProperty("acceptanceFailing").GetInt32().ShouldBe(1);
+            detail.RootElement.GetProperty("run").GetProperty("droppedEvents").GetInt32().ShouldBe(2);
+            var scenario = detail.RootElement.GetProperty("scenarios")[0];
+            scenario.GetProperty("parentSpecId").GetString().ShouldBe("Calc/adds");
+            scenario.GetProperty("lifecycle").GetString().ShouldBe("Acceptance");
+
             // The relay is mapped where the page looks for it.
             var negotiate = await http.PostAsync($"{BobcatUiHost.HubRoute}/negotiate?negotiateVersion=1", null);
             negotiate.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -166,6 +200,15 @@ public class ComposingHostTests
             "Bobcat.Ui.EventModel.EventModelStore: System.String Read(System.String)",
             "Bobcat.Ui.EventModel.EventModelStore: System.Collections.Generic.IReadOnlyList<Bobcat.Ui.EventModel.EventModelSummary> Models()",
             "Bobcat.Ui.EventModel.EventModelStore: System.String TryStore(System.String, System.String, Bobcat.Ui.EventModel.EventModelPushOrigin)",
+            "Bobcat.Ui.EventModel.EventModelStore: System.Boolean Remove(System.String, System.String)",
+            "Bobcat.Ui.EventModel.EventModelSummary: System.Int32 Slices { get; }",
+            "Bobcat.Ui.EventModel.EventModelSourceSummary: System.Int32 Slices { get; }",
+
+            // The run projection's facts a host reads (bobcat#878)
+            "Bobcat.Ui.Runs.RunProjection: System.Nullable<System.Int32> AcceptanceFailing { get; }",
+            "Bobcat.Ui.Runs.RunProjection: System.Nullable<System.Int32> DroppedEvents { get; }",
+            "Bobcat.Ui.Runs.ScenarioProjection: System.String ParentSpecId { get; }",
+            "Bobcat.Ui.Runs.ScenarioProjection: System.String Lifecycle { get; }",
 
             // The live relay and the idle signal
             "Bobcat.Ui.SignalRBatchAccumulator: System.Void Enqueue(System.Collections.Generic.IEnumerable<Bobcat.Ui.Contracts.MonitorEvent>)",

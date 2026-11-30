@@ -46,6 +46,27 @@ public static class EventModelEndpoints
             registry.All().Select(run => (run.Repository, run.RepositorySlug)));
 
     /// <summary>
+    /// Take one producer's half out of a model (bobcat#878) — <c>?name=</c> names the model, else the current
+    /// one — the inverse of <c>PUT /api/event-model/{source}</c>: a half a producer no longer pushes (a renamed
+    /// spec assembly, an old build's export) otherwise merges into the canvas forever. 204 when it was
+    /// removed, 404 when the model has no half from that source. The next push from the source brings it back.
+    /// </summary>
+    [WolverineDelete("/api/event-model/{source}")]
+    public static async Task<IResult> Remove(
+        string source,
+        [NotBody] EventModelStore store,
+        [NotBody] IMessageBus bus,
+        string? name = null)
+    {
+        var model = string.IsNullOrWhiteSpace(name) ? store.Name : name;
+        if (model is null || !store.Remove(source, model)) return Results.NotFound();
+
+        // #169 — an open Event Model page re-fetches, as it does after a push.
+        await bus.PublishAsync(new EventModelChanged(model));
+        return Results.NoContent();
+    }
+
+    /// <summary>
     /// Publish the default source's descriptor — whole document, replacing what that source
     /// published before. 400 with the parse failure when the body is not a descriptor, so a bad
     /// push fails loudly at the push rather than as a blank canvas later.
