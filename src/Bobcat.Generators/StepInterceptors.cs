@@ -711,7 +711,7 @@ internal static class StepInterceptors
         }
 
         sb.AppendLine(
-            $"            var step = global::Bobcat.ScenarioRecorder.Step({Quote(call.Keyword)}, "
+            $"            var __bobcatStep = global::Bobcat.ScenarioRecorder.Step({Quote(call.Keyword)}, "
             + $"{Quote(call.StepText)}, {call.DeclaredIndex}, {call.PlannedIndex});");
         // The receiver is the subject; the first parameter after it that is not a custom message is the
         // expectation, when there is one. Both as VALUES, so the cell is data rather than parsed prose.
@@ -744,8 +744,8 @@ internal static class StepInterceptors
         // is made HERE, by picking the overload, so the runtime never has to decide whether a cell
         // it was handed is describable.
         sb.AppendLine(call.Comparison is null
-            ? $"            global::Bobcat.AssertionRun.Gather({invoke}, step, {flush});"
-            : $"            global::Bobcat.AssertionRun.Gather({invoke}, step, {flush}, "
+            ? $"            global::Bobcat.AssertionRun.Gather({invoke}, __bobcatStep, {flush});"
+            : $"            global::Bobcat.AssertionRun.Gather({invoke}, __bobcatStep, {flush}, "
               + $"{Quote(call.Subject)}, {receiver}, {expectation}, "
               + $"global::Bobcat.Engine.Comparison.{call.Comparison});");
 
@@ -918,7 +918,7 @@ internal static class StepInterceptors
             var parameters = string.Join("", call.ParameterTypes
                 .Select((t, i) => $", {t} {call.ParameterIdentifiers[i]}"));
             var arguments = string.Join(", ", call.ParameterIdentifiers);
-            var target = $"receiver.{call.MethodName}{call.TypeArguments}";
+            var target = $"__bobcatReceiver.{call.MethodName}{call.TypeArguments}";
 
             var typeParameters = call.TypeParameters.Count == 0
                 ? ""
@@ -926,7 +926,7 @@ internal static class StepInterceptors
 
             sb.AppendLine($"        {call.InterceptsLocation}");
             sb.AppendLine($"        internal static {call.ReturnType} __BobcatStep{index}{typeParameters}(");
-            sb.AppendLine($"            this global::{call.DeclaringType} receiver{parameters})");
+            sb.AppendLine($"            this global::{call.DeclaringType} __bobcatReceiver{parameters})");
 
             foreach (var clause in constraintsOf(call.TypeParameters))
             {
@@ -942,24 +942,24 @@ internal static class StepInterceptors
                   + string.Join(", ", call.RuntimeArguments.Select(name => $"new({Quote(name)}, {Identifier(name)})"))
                   + " }";
 
-            sb.AppendLine($"            var step = global::Bobcat.ScenarioRecorder.Step({Quote(call.Keyword)}, {Quote(call.StepText)}, {call.DeclaredIndex}, {call.PlannedIndex}{values});");
+            sb.AppendLine($"            var __bobcatStep = global::Bobcat.ScenarioRecorder.Step({Quote(call.Keyword)}, {Quote(call.StepText)}, {call.DeclaredIndex}, {call.PlannedIndex}{values});");
 
             if (call.ReturnsTask && call.ReturnsBool)
             {
                 // An asynchronous Fact: the answer decides the verdict, and the step ends when the
                 // work ends so it still carries a real duration.
-                sb.AppendLine($"            return global::Bobcat.MarkerStepRuntime.TrackFact({target}({arguments}), step);");
+                sb.AppendLine($"            return global::Bobcat.MarkerStepRuntime.TrackFact({target}({arguments}), __bobcatStep);");
             }
             else if (call.ReturnsTask)
             {
                 // End the step when the helper's work ends, not when it hands back a Task.
-                sb.AppendLine($"            return global::Bobcat.MarkerStepRuntime.Track({target}({arguments}), step);");
+                sb.AppendLine($"            return global::Bobcat.MarkerStepRuntime.Track({target}({arguments}), __bobcatStep);");
             }
             else if (call.ReturnsBool)
             {
                 // A synchronous Fact. The answer flows through to the caller untouched.
                 emitSynchronousCall(sb,
-                    $"return global::Bobcat.MarkerStepRuntime.Fact({target}({arguments}), step);");
+                    $"return global::Bobcat.MarkerStepRuntime.Fact({target}({arguments}), __bobcatStep);");
             }
             else if (call.ReturnsVoid)
             {
@@ -1010,14 +1010,14 @@ internal static class StepInterceptors
         sb.AppendLine("            {");
         sb.AppendLine($"                {invocation}");
         sb.AppendLine("            }");
-        sb.AppendLine("            catch (global::System.Exception e)");
+        sb.AppendLine("            catch (global::System.Exception __bobcatException)");
         sb.AppendLine("            {");
-        sb.AppendLine("                (step as global::Bobcat.IStepHandle)?.Fail(e);");
+        sb.AppendLine("                (__bobcatStep as global::Bobcat.IStepHandle)?.Fail(__bobcatException);");
         sb.AppendLine("                throw;");
         sb.AppendLine("            }");
         sb.AppendLine("            finally");
         sb.AppendLine("            {");
-        sb.AppendLine("                step.Dispose();");
+        sb.AppendLine("                __bobcatStep.Dispose();");
         sb.AppendLine("            }");
     }
 

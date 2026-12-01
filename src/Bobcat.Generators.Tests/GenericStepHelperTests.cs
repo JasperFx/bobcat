@@ -79,7 +79,7 @@ public class GenericStepHelperTests
             """)).GeneratedSource("BobcatStepInterceptors");
 
         code.ShouldContain("__BobcatStep0<T>(");
-        code.ShouldContain("this global::Compliance.TransportCompliance<T> receiver");
+        code.ShouldContain("this global::Compliance.TransportCompliance<T> __bobcatReceiver");
         code.ShouldContain("where T : global::Compliance.TransportComplianceFixture, new()");
     }
 
@@ -155,7 +155,7 @@ public class GenericStepHelperTests
         var code = outcome.GeneratedSource("BobcatStepInterceptors");
 
         code.ShouldContain("__BobcatStep0<T, TAggregate>(", customMessage: code);
-        code.ShouldContain("receiver.GivenEventsFor<TAggregate>(key, events)", customMessage: code);
+        code.ShouldContain("__bobcatReceiver.GivenEventsFor<TAggregate>(key, events)", customMessage: code);
         outcome.CompilationErrors.ShouldBeEmpty(code);
     }
 

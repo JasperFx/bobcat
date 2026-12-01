@@ -122,7 +122,7 @@ public class InaccessibleStepDiagnosticTests
         var outcome = GeneratorHarness.Run(specWith(accessibility));
 
         outcome.WithId("BOBCAT039").ShouldBeEmpty();
-        outcome.GeneratedSource("BobcatStepInterceptors").ShouldContain("receiver.AnAccount(balance)");
+        outcome.GeneratedSource("BobcatStepInterceptors").ShouldContain("__bobcatReceiver.AnAccount(balance)");
         outcome.CompilationErrors.ShouldBeEmpty();
     }
 
@@ -157,7 +157,7 @@ public class InaccessibleStepDiagnosticTests
 
         outcome.WithId("BOBCAT039").ShouldHaveSingleItem();
         var code = outcome.GeneratedSource("BobcatStepInterceptors");
-        code.ShouldContain("receiver.TheBalanceIs(balance)");
+        code.ShouldContain("__bobcatReceiver.TheBalanceIs(balance)");
         code.ShouldNotContain("AnAccount");
         outcome.CompilationErrors.ShouldBeEmpty();
     }

@@ -79,7 +79,7 @@ public class StepInterceptorTests
         // Getting either wrong fails in the CONSUMER's build, which is why it is pinned here.
         var code = Generated();
 
-        code.ShouldContain("this global::Specs.ContextBase receiver");
+        code.ShouldContain("this global::Specs.ContextBase __bobcatReceiver");
         code.ShouldContain("file static class BobcatStepInterceptors");
     }
 
@@ -88,7 +88,7 @@ public class StepInterceptorTests
     {
         // Tracked rather than awaited, so the duration is the helper's work and the caller's
         // execution shape is unchanged.
-        Generated().ShouldContain("MarkerStepRuntime.Track(receiver.PublishSingleThreaded()");
+        Generated().ShouldContain("MarkerStepRuntime.Track(__bobcatReceiver.PublishSingleThreaded()");
     }
 
     [Fact]
@@ -434,8 +434,45 @@ public class StepInterceptorTests
 
         var code = GeneratorHarness.Run(source).GeneratedSource("BobcatStepInterceptors");
 
-        code.ShouldContain("                receiver.ClearCache();");
-        code.ShouldNotContain("return receiver.ClearCache();");
+        code.ShouldContain("                __bobcatReceiver.ClearCache();");
+        code.ShouldNotContain("return __bobcatReceiver.ClearCache();");
+    }
+
+    [Theory]
+    [InlineData("[Then(\"the saga hears that {step} failed\")]", "Task", "Task.CompletedTask")]
+    [InlineData("[Then(\"the saga hears that {step} failed\")]", "void", "{ }")]
+    [InlineData("[Check(\"the saga heard that {step} failed\")]", "bool", "true")]
+    [InlineData("[BobcatStep(\"the saga hears that {step} failed\")]", "Task<bool>", "Task.FromResult(true)")]
+    public void a_parameter_may_have_any_name_the_interceptor_also_uses(string attribute, string returns, string body)
+    {
+        // bobcat#842: the interceptor declared its own `step` local beside the forwarded parameters, so a step
+        // method with a parameter called `step` was CS0136 in the consumer's generated file. Its receiver and
+        // its catch variable were the same trap for a parameter called `receiver` or `e`.
+        var implementation = body.StartsWith('{') ? body : $"=> {body};";
+        var source =
+            $$"""
+              using System;
+              using System.Threading.Tasks;
+              using Bobcat;
+
+              namespace Specs;
+
+              public class saga_steps
+              {
+                  {{attribute}}
+                  public {{returns}} ThenTheSagaHeard(Guid orderId, string step, string receiver = "r", string e = "e") {{implementation}}
+
+                  public async Task a_test()
+                  {
+                      {{(returns.StartsWith("Task") ? "await " : "")}}ThenTheSagaHeard(Guid.NewGuid(), "payment");
+                  }
+              }
+              """;
+
+        var outcome = GeneratorHarness.Run(source);
+
+        outcome.GeneratedSource("BobcatStepInterceptors").ShouldContain("__bobcatStep");
+        outcome.CompilationErrors.ShouldBeEmpty();
     }
 
     [Fact]
@@ -473,7 +510,7 @@ public class StepInterceptorTests
 
         outcome.CompilationErrors.ShouldBeEmpty();
         var code = outcome.GeneratedSource("BobcatStepInterceptors");
-        code.ShouldContain("receiver.GivenEventsFor<global::Specs.Account>(key, events)");
-        code.ShouldContain("receiver.ThenValue<global::Specs.Account, int>(key, read, expected)");
+        code.ShouldContain("__bobcatReceiver.GivenEventsFor<global::Specs.Account>(key, events)");
+        code.ShouldContain("__bobcatReceiver.ThenValue<global::Specs.Account, int>(key, read, expected)");
     }
 }
