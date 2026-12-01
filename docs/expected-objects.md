@@ -65,8 +65,9 @@ naming both values:
 
 A partial object can also be **built**, which is what makes it the way to write a command or an
 arranged event as well as an expectation. Members it does not name are filled by the fill policy
-(`PredictableValues` by default -- a fresh `Guid`, the empty string, an empty collection, the Bobcat
-clock's now).
+(`PredictableValues` by default -- a fresh `Guid`, a strong-typed identity struct built from one `Guid`
+(`readonly record struct OrderId(Guid Value)`) around a fresh `Guid`, the empty string, an empty collection, the
+Bobcat clock's now).
 
 | | |
 |---|---|

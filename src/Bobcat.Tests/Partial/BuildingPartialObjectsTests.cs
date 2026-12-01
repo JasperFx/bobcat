@@ -413,6 +413,43 @@ public class BuildingPartialObjectsTests
             .Message.ShouldStartWith("'Given an order': ");
     }
 
+    // bobcat#892: the shapes `import-event-model --strong-typed-ids` writes
+    public readonly record struct ThingId(Guid Value);
+
+    public record DoThing(ThingId Id, Guid OtherId);
+
+    public readonly record struct NamedKey(string Value);
+
+    public record KeyedThing(NamedKey Key, ThingId? Maybe);
+
+    [Fact]
+    public void an_unspecified_strong_typed_identity_wraps_a_fresh_guid()
+    {
+        var first = Specify<DoThing>().Build();
+        var second = Specify<DoThing>().Build();
+
+        first.Id.Value.ShouldNotBe(Guid.Empty);
+        first.OtherId.ShouldNotBe(Guid.Empty);
+        second.Id.ShouldNotBe(first.Id);
+    }
+
+    [Fact]
+    public void a_specified_strong_typed_identity_is_kept()
+    {
+        var id = new ThingId(Guid.NewGuid());
+
+        Specify<DoThing>().With(x => x.Id, id).Build().Id.ShouldBe(id);
+    }
+
+    [Fact]
+    public void a_struct_not_built_from_a_guid_keeps_its_default_and_a_nullable_one_stays_null()
+    {
+        var built = Specify<KeyedThing>().Build();
+
+        built.Key.ShouldBe(default(NamedKey));
+        built.Maybe.ShouldBeNull();
+    }
+
     private sealed class FixedStrings(string value) : IUnspecifiedValues
     {
         public bool TryValueFor(UnspecifiedMember member, out object? result)

@@ -38,7 +38,8 @@ public interface IUnspecifiedValues
 /// <item>null wherever null is allowed;</item>
 /// <item><c>""</c> for a string, an empty collection for a collection, <c>None</c> for an F# option;</item>
 /// <item>a fresh <see cref="Guid"/>, because <see cref="Guid.Empty"/> as an id makes two arranged
-/// objects the same identity;</item>
+/// objects the same identity, and a struct constructed from one <see cref="Guid"/> (a strong-typed identity
+/// such as <c>OrderId(Guid Value)</c>) wrapping a fresh one;</item>
 /// <item>the Bobcat clock's "now" for a date or time, so a controlled clock controls these too;</item>
 /// <item>an enum's first declared value, and <c>default</c> for every other value type.</item>
 /// </list>
@@ -88,7 +89,7 @@ public sealed class PredictableValues : IUnspecifiedValues
 
         if (type.IsValueType)
         {
-            value = Activator.CreateInstance(type);
+            value = freshIdentity(type) ?? Activator.CreateInstance(type);
             return true;
         }
 
@@ -101,6 +102,16 @@ public sealed class PredictableValues : IUnspecifiedValues
 
         return false;
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.ConstructorInfo?> identityConstructors = new();
+
+    /// <summary>
+    /// bobcat#892: a struct with a public constructor taking one <see cref="Guid"/>, the shape of a strong-typed
+    /// identity (<c>readonly record struct OrderId(Guid Value)</c>), wrapping a fresh <see cref="Guid"/> for the same
+    /// reason a bare one is fresh; null for any other struct.
+    /// </summary>
+    private static object? freshIdentity(Type type)
+        => identityConstructors.GetOrAdd(type, static t => t.GetConstructor([typeof(Guid)]))?.Invoke([Guid.NewGuid()]);
 }
 
 /// <summary>
