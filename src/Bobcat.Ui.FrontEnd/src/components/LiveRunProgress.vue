@@ -19,7 +19,7 @@ const props = withDefaults(
     plannedHint?: number | null
     /** What a commanded run was asked to run (`commandLineOf`); null for a run nobody commanded. */
     command?: string | null
-    /** The suite's earlier runs, for the planned total and the ETA. */
+    /** The suite's earlier runs, for the ETA. */
     previous?: readonly RunState[]
     /** The strip's one-line form: the bar, done/planned and the tone. */
     compact?: boolean
@@ -39,6 +39,7 @@ const summary = computed(() => {
   const done = planned === null ? `${counts.done} done` : `${counts.done} / ${planned}`
   const parts = [done, `${counts.passed} passed`]
   if (counts.failed > 0) parts.push(`${counts.failed} failed`)
+  if (counts.acceptance > 0) parts.push(`${counts.acceptance} acceptance not yet passing`)
   if (counts.retried > 0) parts.push(`${counts.retried} retried`)
   return parts.join(' · ')
 })

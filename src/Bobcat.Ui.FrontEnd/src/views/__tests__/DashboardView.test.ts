@@ -220,6 +220,12 @@ describe('DashboardView', () => {
       await flushPromises()
       expect(live.attributes('data-tone')).toBe('red')
       expect(live.find('[data-testid="live-counts"]').text()).toBe('4 / 100 · 3 passed · 1 failed')
+
+      // bobcat#893: an acceptance spec not yet passing is counted as the run's tiles count it, not as a failure
+      store.handleScenarioStarted({ runId: 'live', uid: 'e', feature: 'F', scenario: 'e', attempt: 1, at: '2026-09-01T11:58:00Z' })
+      store.handleScenarioFinished({ runId: 'live', uid: 'e', outcome: 'AcceptanceFailing', attempts: 1, durationMs: 5, errorMessage: 'not yet' })
+      await flushPromises()
+      expect(live.find('[data-testid="live-counts"]').text()).toBe('5 / 100 · 3 passed · 1 failed · 1 acceptance not yet passing')
     })
 
     it('shows the first five runs of a suite and the rest on request', async () => {

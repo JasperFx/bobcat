@@ -13,6 +13,11 @@ export interface LiveCounts {
   done: number
   passed: number
   failed: number
+  /**
+   * Acceptance specifications that did not pass (bobcat#893): a verdict, so counted in `done`, but not a
+   * failure — the run's tiles say "acceptance not yet passing" and the finished run does not count them failed.
+   */
+  acceptance: number
   /** Scenarios that have passed on a retry or are waiting on one — the amber signal. */
   retried: number
   /** Scenarios in flight right now. */
@@ -28,11 +33,11 @@ export function toneOf(counts: Pick<LiveCounts, 'failed' | 'retried'>): Progress
   return 'green'
 }
 
-const FAILED: ReadonlySet<ScenarioState['status']> = new Set(['failed', 'aborted', 'acceptance-failing'])
+const FAILED: ReadonlySet<ScenarioState['status']> = new Set(['failed', 'aborted'])
 
 /** The verdicts a run has collected so far, from the scenarios the board has heard. */
 export function countScenarios(run: RunState): LiveCounts {
-  const counts: LiveCounts = { done: 0, passed: 0, failed: 0, retried: 0, running: 0 }
+  const counts: LiveCounts = { done: 0, passed: 0, failed: 0, acceptance: 0, retried: 0, running: 0 }
   for (const scenario of visibleScenarios(run)) {
     switch (scenario.status) {
       case 'running':
@@ -50,6 +55,10 @@ export function countScenarios(run: RunState): LiveCounts {
         counts.done++
         counts.passed++
         break
+      case 'acceptance-failing':
+        counts.done++
+        counts.acceptance++
+        break
       default:
         if (FAILED.has(scenario.status)) {
           counts.done++
@@ -63,21 +72,16 @@ export function countScenarios(run: RunState): LiveCounts {
 /**
  * How many scenarios the run will take, best source first: the run's own declared total; the
  * supervisor's heartbeat total (a foreign suite declares none); what the runner says — the specs a
- * command selected, else everything it registered (`plannedHintOf`); the suite's last finished run.
- * Null when nobody can say — the bar is then indeterminate rather than a guess drawn as a fact.
+ * command selected, else everything it registered (`plannedHintOf`). Null when nobody can say — the
+ * bar is then indeterminate rather than a guess drawn as a fact.
+ *
+ * The suite's last finished run is not a source (bobcat#893): a run does not say which filter it ran
+ * with, so a full run after a filtered one read `16 / 6`.
  */
-export function plannedTotalOf(
-  run: RunState,
-  plannedHint: number | null | undefined,
-  previousRuns: readonly RunState[],
-): number | null {
+export function plannedTotalOf(run: RunState, plannedHint: number | null | undefined): number | null {
   if (run.totalScenarios && run.totalScenarios > 0) return run.totalScenarios
   if (run.progress && run.progress.total > 0) return run.progress.total
   if (plannedHint && plannedHint > 0) return plannedHint
-  for (const previous of previousRuns) {
-    const total = scenariosOf(previous)
-    if (total > 0) return total
-  }
   return null
 }
 
@@ -106,14 +110,6 @@ export function commandLineOf(run: RunState, runners: readonly RunnerView[] | nu
   const done = countScenarios(run).done
   const specs = found.command.specs.length
   return `${line} · ${done} finished of ${specs} spec${specs === 1 ? '' : 's'} selected`
-}
-
-/** How many scenarios a finished run had, from its counts, else from the scenarios it holds. */
-function scenariosOf(run: RunState): number {
-  if (run.counts) {
-    return run.counts.passed + run.counts.failed + run.counts.indeterminate + (run.counts.skipped ?? 0)
-  }
-  return visibleScenarios(run).length
 }
 
 /**
@@ -194,7 +190,9 @@ export function liveProgressOf(
   previousRuns: readonly RunState[],
 ): LiveProgress {
   const counts = countScenarios(run)
-  const planned = plannedTotalOf(run, plannedHint, previousRuns)
+  // A total the run has already passed was the wrong one (a runner's whole project under a filter): no denominator
+  const total = plannedTotalOf(run, plannedHint)
+  const planned = total !== null && counts.done > total ? null : total
   const elapsedMs = Math.max(0, now - (Date.parse(run.startedAt) || now))
   return {
     counts,

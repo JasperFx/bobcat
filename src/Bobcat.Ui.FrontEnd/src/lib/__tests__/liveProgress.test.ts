@@ -32,7 +32,7 @@ function finish(store: Store, runId: string, finishedAt: string, passed: number,
   store.handleRunFinished({ runId, exitCode: failed > 0 ? 1 : 0, passed, failed, passedOnRetry: 0, indeterminate: 0, finishedAt })
 }
 
-function scenario(store: Store, runId: string, uid: string, outcome: 'CleanPass' | 'Failed' | 'PassOnRetry' | null) {
+function scenario(store: Store, runId: string, uid: string, outcome: 'CleanPass' | 'Failed' | 'PassOnRetry' | 'AcceptanceFailing' | null) {
   store.handleScenarioStarted({ runId, uid, feature: 'F', scenario: uid, attempt: 1, at: '2026-10-26T12:00:00Z' })
   if (outcome) store.handleScenarioFinished({ runId, uid, outcome, attempts: outcome === 'PassOnRetry' ? 2 : 1, durationMs: 10, errorMessage: null })
 }
@@ -60,28 +60,62 @@ describe('counting a live run', () => {
     scenario(store, 'r', 'd', null)
     store.handleRetryScheduled({ runId: 'r', uid: 'e', nextAttempt: 2, disposition: 'RetryInProcess', reason: 'flaky' })
 
-    expect(countScenarios(run)).toEqual({ done: 3, passed: 2, failed: 1, retried: 2, running: 1 })
+    expect(countScenarios(run)).toEqual({ done: 3, passed: 2, failed: 1, acceptance: 0, retried: 2, running: 1 })
     expect(toneOf(countScenarios(run))).toBe('red')
   })
 
-  it('reads the planned total from the run, then the heartbeat, then the runner, then the last run', () => {
+  it('reads the planned total from the run, then the heartbeat, then the runner', () => {
     const declared = startRun(store, 'declared', '2026-10-26T12:00:00Z', 40)
-    expect(plannedTotalOf(declared, 7, [])).toBe(40)
+    expect(plannedTotalOf(declared, 7)).toBe(40)
 
     const foreign = startRun(store, 'foreign', '2026-10-26T12:00:00Z', null)
     store.handleRunProgress({
       runId: 'foreign', elapsedMs: 1, completed: 3, total: 25, inFlight: 1, longestRunningUid: null,
       longestRunningDisplayName: null, longestRunningMs: null, peakWorkerRssBytes: null, at: '2026-10-26T12:00:01Z',
     })
-    expect(plannedTotalOf(foreign, 7, [])).toBe(25)
+    expect(plannedTotalOf(foreign, 7)).toBe(25)
 
     const hinted = startRun(store, 'hinted', '2026-10-26T12:00:00Z', null)
-    expect(plannedTotalOf(hinted, 7, [])).toBe(7)
+    expect(plannedTotalOf(hinted, 7)).toBe(7)
+    expect(plannedTotalOf(hinted, null)).toBeNull()
+  })
 
-    const previous = startRun(store, 'previous', '2026-10-26T11:00:00Z', null)
-    finish(store, 'previous', '2026-10-26T11:02:00Z', 18, 2)
-    expect(plannedTotalOf(hinted, null, [previous])).toBe(20)
-    expect(plannedTotalOf(hinted, null, [])).toBeNull()
+  // bobcat#893: a full run after a filtered one read `16 / 6`, because the filtered run's total was the denominator
+  it('takes no total from the suite\'s earlier runs, which may have run under another filter', () => {
+    const filtered = startRun(store, 'filtered', '2026-10-26T11:00:00Z', null)
+    finish(store, 'filtered', '2026-10-26T11:01:00Z', 6)
+    const full = startRun(store, 'full', '2026-10-26T12:00:00Z', null)
+    for (const uid of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) scenario(store, 'full', uid, 'CleanPass')
+
+    const progress = liveProgressOf(full, Date.parse('2026-10-26T12:01:00Z'), null, [filtered])
+    expect(progress.planned).toBeNull()
+    expect(progress.fraction).toBeNull()
+    expect(progress.counts.done).toBe(7)
+    // The earlier run still informs the estimate
+    expect(progress.etaMs).toBe(0)
+  })
+
+  it('drops a total the run has already passed rather than drawing more done than planned', () => {
+    const run = startRun(store, 'r', '2026-10-26T12:00:00Z', null)
+    for (const uid of ['a', 'b', 'c']) scenario(store, 'r', uid, 'CleanPass')
+
+    expect(liveProgressOf(run, Date.parse('2026-10-26T12:01:00Z'), 3, []).planned).toBe(3)
+    scenario(store, 'r', 'd', 'CleanPass')
+    expect(liveProgressOf(run, Date.parse('2026-10-26T12:01:00Z'), 3, []).planned).toBeNull()
+  })
+
+  // bobcat#893: the bar read `73 passed · 4 failed` beside tiles reading 1 failed and 3 acceptance not yet passing
+  it('counts an acceptance spec that has not passed as done and as acceptance, not as failed', () => {
+    const run = startRun(store, 'r', '2026-10-26T12:00:00Z', 4)
+    scenario(store, 'r', 'a', 'CleanPass')
+    scenario(store, 'r', 'b', 'AcceptanceFailing')
+    scenario(store, 'r', 'c', 'AcceptanceFailing')
+
+    expect(countScenarios(run)).toEqual({ done: 3, passed: 1, failed: 0, acceptance: 2, retried: 0, running: 0 })
+    expect(toneOf(countScenarios(run))).toBe('green')
+
+    scenario(store, 'r', 'd', 'Failed')
+    expect(countScenarios(run)).toEqual({ done: 4, passed: 1, failed: 1, acceptance: 2, retried: 0, running: 0 })
   })
 
   it('takes the planned hint from the command that caused the run before the whole runner', () => {

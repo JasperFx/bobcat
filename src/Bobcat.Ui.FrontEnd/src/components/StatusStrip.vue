@@ -99,7 +99,7 @@ watch(liveRuns, (list) => {
   if (chosenLiveId.value && !list.some((run) => run.runId === chosenLiveId.value)) chosenLiveId.value = null
 })
 
-/** The suite's earlier runs, for the planned total and the ETA. */
+/** The suite's earlier runs, for the ETA. */
 function previousOf(run: RunState): RunState[] {
   return runs.runsNewestFirst.filter((other) => other.runId !== run.runId && other.suite === run.suite && other.finished)
 }

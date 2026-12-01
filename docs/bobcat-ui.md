@@ -95,11 +95,13 @@ The page states what the UI keeps (`keeps 5 runs per suite · 14 days of archive
 rest on request -- each with its branch and mode, its counts, its age, how long it took, its
 exports and its Eject. **A live run shows its overall progress under the row** whether or not the
 row is expanded: tests done of the planned total (the run's own total; failing that the supervisor's,
-the specs a command selected, the runner's registered count, or the suite's last run), passed and
-failed so far, elapsed time, an estimate from the suite's previous runs' durations (the median, less
+the specs a command selected, or the runner's registered count), passed and failed so far, acceptance
+specifications not yet passing (counted apart from the failures, as the run's tiles count them), elapsed time, an estimate from the suite's previous runs' durations (the median, less
 what has elapsed; a suite with no history is extrapolated from its own pace), and **Go to running**.
 The bar is green while everything passes, red at the first failure, and amber while the only trouble
-so far is a retry.
+so far is a retry. With no planned total, or once the run has finished more tests than the total said,
+the bar shows how many are done and no total (bobcat#893): a suite's earlier run is not a total, since a
+run does not say which filter it ran under.
 
 ![A live run: the suite sorts to the top with its progress bar, and the status strip carries the same mini bar on every page](/images/bobcat-ui-live-run.png)
 

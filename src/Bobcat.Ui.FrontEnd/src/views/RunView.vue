@@ -161,7 +161,7 @@ const crumbs = computed(() => {
 const live = computed(() => !!run.value && !run.value.finished && !run.value.orphaned)
 const plannedHint = computed(() => (run.value ? plannedHintOf(run.value, runners.value) : null))
 const commandLine = computed(() => (run.value ? commandLineOf(run.value, runners.value) : null))
-/** The suite's earlier runs, for the bar's planned total and its estimate. */
+/** The suite's earlier runs, for the bar's estimate. */
 const previousRuns = computed(() => {
   const r = run.value
   if (!r) return []

@@ -90,7 +90,7 @@ const showAll = ref(false)
 const cards = computed(() => (showAll.value ? props.group.runs : props.group.runs.slice(0, HISTORY_LENGTH)))
 const older = computed(() => props.group.runs.length - cards.value.length)
 
-/** The suite's other, settled runs — for the planned total and the ETA; another live run says nothing yet. */
+/** The suite's other, settled runs — for the ETA; another live run says nothing yet. */
 function previousTo(run: RunState): RunState[] {
   return props.group.runs.filter((other) => other.runId !== run.runId && (other.finished || other.orphaned))
 }
