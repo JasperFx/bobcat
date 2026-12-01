@@ -539,6 +539,15 @@ publisher sent one of these reads it as null.
 `GET /api/runs` and `GET /api/runs/{id}` serve the same four as `acceptanceFailing`, `droppedEvents`,
 `parentSpecId` and `lifecycle`.
 
+A host that keeps something derived from the runs can follow them as they change (bobcat#887, bobcat#885):
+
+| `MonitorRunRegistry` member | What it does |
+|---|---|
+| `Changed` | raised after every ingested batch and after the orphan sweep orphans a run, outside the registry's lock. Unchanged |
+| `RunsChanged` | raised right after `Changed`, at the same moments, with a `RunChanges`: `Runs` (every run the change touched, in the order the batch first named it), `Finished` (those that finished with it), `Orphaned` (those the sweep orphaned) and `Removed` (finished runs the board ejected to stay under its per-suite cap). Ejecting by hand and the archive's age sweep raise neither event |
+| `ReadRuns(runIds, reader)` | `ReadAll` for the named runs only, under the same lock; a run the board does not have is left out |
+| `RunProjection.Scenarios` | the scenarios a reader sees, less the supervisor's forwarded mirrors. Computed once per change to the run's scenarios and reused by every read until the next one, as a read-only collection. `RunProjection.ScenarioCount` is its count |
+
 | `EventModelStore` member | What it does |
 |---|---|
 | `Models()` | every model, newest push first. `EventModelSummary.Slices` counts the merged model's slices, and each source's `EventModelSourceSummary.Slices` the slices that half brought |

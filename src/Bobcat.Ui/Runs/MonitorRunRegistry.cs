@@ -353,9 +353,12 @@ public sealed class MonitorRunRegistry : IDisposable
 
     public void Record(IReadOnlyList<MonitorEvent> events)
     {
+        RunChanges change;
         lock (_gate)
         {
             var touched = new HashSet<Guid>();
+            var order = new List<Guid>();
+            var wasFinished = new Dictionary<Guid, bool>();
             // One reading of the clock for the batch: what the orphan sweep compares against is
             // when THIS console heard the run, never the publisher's own stamp (RunProjection.LastEventAt).
             var now = _time.GetUtcNow();
@@ -363,6 +366,7 @@ public sealed class MonitorRunRegistry : IDisposable
             foreach (var @event in events)
             {
                 var entry = ensureEntry(@event.RunId);
+                wasFinished.TryAdd(@event.RunId, entry.Projection.Finished);
                 entry.Projection.Apply(@event, now);
                 attribute(entry.Projection, @event);
                 // A live event means a live publisher — a rehydrated or silent run is orphaned no more.
@@ -372,7 +376,7 @@ public sealed class MonitorRunRegistry : IDisposable
                 // Declared type MonitorEvent keeps the polymorphic "type" discriminator on the
                 // line, so an archived line is byte-for-byte re-ingestable.
                 entry.Writer.WriteLine(JsonSerializer.Serialize(@event, serializerOptions));
-                touched.Add(@event.RunId);
+                if (touched.Add(@event.RunId)) order.Add(@event.RunId);
             }
 
             foreach (var runId in touched)
@@ -380,15 +384,49 @@ public sealed class MonitorRunRegistry : IDisposable
                 _entries[runId].Writer?.Flush();
             }
 
+            var finished = order.Where(x => !wasFinished[x] && _entries[x].Projection.Finished).ToList();
+
             // A run finishing is the only moment the finished-run pool grows, so it is the only
             // moment the board can go over its cap. Reentrant lock, one eject code path.
-            if (events.Any(e => e is RunFinished)) SweepRetainedRuns();
+            IReadOnlyList<Guid> removed = events.Any(e => e is RunFinished) ? SweepRetainedRuns() : [];
+
+            change = new RunChanges(order, finished, [], removed);
         }
 
         // Outside the gate on purpose: a handler runs arbitrary code, and holding the lock across
         // it would let a subscriber deadlock ingestion. Raised after the fold, so anyone who reads
         // the registry in response sees the events that caused the notification.
         Changed?.Invoke();
+        RunsChanged?.Invoke(change);
+    }
+
+    /// <summary>
+    /// Raised beside <see cref="Changed"/>, at the same moments and after it, saying which runs the change touched
+    /// (bobcat#887), so a host keeping something derived from the runs can do work proportional to the change rather
+    /// than to the board: read just those runs, with <see cref="ReadRuns{T}"/> or <see cref="Read{T}"/>.
+    /// </summary>
+    /// <remarks>
+    /// The same rules as <see cref="Changed"/>: raised outside the registry's lock, and a subscriber must be cheap
+    /// and must not throw. Ejecting a run by hand (<see cref="Remove"/>, <see cref="RemoveWhere"/>) and the archive's
+    /// age sweep raise neither event, as before.
+    /// </remarks>
+    public event Action<RunChanges>? RunsChanged;
+
+    /// <summary>
+    /// Shape the named runs into a result under the registry's gate, as <see cref="ReadAll{T}"/> does for every run
+    /// (bobcat#887). A run the board does not have is left out, so the list may be shorter than
+    /// <paramref name="runIds"/>; it keeps their order.
+    /// </summary>
+    public T ReadRuns<T>(IEnumerable<Guid> runIds, Func<IReadOnlyList<RunProjection>, T> reader)
+    {
+        lock (_gate)
+        {
+            var runs = runIds.Distinct()
+                .Select(x => _entries.TryGetValue(x, out var entry) ? entry.Projection : null)
+                .OfType<RunProjection>()
+                .ToList();
+            return reader(runs);
+        }
     }
 
     /// <summary>
@@ -399,7 +437,8 @@ public sealed class MonitorRunRegistry : IDisposable
     /// It exists so run observation can be driven by ingestion instead of by a clock. Stoat used
     /// to discover new runs by asking <c>GET /api/runs</c> over HTTP every 15 seconds — including,
     /// after the fold, over localhost to its own process. Subscribers must be cheap and must not
-    /// throw; an exception here would surface on the ingestion path.
+    /// throw; an exception here would surface on the ingestion path. <see cref="RunsChanged"/> is raised right
+    /// after it and says which runs changed (bobcat#887).
     /// </remarks>
     public event Action? Changed;
 
@@ -433,7 +472,13 @@ public sealed class MonitorRunRegistry : IDisposable
             }
         }
 
-        if (orphaned.Count > 0) Changed?.Invoke();
+        if (orphaned.Count > 0)
+        {
+            Changed?.Invoke();
+            var ids = orphaned.Select(x => x.Item1).ToList();
+            RunsChanged?.Invoke(new RunChanges(ids, [], ids, []));
+        }
+
         return orphaned;
     }
 
@@ -572,6 +617,21 @@ public sealed class MonitorRunRegistry : IDisposable
         }
     }
 }
+
+/// <summary>
+/// Which runs one change to a <see cref="MonitorRunRegistry"/> touched (bobcat#887), raised by
+/// <see cref="MonitorRunRegistry.RunsChanged"/> after an ingested batch is folded in, or after the orphan sweep.
+/// </summary>
+/// <param name="Runs">Every run whose projection changed, in the order the batch first named it: a run an event was
+/// folded into, or one the sweep orphaned. A run ejected by the same change is in <paramref name="Removed"/> too.</param>
+/// <param name="Finished">The runs in <paramref name="Runs"/> that finished with this change.</param>
+/// <param name="Orphaned">The runs the orphan sweep orphaned; empty for an ingested batch.</param>
+/// <param name="Removed">The finished runs the board ejected to stay within its per-suite cap, after this batch.</param>
+public sealed record RunChanges(
+    IReadOnlyList<Guid> Runs,
+    IReadOnlyList<Guid> Finished,
+    IReadOnlyList<Guid> Orphaned,
+    IReadOnlyList<Guid> Removed);
 
 /// <summary>
 /// Where a run is (bobcat#646). <c>board</c>: the board has it. <c>ejected</c>: it was ejected — by

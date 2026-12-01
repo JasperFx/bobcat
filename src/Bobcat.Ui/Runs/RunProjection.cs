@@ -95,7 +95,44 @@ public class RunProjection
     /// a mirror of one (<see cref="ForwardedTestMirror"/>). <see cref="RunningIn"/> joins lane uids
     /// against the full set, since a lane names its tests by the worker's id.
     /// </summary>
-    public IReadOnlyCollection<ScenarioProjection> Scenarios => ForwardedTestMirror.Visible(_scenarios.Values);
+    /// <remarks>
+    /// bobcat#885: computed once per change, not per read. The set only changes when a scenario is added or one of
+    /// the facts the mirror reads (who published it, its feature, title and display name) changes, so
+    /// <see cref="Apply(MonitorEvent, DateTimeOffset)"/> bumps a version then, and a read reuses the set computed at
+    /// the current version.
+    /// </remarks>
+    public IReadOnlyCollection<ScenarioProjection> Scenarios
+    {
+        get
+        {
+            var version = Volatile.Read(ref _scenarioVersion);
+            if (Volatile.Read(ref _visible) is { } cached && cached.Version == version) return cached.Scenarios;
+
+            // Shared between readers now, so read-only: a reader casting it back to a list cannot change another's
+            var computed = ForwardedTestMirror.Visible(_scenarios.Values);
+            var visible = new VisibleScenarios(version,
+                computed is IList<ScenarioProjection> list ? new System.Collections.ObjectModel.ReadOnlyCollection<ScenarioProjection>(list) : computed);
+            Volatile.Write(ref _visible, visible);
+            return visible.Scenarios;
+        }
+    }
+
+    /// <summary>The number of scenarios <see cref="Scenarios"/> holds, from the same cached set.</summary>
+    public int ScenarioCount => Scenarios.Count;
+
+    private sealed record VisibleScenarios(long Version, IReadOnlyList<ScenarioProjection> Scenarios);
+
+    private VisibleScenarios? _visible;
+    private long _scenarioVersion;
+
+    /// <summary>The scenario the event being applied touches, and what the mirror reads of it beforehand.</summary>
+    private ScenarioProjection? _applying;
+    private (bool WorkerPublished, bool Forwarded, string Feature, string Scenario, string? DisplayName) _applyingBefore;
+
+    private static (bool, bool, string, string, string?) visibilityOf(ScenarioProjection scenario)
+        => (scenario.WorkerPublished, scenario.Forwarded, scenario.Feature, scenario.Scenario, scenario.DisplayName);
+
+    private void scenariosChanged() => Interlocked.Increment(ref _scenarioVersion);
 
     // The supervisor's topology (issue #84), folded with exactly the rules the Pinia
     // runs-store applies — SupervisorTopologyProjectionTests ports that store's cases so the two
@@ -156,7 +193,21 @@ public class RunProjection
     public void Apply(MonitorEvent @event, DateTimeOffset heardAt)
     {
         LastEventAt = heardAt;
+        _applying = null;
 
+        try
+        {
+            applyEvent(@event);
+        }
+        finally
+        {
+            if (_applying is { } touched && visibilityOf(touched) != _applyingBefore) scenariosChanged();
+            _applying = null;
+        }
+    }
+
+    private void applyEvent(MonitorEvent @event)
+    {
         switch (@event)
         {
             case RunStarted e:
@@ -492,6 +543,14 @@ public class RunProjection
                 Scenario = slash > 0 ? uid[(slash + 1)..] : uid
             };
             _scenarios[uid] = scenario;
+            scenariosChanged();
+        }
+
+        // bobcat#885: what the forwarded-test mirror reads of it before the event, compared once the event is folded
+        if (_applying is null)
+        {
+            _applying = scenario;
+            _applyingBefore = visibilityOf(scenario);
         }
 
         return scenario;
