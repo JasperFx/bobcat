@@ -405,6 +405,168 @@ public sealed class CritterCrushImportTests : IDisposable
         shape.ShouldNotBeNull();
     }
 
+    // ---------------------------------------------------------------- bobcat#896
+
+    private const string IntakePipeline =
+        """
+        slices:
+          SurrenderingYourDogFullIntake:
+            steps:
+            - t: Staff/Surrender Intake Pipeline
+            - c: Staff/Add To Waiting List
+            - e: Staff/Added To Waiting List
+            - c: Staff/Schedule Intake Appointment
+            - e: Staff/Intake Appointment Scheduled
+            - c: Staff/Complete Surrender Paperwork
+            - e: Staff/Surrender Paperwork Completed
+        """;
+
+    private static (TriggerKind? Kind, string? Label) triggerOf(IReadOnlyList<EventModelSliceDescriptor> slices, string name)
+    {
+        var slice = slices.Single(x => x.Name == name);
+        return (slice.TriggerKind, slice.TriggerLabel);
+    }
+
+    [Fact]
+    public void every_command_after_a_screen_in_its_lane_is_triggered_by_it()
+    {
+        var result = import(IntakePipeline);
+
+        var slices = buildApp();
+        triggerOf(slices, "AddToWaitingList").ShouldBe((TriggerKind.Human, "Surrender Intake Pipeline"));
+        triggerOf(slices, "ScheduleIntakeAppointment").ShouldBe((TriggerKind.Human, "Surrender Intake Pipeline"));
+        triggerOf(slices, "CompleteSurrenderPaperwork").ShouldBe((TriggerKind.Human, "Surrender Intake Pipeline"));
+
+        // The screen right before a command is no guess; the screen carried on to later ones is, and is called out
+        var inherited = result.Callouts.Where(x => x.Code == ImportCalloutCodes.TriggerInherited).ToList();
+        inherited.Select(x => x.Slice).ShouldBe(["ScheduleIntakeAppointment", "CompleteSurrenderPaperwork"]);
+        inherited.ShouldAllBe(x => x.Chapters.Single() == "SurrenderingYourDogFullIntake");
+        inherited[0].Message.ShouldBe(
+            "⚠ slice 'ScheduleIntakeAppointment': no screen comes right before command 'Schedule Intake Appointment', so it is "
+            + "triggered by 'Surrender Intake Pipeline', the last screen in lane 'Staff' in chapter 'SurrenderingYourDogFullIntake'. "
+            + "Check that the command is made from that screen.");
+        result.Report.ShouldContain(inherited[0].Message);
+
+        // ...and above the declaration, where the review reads it
+        read("Features/SurrenderingYourDogFullIntake/SurrenderingYourDogFullIntakeModel.cs").ShouldContain("// " + inherited[1].Message);
+        ImportJson.Write("CritterCrush", result.Callouts, result.Report).ShouldContain("\"code\": \"trigger-inherited\"");
+    }
+
+    [Fact]
+    public void a_screen_is_carried_only_within_its_lane()
+    {
+        import(
+            """
+            slices:
+              SurrenderingYourDogFullIntake:
+                steps:
+                - t: Staff/Surrender Intake Pipeline
+                - c: Staff/Add To Waiting List
+                - e: Staff/Added To Waiting List
+                - c: Owner/Confirm Surrender
+                - e: Owner/Surrender Confirmed
+            """);
+
+        var slices = buildApp();
+        triggerOf(slices, "AddToWaitingList").ShouldBe((TriggerKind.Human, "Surrender Intake Pipeline"));
+        slices.Single(x => x.Name == "ConfirmSurrender").TriggerLabel.ShouldBeNull();
+    }
+
+    [Fact]
+    public void a_command_an_event_triggers_is_still_an_automation_after_a_screen_in_its_lane()
+    {
+        var result = import(
+            """
+            slices:
+              SurrenderingYourDogFullIntake:
+                steps:
+                - t: Staff/Surrender Intake Pipeline
+                - c: Staff/Add To Waiting List
+                - e: Staff/Added To Waiting List
+                - v: Staff/Waiting List
+                - e: Staff/Spot Opened
+                - c: Staff/Schedule Intake Appointment
+                - e: Staff/Intake Appointment Scheduled
+            """);
+
+        var schedule = result.Import.Model.Slices.Single(x => x.Name == "ScheduleIntakeAppointment");
+        schedule.Pattern.ShouldBe("Automation");
+        schedule.Trigger!.Kind.ShouldBe("MessageHandler");
+        result.Callouts.ShouldNotContain(x => x.Code == ImportCalloutCodes.TriggerInherited);
+    }
+
+    private const string DraftApplications =
+        """
+        slices:
+          ResumingADraftApplication:
+            steps:
+            - t: Member/Draft Applications
+            - t: Member/Start Draft Application
+            - c: Member/Start Draft Application
+            - e: Member/Draft Application Started
+            - c: Member/Resume Draft Application
+            - e: Member/Draft Application Resumed
+            - t: Member/Dog No Longer Available
+            - e: Member/Draft Application Closed
+            - c: Member/Edit Application Details
+            - e: Member/Application Details Edited
+        """;
+
+    [Fact]
+    public void the_first_of_two_screens_carries_on_past_the_form_named_for_its_command()
+    {
+        var result = import(DraftApplications);
+
+        var slices = buildApp();
+        triggerOf(slices, "StartDraftApplication").ShouldBe((TriggerKind.Human, "Start Draft Application"));
+        triggerOf(slices, "ResumeDraftApplication").ShouldBe((TriggerKind.Human, "Draft Applications"));
+
+        // "Draft Applications" triggers Resume, so it is no longer a screen that triggers nothing
+        result.Callouts.ShouldNotContain(x => x.Code == ImportCalloutCodes.TriggerWithoutCommand);
+    }
+
+    [Fact]
+    public void a_screen_showing_an_outcome_gives_way_to_the_lanes_screen()
+    {
+        var result = import(DraftApplications);
+
+        triggerOf(buildApp(), "EditApplicationDetails").ShouldBe((TriggerKind.Human, "Draft Applications"));
+
+        var edit = result.Callouts.Single(x => x.Code == ImportCalloutCodes.TriggerInherited && x.Slice == "EditApplicationDetails");
+        edit.Message.ShouldStartWith(
+            "⚠ slice 'EditApplicationDetails': the screen right before, 'Dog No Longer Available', shows an outcome (an event follows it), "
+            + "not a trigger of command 'Edit Application Details', so it is triggered by 'Draft Applications'");
+    }
+
+    [Fact]
+    public void a_screen_showing_an_outcome_still_triggers_the_next_command_when_its_lane_has_no_other_screen()
+    {
+        // bobcat#891's shape: no screen before Submit, so the limit screen is the only screen Resubmit can come from
+        var result = import(LimitReached);
+
+        result.Import.Model.Slices.Single(x => x.Name == "ResubmitSameApplication").Trigger!.Label.ShouldBe("Application Limit Reached");
+        result.Callouts.ShouldNotContain(x => x.Code == ImportCalloutCodes.TriggerInherited);
+    }
+
+    [Fact]
+    public void a_screen_named_for_its_command_triggers_that_command_alone()
+    {
+        var result = import(
+            """
+            slices:
+              ResumingADraftApplication:
+                steps:
+                - t: Member/Start Draft Application
+                - c: Member/Start Draft Application
+                - e: Member/Draft Application Started
+                - c: Member/Resume Draft Application
+                - e: Member/Draft Application Resumed
+            """);
+
+        result.Import.Model.Slices.Single(x => x.Name == "StartDraftApplication").Trigger!.Label.ShouldBe("Start Draft Application");
+        result.Import.Model.Slices.Single(x => x.Name == "ResumeDraftApplication").Trigger.ShouldBeNull();
+    }
+
     // ---------------------------------------------------------------- bobcat#894
 
     private EventModelImportResult importAs(string yaml, string commandName)

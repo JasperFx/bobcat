@@ -776,6 +776,21 @@ the new stream takes it.
 **A swimlane is not a stream.** In `Admin / Volunteer approved`, `Admin` is who acts, not where the
 event is stored.
 
+**Which screen triggers a command** (bobcat#896). A command is triggered (`TriggerKind.Human`) by the screen
+right before it. A command with no screen right before it takes the last screen in its lane (the actor before
+the `/`) earlier in the chapter, and the import calls that guess out as `trigger-inherited`: in the report, in
+`--json`, and as a comment above the slice's declaration. Of two screens in a row, the first is carried on to the
+lane's later commands. Two kinds of screen are not carried on:
+
+- a screen named for the command it triggers, which is that command's own form;
+- a screen an event follows, which shows an earlier command's outcome. When the lane has an earlier screen, the next
+  command is triggered by that one instead; when it has none, by the outcome screen.
+
+A command that an event triggers is still an automation, and a screen in one lane never triggers another lane's
+command.
+
+<!-- JEREMY: why a lane's screen carries on to its later commands (one screen driving a pipeline of steps) -->
+
 ### A dcb.events Playground model {#dcb-playground}
 
 The import also reads a [dcb.events Playground](https://dcb.events/) model (`model/v10` JSON, the file the
@@ -1035,7 +1050,8 @@ Non-ASCII characters such as `⚠` and `—` arrive escaped (`\u26A0`), as any J
 | `orphan-event` | An event step no command precedes in its chapter (it comes first, or after a screen with no command between), that no example produces and no view consumes; not attached. `slice` is empty and `chapters` names the chapter | the board |
 | `event-attached-from-example` | An event step no command precedes was attached to the slice whose example acts with its command and expects the event | the board |
 | `orphan-exception` | An exception step with no command before it in its chapter; not attached. `slice` is empty and `chapters` names the chapter | the board |
-| `trigger-without-command` | A screen followed by no command before the next screen or the chapter's end; it triggers nothing. `slice` is empty and `chapters` names the chapter | the board |
+| `trigger-without-command` | A screen that triggers no command: no command comes after it in its chapter, or another screen followed it and no later command in its lane took it. `slice` is empty and `chapters` names the chapter | the board |
+| `trigger-inherited` | A command with no screen right before it is triggered by the last screen in its lane earlier in the chapter. `slice` names the command's slice and `chapters` the chapter | nothing, if the command is made from that screen; otherwise its `.TriggeredBy(…)` |
 | `merged-slice-declaration` | A re-import declared a new slice at the end of its chapter's definition | nothing; review it |
 | `merged-aggregate-declaration` | A slice merged in names an aggregate no definition declared, so it was declared beside it | nothing; review it |
 | `merged-type` | A re-import added a type the board names to an existing stub file | nothing; review it |

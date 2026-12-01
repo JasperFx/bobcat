@@ -53,8 +53,17 @@ public static class ImportCalloutCodes
     /// <summary>An exception step with no command before it in its chapter, so no slice to attach it to.</summary>
     public const string OrphanException = "orphan-exception";
 
-    /// <summary>A screen (trigger) followed by no command before the next screen or the chapter's end.</summary>
+    /// <summary>
+    /// A screen (trigger) that triggers no command: no command comes after it in its chapter, or another screen followed
+    /// it and no later command in its lane took it (bobcat#896).
+    /// </summary>
     public const string TriggerWithoutCommand = "trigger-without-command";
+
+    /// <summary>
+    /// A command with no screen right before it was triggered by the last screen in its lane (its actor) earlier in
+    /// the chapter (bobcat#896). <c>slice</c> names the command's slice and <c>chapters</c> the chapter.
+    /// </summary>
+    public const string TriggerInherited = "trigger-inherited";
 
     /// <summary>
     /// An event step no command precedes in its chapter (it comes first, or after a screen with no command between),

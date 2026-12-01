@@ -28,7 +28,10 @@ public sealed record EmlangImportResult(ImportedEventModel Model, IReadOnlyList<
 /// (until the next screen, command, or view) are its emitted events.</item>
 /// <item>A command with a <c>triggeredBy</c> prop — or a <c>System/</c> actor and no preceding
 /// screen — is an <c>Automation</c> slice (kind <c>MessageHandler</c>); anything else is a
-/// <c>Command</c> slice triggered by the last unconsumed screen (<c>Human</c>).</item>
+/// <c>Command</c> slice triggered by the last unconsumed screen (<c>Human</c>). A command with no
+/// screen of its own takes the last screen in its lane (its actor), called out as
+/// <c>trigger-inherited</c> (bobcat#896): a screen named for the command it triggers is that
+/// command's form, and a screen an event follows shows an outcome, so neither is carried on.</item>
 /// <item>A <c>v:</c> becomes a <c>View</c> slice for that read model; its sample-data props are
 /// kept as element hints.</item>
 /// <item>An <c>x:</c> becomes a prose hotspot on the open slice.</item>
@@ -111,6 +114,11 @@ public static class EmlangImport
         var callouts = AggregateInference.Apply(model, declared, aggregates, report, unimported);
 
         // After the aggregates, which reset each slice's callouts before writing their own
+        foreach (var inherited in shape.Where(x => x.Code == ImportCalloutCodes.TriggerInherited))
+        {
+            byName[inherited.Slice].Callouts.Add(inherited.Message);
+        }
+
         shape.AddRange(boardShape(model, report));
         return new EmlangImportResult(model, report) { Callouts = [.. callouts, .. shape], Board = board };
     }
@@ -144,6 +152,12 @@ public static class EmlangImport
     {
         var (model, byName, report, _) = context;
         string? pendingScreen = null;
+
+        // bobcat#896: the screen a lane's later commands are triggered by when no screen comes right before them
+        string? pendingActor = null;
+        var pendingShowsOutcome = false;
+        var laneScreens = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var carriedUnused = new List<string>();
         CuratedSlice? current = null;
         var touched = new List<CuratedSlice>();
 
@@ -165,8 +179,24 @@ public static class EmlangImport
             switch (step.Kind)
             {
                 case EmlangElementKind.Screen:
-                    if (pendingScreen is not null) triggerWithoutCommand(chapter, pendingScreen, report, shape);
+                    if (pendingScreen is not null)
+                    {
+                        // bobcat#896: the first of two screens in a row is carried to the lane's later commands; it
+                        // triggers nothing only if none takes it, or if it showed an outcome
+                        if (pendingShowsOutcome)
+                        {
+                            triggerWithoutCommand(chapter, pendingScreen, report, shape);
+                        }
+                        else
+                        {
+                            laneScreens[pendingActor!] = pendingScreen;
+                            if (!carriedUnused.Contains(pendingScreen)) carriedUnused.Add(pendingScreen);
+                        }
+                    }
+
                     pendingScreen = step.Label;
+                    pendingActor = step.Actor;
+                    pendingShowsOutcome = false;
                     current = null;
                     break;
 
@@ -178,17 +208,42 @@ public static class EmlangImport
                         context.Dropped.Add(new DroppedEvent(chapter, dropped, $"follows screen '{pendingScreen}' and no command"));
                     }
 
+                    // bobcat#896: a screen an event follows shows an earlier command's outcome, so the lane's own screen
+                    // wins over it; with none, it is still the next command's trigger
+                    var laneScreen = laneScreens.GetValueOrDefault(step.Actor);
+                    var outcome = pendingScreen is not null && pendingShowsOutcome && laneScreen is not null ? pendingScreen : null;
+                    var ownScreen = outcome is null ? pendingScreen : null;
+                    var inherited = ownScreen is null ? laneScreen : null;
+                    var triggeringEvent = unattached.Where(x => !afterScreen.Contains(x)).LastOrDefault()?.Label;
+
                     if (context.Foreign.TryGetValue(PascalName(step.Label), out var owner))
                     {
                         current = context.ForeignSlice(chapter, step, owner, "command");
                     }
                     else
                     {
-                        current = commandSlice(chapter, step, pendingScreen, unattached.LastOrDefault()?.Label, model, byName, report);
+                        var opened = !byName.ContainsKey(PascalName(step.Label));
+                        current = commandSlice(chapter, step, ownScreen, triggeringEvent, inherited, model, byName, report);
                         if (!touched.Contains(current)) touched.Add(current);
+
+                        if (opened && inherited is not null && current.Trigger is { Kind: "Human" } trigger && trigger.Label == inherited)
+                        {
+                            carriedUnused.Remove(inherited);
+                            triggerInherited(chapter, step, current, inherited, outcome, report, shape);
+                        }
+                    }
+
+                    // bobcat#896: the screen this command was triggered from carries on to the lane's later commands,
+                    // unless it is this command's own form (named for it) or showed an earlier command's outcome
+                    if (pendingScreen is not null && !pendingShowsOutcome
+                                                  && !PascalName(pendingScreen).Equals(PascalName(step.Label), StringComparison.Ordinal))
+                    {
+                        laneScreens[pendingActor!] = pendingScreen;
                     }
 
                     pendingScreen = null;
+                    pendingActor = null;
+                    pendingShowsOutcome = false;
                     unattached.Clear();
                     afterScreen.Clear();
                     break;
@@ -200,7 +255,12 @@ public static class EmlangImport
                     if (current is null)
                     {
                         unattached.Add(step);
-                        if (pendingScreen is not null) afterScreen.Add(step);
+                        if (pendingScreen is not null)
+                        {
+                            afterScreen.Add(step);
+                            pendingShowsOutcome = true;
+                        }
+
                         break;
                     }
 
@@ -243,9 +303,29 @@ public static class EmlangImport
             context.Dropped.Add(new DroppedEvent(chapter, step, "precedes any command"));
         }
 
-        if (pendingScreen is not null) triggerWithoutCommand(chapter, pendingScreen, report, shape);
+        // In board order: a screen carried and never taken came before the last one
+        foreach (var screen in carriedUnused) triggerWithoutCommand(chapter, screen, report, shape);
+        if (pendingScreen is not null && !carriedUnused.Contains(pendingScreen)) triggerWithoutCommand(chapter, pendingScreen, report, shape);
 
         return touched;
+    }
+
+    /// <summary>
+    /// bobcat#896: a command with no screen right before it was given the last screen in its lane. A guess, so the
+    /// review sees it: on the report, as a coded callout, and (once the aggregates are inferred) as a comment above the
+    /// slice's declaration.
+    /// </summary>
+    private static void triggerInherited(EmlangChapter chapter, EmlangStep step, CuratedSlice slice, string screen, string? outcome,
+        List<string> report, List<ImportCallout> shape)
+    {
+        var lane = step.Actor is { Length: > 0 } actor ? $" in lane '{actor}'" : "";
+        var before = outcome is null
+            ? "no screen comes right before"
+            : $"the screen right before, '{outcome}', shows an outcome (an event follows it), not a trigger of";
+        var message = $"⚠ slice '{slice.Name}': {before} command '{step.Label}', so it is triggered by "
+                      + $"'{screen}', the last screen{lane} in chapter '{chapter.Name}'. Check that the command is made from that screen.";
+        report.Add(message);
+        shape.Add(new ImportCallout(slice.Name, ImportCalloutCodes.TriggerInherited, [], message, null) { Chapters = [chapter.Name] });
     }
 
     private static void triggerWithoutCommand(EmlangChapter chapter, string screen, List<string> report, List<ImportCallout> shape)
@@ -283,7 +363,7 @@ public static class EmlangImport
     }
 
     private static CuratedSlice commandSlice(EmlangChapter chapter, EmlangStep step, string? pendingScreen,
-        string? triggeringEvent, ImportedEventModel model, Dictionary<string, CuratedSlice> byName, List<string> report)
+        string? triggeringEvent, string? laneScreen, ImportedEventModel model, Dictionary<string, CuratedSlice> byName, List<string> report)
     {
         var name = PascalName(step.Label);
         if (byName.TryGetValue(name, out var existing))
@@ -315,9 +395,9 @@ public static class EmlangImport
             Chapter = chapter.ChapterTitle,
             Trigger = isAutomation
                 ? new CuratedTrigger { Kind = "MessageHandler", Label = triggeredBy }
-                : pendingScreen is null
-                    ? null
-                    : new CuratedTrigger { Kind = "Human", Label = pendingScreen },
+                : (pendingScreen ?? laneScreen) is { } screen
+                    ? new CuratedTrigger { Kind = "Human", Label = screen }
+                    : null,
             Notes = note($"From chapter '{chapter.Name}', actor '{step.Actor}'.", step, chapter),
             Description = chapter.Description,
         };
