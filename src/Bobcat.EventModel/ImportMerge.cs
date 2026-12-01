@@ -1168,6 +1168,50 @@ public static class ImportMerge
 
     // ---------------------------------------------------------------- syntax helpers
 
+    /// <summary>The namespace a declaration is in, nested namespaces joined; empty for the global namespace.</summary>
+    public static string NamespaceOf(SyntaxNode node)
+        => string.Join(".", node.Ancestors().OfType<BaseNamespaceDeclarationSyntax>().Reverse().Select(x => x.Name.ToString()));
+
+    /// <summary>
+    /// bobcat#888: <paramref name="content"/> with a <c>using</c> added, after its last one, for each namespace in
+    /// <paramref name="elsewhere"/> (type name → the namespace it is declared in) that the file names a type of and
+    /// does not already reach: the file's own namespace, one enclosing it, or a <c>using</c> it has. A type the file
+    /// declares itself is its own. Unchanged when nothing is needed, or the file does not parse.
+    /// </summary>
+    public static string WithUsingsFor(string content, IReadOnlyDictionary<string, string> elsewhere)
+    {
+        if (elsewhere.Count == 0) return content;
+
+        var tree = TryParse(content, out _);
+        if (tree is null) return content;
+
+        var root = tree.GetCompilationUnitRoot();
+        var own = TopLevelTypes(root).Select(x => x.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
+        var fileNamespace = root.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>().FirstOrDefault()?.Name.ToString() ?? "";
+        var reached = root.Usings.Where(x => x.Alias is null && x.StaticKeyword.IsKind(SyntaxKind.None) && x.Name is not null)
+            .Select(x => x.Name!.ToString()).ToHashSet(StringComparer.Ordinal);
+
+        bool reaches(string ns) => ns.Length == 0 || reached.Contains(ns) || fileNamespace == ns
+                                   || fileNamespace.StartsWith(ns + ".", StringComparison.Ordinal);
+
+        var needed = root.DescendantTokens()
+            .Where(x => x.IsKind(SyntaxKind.IdentifierToken) && !own.Contains(x.ValueText))
+            .Select(x => elsewhere.GetValueOrDefault(x.ValueText))
+            .OfType<string>()
+            .Where(x => !reaches(x))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (needed.Count == 0) return content;
+
+        var newline = newlineOf(content);
+        var lines = string.Concat(needed.Select(x => $"using {x};{newline}"));
+        if (root.Usings.Count > 0) return content.Insert(root.Usings.Last().FullSpan.End, lines);
+
+        var first = root.Members.FirstOrDefault()?.GetFirstToken();
+        return first is { } token ? content.Insert(token.SpanStart, lines + newline) : content;
+    }
+
     /// <summary>The types declared directly in the file or its namespaces — not nested in another type.</summary>
     public static IEnumerable<BaseTypeDeclarationSyntax> TopLevelTypes(CompilationUnitSyntax root)
     {

@@ -22,6 +22,13 @@ public sealed class ImportFileWriter(bool force)
 {
     private readonly Dictionary<string, SourceIndex> _indexes = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// bobcat#888: a type the board names whose one declaration in the project is in another namespace than the
+    /// file the import would have written it to (another chapter's), by name. A file written or merged here that
+    /// names one gets a <c>using</c> for that namespace.
+    /// </summary>
+    private readonly Dictionary<string, string> _elsewhere = new(StringComparer.Ordinal);
+
     /// <summary>Every file touched, and how.</summary>
     public List<ImportedFile> Files { get; } = [];
 
@@ -43,14 +50,22 @@ public sealed class ImportFileWriter(bool force)
     public ImportWriteCounts WriteStubs(string directory, IEnumerable<GeneratedFile> files)
     {
         var index = IndexOf(directory);
-        return writeEach(directory, files, (file, path, relative) =>
+        var generated = files.ToList();
+        if (!force) noteDeclaredElsewhere(generated, index);
+
+        return writeEach(directory, generated, (file, path, relative) =>
         {
             if (!File.Exists(path))
             {
                 var content = ImportMerge.WithoutDeclaredTypes(file.Content, index, out var skipped);
                 foreach (var (type, other) in skipped)
                 {
-                    Lines.Add($"Left {type} out of {relative}: {Path.GetRelativePath(directory, other)} already declares it.");
+                    var line = $"Left {type} out of {relative}: {Path.GetRelativePath(directory, other)} already declares it.";
+                    Lines.Add(line);
+                    Callouts.Add(new ImportCallout("", ImportCalloutCodes.TypeDeclaredElsewhere, [], line, null)
+                    {
+                        File = other, Type = type,
+                    });
                 }
 
                 return content is null ? Outcome.Skipped : write(path, content, index);
@@ -88,7 +103,16 @@ public sealed class ImportFileWriter(bool force)
             if (!File.Exists(path))
             {
                 var content = ImportMerge.WithoutDeclaredSlices(file.Content, index, out var skipped);
-                foreach (var slice in skipped) Lines.Add($"Left slice {slice} out of {relative}: another definition already declares it.");
+                foreach (var slice in skipped)
+                {
+                    var line = $"Left slice {slice} out of {relative}: another definition already declares it.";
+                    Lines.Add(line);
+                    Callouts.Add(new ImportCallout(slice, ImportCalloutCodes.SliceDeclaredElsewhere, [], line, null)
+                    {
+                        File = index.FilesDeclaringSlice(slice).FirstOrDefault(),
+                    });
+                }
+
                 return content is null ? Outcome.Skipped : write(path, content, index);
             }
 
@@ -159,8 +183,32 @@ public sealed class ImportFileWriter(bool force)
         return new ImportWriteCounts(written, merged, kept);
     }
 
-    private static Outcome write(string path, string content, SourceIndex index)
+    /// <summary>
+    /// bobcat#888: before anything is written, every type the import generates that the project already declares,
+    /// but only in another namespace than the generated file's, so the files that name it can <c>using</c> it.
+    /// </summary>
+    private void noteDeclaredElsewhere(IEnumerable<GeneratedFile> files, SourceIndex index)
     {
+        foreach (var file in files)
+        {
+            var root = CSharpSyntaxTree.ParseText(file.Content, ImportMerge.Parse).GetCompilationUnitRoot();
+            foreach (var type in ImportMerge.TopLevelTypes(root))
+            {
+                var name = type.Identifier.ValueText;
+                var declared = index.TypesNamed(name);
+                if (declared.Count == 0) continue;
+
+                var namespaces = declared.Select(x => ImportMerge.NamespaceOf(x.Declaration)).Distinct(StringComparer.Ordinal).ToList();
+                if (namespaces.Contains(ImportMerge.NamespaceOf(type), StringComparer.Ordinal) || namespaces.Count != 1) continue;
+
+                _elsewhere.TryAdd(name, namespaces[0]);
+            }
+        }
+    }
+
+    private Outcome write(string path, string content, SourceIndex index)
+    {
+        content = ImportMerge.WithUsingsFor(content, _elsewhere);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, content); // UTF-8 without a BOM
         index.Update(path, content);
@@ -172,8 +220,9 @@ public sealed class ImportFileWriter(bool force)
         Callouts.AddRange(result.Callouts);
         if (result.Content is null) return Outcome.Kept;
 
-        File.WriteAllText(path, result.Content);
-        index.Update(path, result.Content);
+        var content = ImportMerge.WithUsingsFor(result.Content, _elsewhere);
+        File.WriteAllText(path, content);
+        index.Update(path, content);
         Files.Add(new ImportedFile(path, "merge"));
         Lines.Add(result.Description is { } description
             ? $"Added {description} to {relative}."

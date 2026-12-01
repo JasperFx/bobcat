@@ -259,6 +259,16 @@ public static class CSharpModelWriter
                 return (IReadOnlyList<StubField>)[new StubField("Id", DefaultIdType(model, x, ids)) { Identity = true }, .. named];
             }
 
+            // wolverine#6075: a command with no Id addresses each stream it decides against by that stream's
+            // {Aggregate}Id, so a member of that name the board already gives it IS its identity, and the shape says so
+            if (named.All(f => f.Name != "Id"))
+            {
+                var streamIdNames = model.Slices.Where(s => Identifiers.Sanitize(s.Command ?? "") == x)
+                    .SelectMany(s => s.Aggregates).Select(a => Identifiers.Sanitize(a ?? "") + "Id").Where(n => n.Length > 2)
+                    .ToHashSet(StringComparer.Ordinal);
+                named = named.Select(f => !f.Identity && streamIdNames.Contains(f.Name) ? f with { Identity = true } : f).ToList();
+            }
+
             // An Id a specification added comes first too, where a reader looks for the identity
             return named.FirstOrDefault(f => f.Name == "Id") is { } id ? [id, .. named.Where(f => f != id)] : named;
         }, StringComparer.Ordinal);

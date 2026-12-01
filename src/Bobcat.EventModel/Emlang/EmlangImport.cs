@@ -79,17 +79,24 @@ public static class EmlangImport
         var report = new List<string>();
         var byName = new Dictionary<string, CuratedSlice>(StringComparer.Ordinal);
 
+        // bobcat#890: a whole import folds a command or view several chapters repeat into the slice of the first
+        // chapter that names it, so a slice whose first chapter was left out is that chapter's, not this import's
+        var context = new Segmentation(model, byName, report, foreignSlices(whole, board));
+
         var shape = new List<ImportCallout>();
         var touched = new Dictionary<EmlangChapter, List<CuratedSlice>>();
         foreach (var chapter in board.Chapters)
         {
-            touched[chapter] = segmentChapter(chapter, model, byName, report, shape);
+            touched[chapter] = segmentChapter(chapter, context, shape);
         }
 
         foreach (var chapter in board.Chapters)
         {
-            attachTests(chapter, touched[chapter], byName, report);
+            attachTests(chapter, touched[chapter], context);
         }
+
+        shape.AddRange(foreignCallouts(context));
+        shape.AddRange(placeDroppedEvents(context));
 
         report.Add($"{model.Slices.Count} slice(s) from {board.Chapters.Count} chapter(s).");
 
@@ -133,9 +140,9 @@ public static class EmlangImport
 
     /// <returns>Every slice the chapter opened or folded into, in order.</returns>
     /// <param name="shape">Where the board's own gaps are called out (bobcat#847): a screen no command follows, an exception no command precedes.</param>
-    private static List<CuratedSlice> segmentChapter(EmlangChapter chapter, ImportedEventModel model,
-        Dictionary<string, CuratedSlice> byName, List<string> report, List<ImportCallout> shape)
+    private static List<CuratedSlice> segmentChapter(EmlangChapter chapter, Segmentation context, List<ImportCallout> shape)
     {
+        var (model, byName, report, _) = context;
         string? pendingScreen = null;
         CuratedSlice? current = null;
         var touched = new List<CuratedSlice>();
@@ -144,6 +151,9 @@ public static class EmlangImport
         // next command is an automation triggered by the last of them (a processor slice), or the
         // next view folds them; only what neither takes is reported, at the chapter's end.
         var unattached = new List<EmlangStep>();
+
+        // bobcat#891: the unattached events that came after the pending screen, which no command takes as its trigger
+        var afterScreen = new List<EmlangStep>();
 
         // Issue #297: the events a view folds are the `e:` steps since the chapter start or the
         // last `v:`. The segmentation already used that run to decide a `v:` opens a View slice;
@@ -161,10 +171,26 @@ public static class EmlangImport
                     break;
 
                 case EmlangElementKind.Command:
-                    current = commandSlice(chapter, step, pendingScreen, unattached.LastOrDefault()?.Label, model, byName, report);
-                    if (!touched.Contains(current)) touched.Add(current);
+                    // bobcat#891: an event after the screen that triggers this command is no trigger of it, and
+                    // nothing else has taken it. Where it goes is settled once the examples are attached
+                    foreach (var dropped in unattached.Where(x => afterScreen.Contains(x)))
+                    {
+                        context.Dropped.Add(new DroppedEvent(chapter, dropped, $"follows screen '{pendingScreen}' and no command"));
+                    }
+
+                    if (context.Foreign.TryGetValue(PascalName(step.Label), out var owner))
+                    {
+                        current = context.ForeignSlice(chapter, step, owner, "command");
+                    }
+                    else
+                    {
+                        current = commandSlice(chapter, step, pendingScreen, unattached.LastOrDefault()?.Label, model, byName, report);
+                        if (!touched.Contains(current)) touched.Add(current);
+                    }
+
                     pendingScreen = null;
                     unattached.Clear();
+                    afterScreen.Clear();
                     break;
 
                 case EmlangElementKind.Event:
@@ -174,6 +200,7 @@ public static class EmlangImport
                     if (current is null)
                     {
                         unattached.Add(step);
+                        if (pendingScreen is not null) afterScreen.Add(step);
                         break;
                     }
 
@@ -181,10 +208,19 @@ public static class EmlangImport
                     break;
 
                 case EmlangElementKind.View:
-                    var view = viewSlice(chapter, step, pendingViewInputs, model, byName, report);
-                    if (!touched.Contains(view)) touched.Add(view);
+                    if (context.Foreign.TryGetValue(PascalName(step.Label), out var viewOwner))
+                    {
+                        context.ForeignSlice(chapter, step, viewOwner, "view");
+                    }
+                    else
+                    {
+                        var view = viewSlice(chapter, step, pendingViewInputs, model, byName, report);
+                        if (!touched.Contains(view)) touched.Add(view);
+                    }
+
                     pendingViewInputs = new List<string>();
                     unattached.Clear();
+                    afterScreen.Clear();
                     current = null;
                     break;
 
@@ -204,7 +240,7 @@ public static class EmlangImport
 
         foreach (var step in unattached)
         {
-            report.Add($"⚠ chapter '{chapter.Name}': event '{step.Label}' precedes any command — not attached to a slice.");
+            context.Dropped.Add(new DroppedEvent(chapter, step, "precedes any command"));
         }
 
         if (pendingScreen is not null) triggerWithoutCommand(chapter, pendingScreen, report, shape);
@@ -457,13 +493,23 @@ public static class EmlangImport
         return text + "\n" + string.Join("\n", lines);
     }
 
-    private static void attachTests(EmlangChapter chapter, List<CuratedSlice> touched,
-        Dictionary<string, CuratedSlice> byName, List<string> report)
+    private static void attachTests(EmlangChapter chapter, List<CuratedSlice> touched, Segmentation context)
     {
+        var (_, byName, report, _) = context;
         foreach (var test in chapter.Tests)
         {
             var command = test.When.FirstOrDefault(x => x.Kind == EmlangElementKind.Command);
             var readModel = test.Then.FirstOrDefault(x => x.Kind == EmlangElementKind.View);
+
+            // bobcat#890: an example of a slice another chapter, not imported here, declares stays that chapter's
+            var foreignName = command is not null ? PascalName(command.Label) : readModel is not null ? PascalName(readModel.Label) : null;
+            if (foreignName is not null && !byName.ContainsKey(foreignName) && context.Skipped.TryGetValue(foreignName, out var skipped))
+            {
+                skipped.Examples.Add(ProjectedSpecNaming.ExampleScenarioTitle(test.Name));
+                report.Add($"chapter '{chapter.Name}': test '{test.Name}' is an example of slice '{foreignName}', which chapter "
+                           + $"'{skipped.Owner}' declares and was not imported — not attached.");
+                continue;
+            }
 
             var target = command is not null
                 ? byName.GetValueOrDefault(PascalName(command.Label))
@@ -561,6 +607,134 @@ public static class EmlangImport
         EmlangElementKind.Error => new CuratedThen { ValidationFails = reference.Label },
         _ => new CuratedThen { Event = PascalName(reference.Label), With = values(reference) },
     };
+
+    /// <summary>What the chapters' segmentation shares (bobcat#890, #891).</summary>
+    private sealed record Segmentation(ImportedEventModel Model, Dictionary<string, CuratedSlice> ByName, List<string> Report,
+        IReadOnlyDictionary<string, string> Foreign)
+    {
+        /// <summary>The slices another chapter declares, by name, that an imported chapter repeats.</summary>
+        public Dictionary<string, SkippedSlice> Skipped { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Events no slice took during segmentation, in board order.</summary>
+        public List<DroppedEvent> Dropped { get; } = [];
+
+        /// <summary>
+        /// A detached slice for a command or view another chapter declares: what follows it in this chapter (its
+        /// events) goes to it and nowhere, as a whole import folds it into the other chapter's slice.
+        /// </summary>
+        public CuratedSlice ForeignSlice(EmlangChapter chapter, EmlangStep step, string owner, string kind)
+        {
+            var name = PascalName(step.Label);
+            if (!Skipped.TryGetValue(name, out var skipped))
+            {
+                Skipped[name] = skipped = new SkippedSlice(name, owner, new CuratedSlice { Name = name, Command = kind == "command" ? name : null });
+            }
+
+            if (!skipped.Chapters.Contains(chapter.Name)) skipped.Chapters.Add(chapter.Name);
+            Report.Add($"chapter '{chapter.Name}': {kind} '{step.Label}' is slice '{name}' of chapter '{owner}', which was not imported — "
+                       + "not imported here.");
+            return skipped.Slice;
+        }
+    }
+
+    /// <summary>A slice an imported chapter repeats from <paramref name="Owner"/>, a chapter left out (bobcat#890).</summary>
+    private sealed record SkippedSlice(string Name, string Owner, CuratedSlice Slice)
+    {
+        public List<string> Chapters { get; } = [];
+        public List<string> Examples { get; } = [];
+    }
+
+    /// <summary>An event no slice took while its chapter was segmented (bobcat#891), and why.</summary>
+    private sealed record DroppedEvent(EmlangChapter Chapter, EmlangStep Step, string Why);
+
+    /// <summary>
+    /// bobcat#890: every command or view name whose first chapter on the whole board, the one a whole import folds it
+    /// into, is not among the chapters imported, with that chapter's title.
+    /// </summary>
+    private static Dictionary<string, string> foreignSlices(EmlangBoard whole, EmlangBoard imported)
+    {
+        var foreign = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (ReferenceEquals(whole, imported)) return foreign;
+
+        var owners = new Dictionary<string, EmlangChapter>(StringComparer.Ordinal);
+        foreach (var chapter in whole.Chapters)
+        {
+            foreach (var step in chapter.Steps.Where(x => x.Kind is EmlangElementKind.Command or EmlangElementKind.View))
+            {
+                owners.TryAdd(PascalName(step.Label), chapter);
+            }
+        }
+
+        foreach (var (name, owner) in owners.Where(x => !imported.Chapters.Contains(x.Value)))
+        {
+            foreign[name] = owner.ChapterTitle;
+        }
+
+        return foreign;
+    }
+
+    private static IEnumerable<ImportCallout> foreignCallouts(Segmentation context)
+    {
+        foreach (var skipped in context.Skipped.Values)
+        {
+            var message = $"⚠ slice '{skipped.Name}' is chapter '{skipped.Owner}'s, which was not imported; chapter(s) "
+                          + $"{string.Join(", ", skipped.Chapters.Select(x => $"'{x}'"))} repeat it, so it was not imported here. "
+                          + $"Import '{skipped.Owner}' to declare it.";
+            yield return new ImportCallout(skipped.Name, ImportCalloutCodes.SliceFromUnimportedChapter, [], message, null)
+            {
+                Events = skipped.Slice.Events.ToList(),
+                Examples = skipped.Examples,
+                Chapters = [skipped.Owner],
+            };
+        }
+    }
+
+    /// <summary>
+    /// bobcat#891: an event no slice took is attached to the slices whose examples produce it (an example acting with
+    /// the slice's command expects it), and reported, with a code, when none does and no view consumes it.
+    /// </summary>
+    private static IEnumerable<ImportCallout> placeDroppedEvents(Segmentation context)
+    {
+        var (model, _, report, _) = context;
+        var callouts = new List<ImportCallout>();
+        var placed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var dropped in context.Dropped)
+        {
+            var name = PascalName(dropped.Step.Label);
+            var chapter = dropped.Chapter.Name;
+            if (model.Slices.Any(x => x.Events.Contains(name)) && !placed.Contains(name)) continue;
+
+            var producers = model.Slices
+                .Select(x => (Slice: x, Examples: (x.Specifications?.Scenarios ?? [])
+                    .Where(e => e.When is not null && e.Then.Any(t => t.Event == name)).Select(e => e.Name).ToList()))
+                .Where(x => x.Examples.Count > 0)
+                .ToList();
+
+            foreach (var (slice, examples) in producers)
+            {
+                if (slice.Events.Contains(name)) continue;
+
+                addEvent(slice, dropped.Step);
+                placed.Add(name);
+                var message = $"chapter '{chapter}': event '{dropped.Step.Label}' {dropped.Why}; attached to slice '{slice.Name}', "
+                              + $"whose example{(examples.Count == 1 ? "" : "s")} {string.Join(", ", examples.Select(x => $"'{x}'"))} produce{(examples.Count == 1 ? "s" : "")} it.";
+                report.Add(message);
+                callouts.Add(new ImportCallout(slice.Name, ImportCalloutCodes.EventAttachedFromExample, [], message, null)
+                {
+                    Events = [name], Examples = examples, Chapters = [chapter],
+                });
+            }
+
+            if (producers.Count > 0 || placed.Contains(name)) continue;
+            if (model.Slices.Any(x => x.ConsumedEvents.Contains(name))) continue;
+
+            var orphan = $"⚠ chapter '{chapter}': event '{dropped.Step.Label}' {dropped.Why} — not attached to a slice.";
+            report.Add(orphan);
+            callouts.Add(new ImportCallout("", ImportCalloutCodes.OrphanEvent, [], orphan, null) { Events = [name], Chapters = [chapter] });
+        }
+
+        return callouts;
+    }
 
     /// <summary>
     /// The board's naming rule: runs of letters/digits from the display label, first character

@@ -33,6 +33,13 @@ public static class ImportCalloutCodes
     /// <summary>No aggregate could be declared or inferred for the command.</summary>
     public const string MissingAggregate = "missing-aggregate";
 
+    /// <summary>
+    /// <c>--aggregate Slice=Type</c> says the slice decides against a stream its examples alone would have it start
+    /// (no example gives it an earlier event there). The override wins, so the slice appends (bobcat#889);
+    /// <c>--starts-stream Slice=Type</c> says it starts the stream instead.
+    /// </summary>
+    public const string StreamStartOverridden = "stream-start-overridden";
+
     // The board's own shape (bobcat#847): the Emlang Project's lint rules, under the same names, so a board
     // that `emlang lint` would warn about is called out by the import that reads it. None has a flag:
     // each is settled on the board.
@@ -48,6 +55,26 @@ public static class ImportCalloutCodes
 
     /// <summary>A screen (trigger) followed by no command before the next screen or the chapter's end.</summary>
     public const string TriggerWithoutCommand = "trigger-without-command";
+
+    /// <summary>
+    /// An event step no command precedes in its chapter (it comes first, or after a screen with no command between),
+    /// no example produces and no view consumes, so no slice to attach it to (bobcat#891). <c>slice</c> is empty and
+    /// <c>chapters</c> names the chapter.
+    /// </summary>
+    public const string OrphanEvent = "orphan-event";
+
+    /// <summary>
+    /// An event step no command precedes in its chapter was attached to the slice whose example produces it: the
+    /// example acts with the slice's command and expects the event (bobcat#891). Settled on the board.
+    /// </summary>
+    public const string EventAttachedFromExample = "event-attached-from-example";
+
+    /// <summary>
+    /// <c>--chapter</c> left out the chapter that first names a command or view an imported chapter repeats. A whole
+    /// import folds the repeat into that chapter's slice, so it was not imported here (bobcat#890); <c>chapters</c>
+    /// names the chapter that declares it. Import that chapter to declare it.
+    /// </summary>
+    public const string SliceFromUnimportedChapter = "slice-from-unimported-chapter";
 
     // The spec project and the application it runs against (bobcat: import writes the spec project).
     // These are about the project, not a slice, so their Slice is empty and File names what they are about.
@@ -171,6 +198,20 @@ public static class ImportCalloutCodes
     /// declared by hand. Report only: nothing is ever removed.
     /// </summary>
     public const string SliceRemovedOnBoard = "slice-removed-on-board";
+
+    /// <summary>
+    /// A type the board names was left out of the stub file the import wrote, because another file in the project
+    /// already declares it (bobcat#888). <see cref="ImportCallout.Type"/> names it and <see cref="ImportCallout.File"/>
+    /// the file that declares it. When that declaration is in another namespace, such as another chapter's, the files
+    /// the import writes that name the type get a <c>using</c> for it.
+    /// </summary>
+    public const string TypeDeclaredElsewhere = "type-declared-elsewhere";
+
+    /// <summary>
+    /// A slice was left out of the definition the import wrote, because another definition in the project already
+    /// declares it. <see cref="ImportCallout.File"/> names that definition's file.
+    /// </summary>
+    public const string SliceDeclaredElsewhere = "slice-declared-elsewhere";
 
     /// <summary>An existing file does not parse, so nothing was merged into it.</summary>
     public const string MergeSkippedUnparseable = "merge-skipped-unparseable";

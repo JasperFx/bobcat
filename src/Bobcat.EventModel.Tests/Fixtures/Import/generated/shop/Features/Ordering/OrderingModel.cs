@@ -55,11 +55,11 @@ public class OrderingModel : EventModelDefinition
             .Field("Id").OfType<OrderId>().Identity();
 
         model.Shape<PlaceOrder>()
-            .Field("OrderId").OfType<OrderId>()
+            .Field("OrderId").OfType<OrderId>().Identity()
             .Field("Total").OfType<decimal>();
 
         model.Shape<CancelOrder>()
-            .Field("OrderId").OfType<OrderId>();
+            .Field("OrderId").OfType<OrderId>().Identity();
 
         model.Shape<OrderPlaced>()
             .Field("OrderId").OfType<OrderId>();

@@ -235,12 +235,28 @@ public static class AggregateInference
         if (overrides.Count > 0)
         {
             // Said outright, so it wins. With --starts-stream, exactly that stream is started and the
-            // --aggregate ones are decided against; with --aggregate alone, exactly those, the first
-            // started when the examples say so
+            // --aggregate ones are decided against; with --aggregate alone, exactly those are decided
+            // against, whatever the examples say (bobcat#889: --starts-stream is the flag for a start)
             var overridden = overrides.Where(x => !x.StartsStream).Select(x => Name(x.Aggregate)).ToList();
             var startsOverridden = overrides.FirstOrDefault(x => x.StartsStream) is { } starting
                 ? Name(starting.Aggregate)
-                : overridden.Count > 0 && slice.StartsStream == overridden[0] ? overridden[0] : null;
+                : null;
+
+            // The examples alone would have started a stream the slice is now said to decide against
+            if (startsOverridden is null && slice.StartsStream is { } inferredStart && overridden.Contains(inferredStart))
+            {
+                var stream = streams.ByName(inferredStart);
+                var message = $"⚠ --aggregate {slice.Name}={inferredStart}: decides against {inferredStart}, though no example gives it an earlier "
+                              + $"{inferredStart} event, which would make it start the stream. If it starts the stream, import with "
+                              + $"--starts-stream {slice.Name}={inferredStart}.";
+                // In the report and --json only: the definition says what was decided, not a guess
+                context.Callouts.Add(new ImportCallout(slice.Name, ImportCalloutCodes.StreamStartOverridden, [inferredStart], message,
+                    $"--starts-stream {slice.Name}={inferredStart}")
+                {
+                    Events = stream is null ? [] : eventsOf(stream), Examples = scenarios.Select(x => x.Name).ToList()
+                });
+                report.Add($"⚠ slice '{slice.Name}': {message[2..]}");
+            }
 
             slice.Aggregates.Clear();
             slice.StartsStream = startsOverridden;

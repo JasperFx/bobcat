@@ -964,6 +964,10 @@ bobcat import-event-model board.yaml --aggregate ConfirmAppointment=Booking Acce
 `--aggregate` overrides are then the aggregates it decides against besides, and what its examples
 give first is never joined to the stream it starts.
 
+`--aggregate` alone means the slice decides against (appends to) that aggregate's stream, even when no example
+gives it an earlier event there (bobcat#889). When the examples alone would have made it start that stream, the
+import says so with a `stream-start-overridden` callout whose `override` is the `--starts-stream` flag.
+
 **Import part of a board with `--chapter`.** `--chapter Volunteering Booking`
 imports only those chapters. The rest of the board is still read, as evidence. When the only events
 an example gives before a command acts come from a chapter you left out, nothing imported shows the
@@ -974,6 +978,11 @@ stream existing first, so the command may well start it. The import asks:
 ```
 
 The same question is asked, without a chapter name, when no slice on the board emits the event.
+
+A command or view an imported chapter repeats from a chapter left out belongs to the chapter that names it first on
+the board, as it does in a whole import (bobcat#890). It is not imported, nor are the events that follow it there and
+the examples that act with it; a `slice-from-unimported-chapter` callout names the slice, the chapter that declares it
+(`chapters`) and those events and examples.
 
 **`--json` for tooling** (bobcat#454). With `--json`, the files are written as usual but stdout carries
 nothing but JSON: every callout, the text report, and every file, marked `write`, `merge` or `kept`. Each
@@ -1016,6 +1025,10 @@ Non-ASCII characters such as `⚠` and `—` arrive escaped (`\u26A0`), as any J
 | `strong-typed-id-name-taken` | `--strong-typed-ids` was asked for and the board already names a type `{Aggregate}Id`, so that aggregate keeps a primitive identity | rename the board's element |
 | `command-without-event` | The command slice emits no event and raises no exception, so nothing on the board says what it does. The Emlang Project's lint rule of the same name | the board |
 | `view-without-event` | No event precedes the view's read model in any chapter, so the view consumes nothing. The same lint rule | the board |
+| `stream-start-overridden` | `--aggregate` says the slice decides against a stream its examples alone would have it start. The slice appends | `--starts-stream Slice=Type`, if it starts the stream |
+| `slice-from-unimported-chapter` | `--chapter` left out the chapter that first names a command or view an imported chapter repeats, so it was not imported here. `chapters` names that chapter | import that chapter |
+| `orphan-event` | An event step no command precedes in its chapter (it comes first, or after a screen with no command between), that no example produces and no view consumes; not attached. `slice` is empty and `chapters` names the chapter | the board |
+| `event-attached-from-example` | An event step no command precedes was attached to the slice whose example acts with its command and expects the event | the board |
 | `orphan-exception` | An exception step with no command before it in its chapter; not attached. `slice` is empty and `chapters` names the chapter | the board |
 | `trigger-without-command` | A screen followed by no command before the next screen or the chapter's end; it triggers nothing. `slice` is empty and `chapters` names the chapter | the board |
 | `merged-slice-declaration` | A re-import declared a new slice at the end of its chapter's definition | nothing; review it |
@@ -1033,6 +1046,8 @@ Non-ASCII characters such as `⚠` and `—` arrive escaped (`\u26A0`), as any J
 | `slice-pattern-differs` | The board's pattern for an existing slice isn't what its declaration says. Nothing was changed | the `fix`, if the board is right |
 | `slice-role-removed-on-board` | A declaration says a role the board doesn't give the slice. Nothing was removed | the `fix`, if the board is right; nothing, if you added the role by hand |
 | `slice-removed-on-board` | A definition declares a slice the board doesn't have. Nothing was removed | the `fix`, if the board is right; nothing, if you declared the slice by hand |
+| `type-declared-elsewhere` | A type the board names was left out of a new stub file because another file already declares it. `type` names it and `file` the file that declares it; files that name it get a `using` for that file's namespace | nothing |
+| `slice-declared-elsewhere` | A slice was left out of a new definition because another definition already declares it. `file` names that definition | nothing |
 | `merge-skipped-unparseable` | An existing file does not parse, so nothing was merged into it | fix the file and import again |
 | `merge-skipped-no-insertion-point` | The namespace, definition class, `Configure` method or feature class to insert into is not in the file | add it by hand |
 | `merge-skipped-ambiguous` | More than one place could take the addition, so none was chosen | add it by hand |
@@ -1082,11 +1097,14 @@ with (jasperfx#1004):
 
 <<< ../src/Bobcat.EventModel.Tests/Fixtures/Import/generated/shop/Features/Ordering/OrderingModel.cs#identified-by{cs}
 
-Three things worth knowing:
+Four things worth knowing:
 
 - **The name is the requirement.** Marten treats a type as a strong-typed identity only when its name
   ends in `Id` (case sensitive), so `{Aggregate}Id` is not a style choice. The struct wraps what the
   stream's id would otherwise have been — a `Guid`, or a `string` for a natural key.
+- **A command addressed by its `{Aggregate}Id` is marked so.** A command with no `Id` whose board fields include the
+  `{Aggregate}Id` of a stream it decides against has that member written `.Identity()` on its `model.Shape<T>()`
+  (in the `shop.yaml` import, `PlaceOrder`'s and `CancelOrder`'s `OrderId`; wolverine#6075).
 - **A read model projected from the stream is keyed by the same type.** A single-stream projection's
   document id must *be* the stream's identity type, so `OrderSummary(OrderId Id)` is correctness, not
   tidiness.
@@ -1165,7 +1183,9 @@ does exist gets what the board has and the file lacks, and nothing in it is chan
 
 - **The whole directory is checked, not just the file.** A type or slice you moved to
   another file is found there and never declared twice. A type a new stub file would declare is
-  left out of it when another file already declares it.
+  left out of it when another file already declares it, with a `type-declared-elsewhere` callout (a slice left out of a
+  new definition the same way is `slice-declared-elsewhere`). When that declaration is in another namespace, such as
+  another chapter's, each file the import writes or merges that names the type gets a `using` for it (bobcat#888).
 - **Roslyn finds the insertion point; the edit is a text insertion.** Every byte you wrote stays
   where it was, whatever your formatting. A file that doesn't parse, a missing class or namespace,
   or more than one candidate is skipped with a `merge-skipped-*` callout. Nothing is forced.
