@@ -734,6 +734,11 @@ one of the boards whose import `ImportFixtureTests` keeps. The C# on this page i
 
 Pass `--out` the application project's directory; everything lands under it.
 
+**Each file's first line names the command that wrote it**: `` // Imported from … by `bobcat import-event-model`. ``
+A tool that runs the import through `Bobcat.EventModel` names itself with `EventModelImportOptions.CommandName`
+(bobcat#894), so a file critterstack wrote says `critterstack import-event-model`. A re-import recognises the
+definitions it wrote whichever command the header names.
+
 ### The stubs: one file per slice, a folder per chapter
 
 Each slice gets `Features/{Chapter}/{Slice}.cs`, in the namespace `{Namespace}.{Chapter}`. The chapter

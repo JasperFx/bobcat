@@ -17,7 +17,15 @@ public sealed record EventModelImportOptions(
     IReadOnlyList<string>? Chapters = null,
     bool SingleDefinition = false,
     bool StrongTypedIds = false,
-    bool Force = false);
+    bool Force = false)
+{
+    /// <summary>
+    /// The command named in the header of every file the import writes (bobcat#894), so a file says which tool wrote
+    /// it: <c>critterstack import-event-model</c> when critterstack runs the import. <see cref="CSharpModelWriter.DefaultCommandName"/>
+    /// when not set. A re-import recognises its own files whichever command wrote them.
+    /// </summary>
+    public string CommandName { get; init; } = CSharpModelWriter.DefaultCommandName;
+}
 
 /// <summary>Everything one import decided and wrote, for the command's report and its <c>--json</c>.</summary>
 public sealed record EventModelImportResult(
@@ -151,7 +159,7 @@ public static class EventModelImport
             ? StrongTypedIds.For(result.Model, CSharpModelWriter.StubNames(result.Model))
             : StrongTypedIds.None;
 
-        var generated = CSharpModelWriter.Write(result.Model, ns, null, perChapter: !options.SingleDefinition, identities);
+        var generated = CSharpModelWriter.Write(result.Model, ns, null, perChapter: !options.SingleDefinition, identities, options.CommandName);
 
         Directory.CreateDirectory(outDirectory);
 

@@ -1424,8 +1424,11 @@ public sealed class SourceIndex
         public IReadOnlyList<string> Shapes { get; init; } = [];
     }
 
-    /// <summary>The header the import writes atop a definition, which marks it as the import's own.</summary>
-    internal const string ImportHeader = "by `bobcat import-event-model`";
+    /// <summary>
+    /// The header the import writes atop a definition, which marks it as the import's own: <c>// Imported from an
+    /// eventmodelers.ai board by `…`.</c>, whichever command it names (bobcat#894).
+    /// </summary>
+    internal const string ImportHeader = "// Imported from an eventmodelers.ai board by `";
 
     /// <summary>Index every <c>.cs</c> file under <paramref name="directory"/>.</summary>
     public static SourceIndex Scan(string directory)

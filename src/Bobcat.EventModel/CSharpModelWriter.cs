@@ -146,7 +146,22 @@ public static class CSharpModelWriter
     /// </param>
     public static Output Write(ImportedEventModel model, string? namespaceName, StubAdditions? additions, bool perChapter,
         StrongTypedIds identities)
+        => Write(model, namespaceName, additions, perChapter, identities, DefaultCommandName);
+
+    /// <summary>The command the files' headers name when the caller names none (bobcat#894).</summary>
+    public const string DefaultCommandName = "bobcat import-event-model";
+
+    /// <inheritdoc cref="Write(ImportedEventModel, string?, StubAdditions?, bool, StrongTypedIds)"/>
+    /// <param name="commandName">
+    /// The command named in each written file's header, <c>// Imported from … by `{commandName}`.</c> (bobcat#894):
+    /// <c>critterstack import-event-model</c> when critterstack runs the import. A re-import recognises the
+    /// header whichever command wrote it.
+    /// </param>
+    public static Output Write(ImportedEventModel model, string? namespaceName, StubAdditions? additions, bool perChapter,
+        StrongTypedIds identities, string commandName)
     {
+        if (string.IsNullOrWhiteSpace(commandName)) commandName = DefaultCommandName;
+
         var ns = namespaceName
                  ?? (string.IsNullOrWhiteSpace(model.Namespace) ? null : model.Namespace)
                  ?? Identifiers.Sanitize(model.Model);
@@ -183,12 +198,12 @@ public static class CSharpModelWriter
         // A nested record is a type the definition may be generic over, like any stub
         var declared = stubs.Concat(shapes.Where(x => x.Owner is not null).Select(x => x.Type)).Distinct(StringComparer.Ordinal).ToList();
 
-        var stubFiles = writeStubs(layout, model, stubs, streams, fields, shapes, ids).ToList();
-        if (ids.Any) stubFiles.Insert(0, writeIdentities(ns, ids));
+        var stubFiles = writeStubs(layout, model, stubs, streams, fields, shapes, ids, commandName).ToList();
+        if (ids.Any) stubFiles.Insert(0, writeIdentities(ns, ids, commandName));
 
         if (!perChapter)
         {
-            return new Output(stubFiles, writeDefinition(ns, model, declared, layout, ids, shapes), stubs.Count + streams.Count, layout)
+            return new Output(stubFiles, writeDefinition(ns, model, declared, layout, ids, shapes, commandName), stubs.Count + streams.Count, layout)
             {
                 Identities = ids,
                 Shapes = shapes,
@@ -197,7 +212,7 @@ public static class CSharpModelWriter
 
         return new Output(stubFiles, "", stubs.Count + streams.Count, layout)
         {
-            DefinitionFiles = writeChapterDefinitions(ns, model, declared, layout, ids, shapes),
+            DefinitionFiles = writeChapterDefinitions(ns, model, declared, layout, ids, shapes, commandName),
             Identities = ids,
             Shapes = shapes,
         };
@@ -361,7 +376,7 @@ public static class CSharpModelWriter
 
     private static IReadOnlyList<GeneratedFile> writeStubs(ModelLayout layout, ImportedEventModel model, IReadOnlyList<string> stubs,
         IReadOnlyList<string> streams, IReadOnlyDictionary<string, IReadOnlyList<StubField>> fields, IReadOnlyList<WrittenShape> shapes,
-        StrongTypedIds ids)
+        StrongTypedIds ids, string commandName)
     {
         var aggregates = model.Slices.SelectMany(AggregatesOf)
             .Select(x => Identifiers.Sanitize(x ?? ""))
@@ -375,7 +390,7 @@ public static class CSharpModelWriter
             var nested = shapes.Where(x => x.Owner is not null && types.Contains(x.Owner)).ToList();
             using var writer = new SourceWriter();
 
-            writer.WriteLine("// Imported from an event model by `bobcat import-event-model`.");
+            writer.WriteLine($"// Imported from an event model by `{commandName}`.");
             writer.WriteLine("//");
             writer.WriteLine("// A stub has only the fields the model names, typed from what it declares or from its");
             writer.WriteLine("// example values, plus an Id where the model names no identity. Add the rest as the");
@@ -961,11 +976,11 @@ public static class CSharpModelWriter
     /// breaks on.
     /// </para>
     /// </remarks>
-    private static GeneratedFile writeIdentities(string ns, StrongTypedIds ids)
+    private static GeneratedFile writeIdentities(string ns, StrongTypedIds ids, string commandName)
     {
         using var writer = new SourceWriter();
 
-        writer.WriteLine("// Imported from an event model by `bobcat import-event-model --strong-typed-ids`.");
+        writer.WriteLine($"// Imported from an event model by `{commandName} --strong-typed-ids`.");
         writer.WriteLine("//");
         writer.WriteLine("// One identity type per aggregate, wrapping the identity its stream would otherwise have.");
         writer.WriteLine("// Nothing regenerates this file, so your edits are safe.");
@@ -1070,7 +1085,7 @@ public static class CSharpModelWriter
     }
 
     private static string writeDefinition(string ns, ImportedEventModel model, IReadOnlyList<string> stubs, ModelLayout layout,
-        StrongTypedIds ids, IReadOnlyList<WrittenShape> shapes)
+        StrongTypedIds ids, IReadOnlyList<WrittenShape> shapes, string commandName)
     {
         var className = DefinitionClassName(model.Model, ns);
 
@@ -1078,7 +1093,7 @@ public static class CSharpModelWriter
 
         using var writer = new SourceWriter();
 
-        writer.WriteLine("// Imported from an eventmodelers.ai board by `bobcat import-event-model`.");
+        writer.WriteLine($"// Imported from an eventmodelers.ai board by `{commandName}`.");
         writer.WriteLine("//");
         writer.WriteLine("// This is ordinary C# and nothing regenerates it. The segmentation an import performs is a");
         writer.WriteLine("// set of reported guesses, so a wrong guess is a one-line edit here rather than a re-import.");
@@ -1253,7 +1268,7 @@ public static class CSharpModelWriter
     /// with the default drops its own <c>.Against</c>, one that does not keeps it.
     /// </summary>
     private static IReadOnlyList<GeneratedFile> writeChapterDefinitions(string ns, ImportedEventModel model, IReadOnlyList<string> stubs,
-        ModelLayout layout, StrongTypedIds ids, IReadOnlyList<WrittenShape> shapes)
+        ModelLayout layout, StrongTypedIds ids, IReadOnlyList<WrittenShape> shapes, string commandName)
     {
         var stubbed = stubs.ToHashSet(StringComparer.Ordinal);
         var files = new List<GeneratedFile>();
@@ -1281,7 +1296,7 @@ public static class CSharpModelWriter
             var chapterShapes = placedShapes[folder].ToList();
 
             using var writer = new SourceWriter();
-            writer.WriteLine("// Imported from an eventmodelers.ai board by `bobcat import-event-model`.");
+            writer.WriteLine($"// Imported from an eventmodelers.ai board by `{commandName}`.");
             writer.WriteLine("//");
             writer.WriteLine("// This is ordinary C# and nothing regenerates it. The segmentation an import performs is a");
             writer.WriteLine("// set of reported guesses, so a wrong guess is a one-line edit here rather than a re-import.");

@@ -404,4 +404,49 @@ public sealed class CritterCrushImportTests : IDisposable
         var shape = buildApp().Single(x => x.Name == "PlaceDogInFoster");
         shape.ShouldNotBeNull();
     }
+
+    // ---------------------------------------------------------------- bobcat#894
+
+    private EventModelImportResult importAs(string yaml, string commandName)
+        => EventModelImport.Run(EmlangReader.Read(yaml), app,
+            new EventModelImportOptions("CritterCrush", "CritterCrush", StrongTypedIds: true) { CommandName = commandName });
+
+    [Fact]
+    public void the_headers_name_the_command_the_caller_names()
+    {
+        importAs(Fostering, "critterstack import-event-model");
+
+        var written = Directory.EnumerateFiles(app, "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText).ToList();
+        written.Count.ShouldBeGreaterThan(3);
+        written.ShouldAllBe(x => x.Contains("by `critterstack import-event-model"));
+        written.ShouldNotContain(x => x.Contains("bobcat import-event-model"));
+
+        read("Features/FosteringADog/FosteringADogModel.cs")
+            .ShouldStartWith("// Imported from an eventmodelers.ai board by `critterstack import-event-model`.");
+        read("Features/FosteringADog/PlaceDogInFoster.cs").ShouldStartWith("// Imported from an event model by `critterstack import-event-model`.");
+        read("Identities.cs").ShouldStartWith("// Imported from an event model by `critterstack import-event-model --strong-typed-ids`.");
+    }
+
+    [Fact]
+    public void the_headers_name_bobcat_when_the_caller_names_nothing()
+    {
+        new EventModelImportOptions("CritterCrush").CommandName.ShouldBe("bobcat import-event-model");
+        import(Fostering);
+
+        read("Features/FosteringADog/FosteringADogModel.cs")
+            .ShouldStartWith("// Imported from an eventmodelers.ai board by `bobcat import-event-model`.");
+    }
+
+    [Fact]
+    public void a_reimport_recognises_a_definition_another_command_wrote()
+    {
+        importAs(Fostering, "critterstack import-event-model");
+
+        // The board drops the BookingAppointments chapter; its definition is still the import's own, so its slice is reported
+        var fosteringOnly = Fostering[..Fostering.IndexOf("  BookingAppointments:", StringComparison.Ordinal)]
+                            + Fostering[Fostering.IndexOf("  FosteringADog:", StringComparison.Ordinal)..];
+        var result = importAs(fosteringOnly, "bobcat import-event-model");
+
+        result.Callouts.Where(x => x.Code == ImportCalloutCodes.SliceRemovedOnBoard).Select(x => x.Slice).ShouldBe(["BookHandover"]);
+    }
 }
