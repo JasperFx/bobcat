@@ -459,8 +459,6 @@ method on a class deriving from WolverineFx.Bobcat's scenario or spec classes.
 **Why:** info, because nothing is wrong with the build. A vocabulary grows a helper at a time, and one nobody calls
 is still read by whoever chooses a step next, which is how a suite ends up with three spellings of one sentence.
 
-<!-- JEREMY: the "why" is the design review's (C9: it stops agent-written vocabularies sprawling); reword to taste. -->
-
 **Fix:** call it or delete it. [`bobcat vocabulary --usage`](bobcat-tool.md#vocabulary-usage) lists every helper with
 its calls, the specifications that call it and its p95. To make it a warning or silence it:
 

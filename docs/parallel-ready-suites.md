@@ -770,8 +770,6 @@ class is still the one to split. Eager stays the default because its plan is rep
 
 ## Environment checks: run under the supervisor
 
-<!-- JEREMY -->
-
 The supervisor checks the environment **once, before it launches any worker** -- not even the
 discovery worker starts until every check has run. The contract is the same as JasperFx's
 `IStatefulResource.Check`: a check that throws has failed.

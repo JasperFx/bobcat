@@ -49,8 +49,6 @@ The move changed no part of the wire. What a publisher speaks is what it always 
 Here "monitor" means *the thing a run publishes to*. Renaming any of it would be a breaking
 change for consumers that have nothing to do with where the viewer lives.
 
-<!-- JEREMY: drop the Stoat sentence under "Port 5525" once step 5 of #524 ships. -->
-
 > [!NOTE]
 > Sections below describe how the receiving side folds these events — `RunProjection`, the Pinia
 > runs-store, `GET /api/runs/{id}`, `run-status`, the CTRF export. Some of that history was written

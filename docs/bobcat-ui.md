@@ -52,9 +52,6 @@ on the port (another `bobcat ui`, or an application [hosting the console](#hosti
 A console is already listening on http://localhost:5525 (bobcat 1.2.2), so this one is standing aside: runs and the Event Model published there are at http://localhost:5525/. It may be another `bobcat ui` or critterstack, which serves every `bobcat ui` route. For a second console, pass --port <port> and name it in BOBCAT_MONITOR_URL.
 ```
 
-<!-- JEREMY: the stand-aside paragraph above is new for bobcat#871. The line in the block is the tool's
-real output; the sentence introducing it is mine to be rewritten. -->
-
 ::: tip Pick a port other than 5525 only on purpose
 A publisher looks for the UI at `http://localhost:5525` unless `BOBCAT_MONITOR_URL` says otherwise,
 so a UI on another port sees only the runs that were told where it is.
@@ -336,10 +333,6 @@ A specification that refused the command for a reason the slice does not declare
 specification. On the canvas, a card whose type a bound specification touched in the selected run wears
 a small ✓, with the specifications that touched it on its tooltip.
 
-<!-- JEREMY: the ✓ badge is Bobcat's use of the renderer's 0.17.0 card-badge slot — run evidence per
-card, the per-card half of the drawer's "touched" list. If you would rather the canvas stay as it was,
-the slot is the one `template #card-badge` block in EventModelPage.vue. -->
-
 A model from a producer below JasperFx.Events 3.17 carries none of these members and draws exactly as it
 did before.
 
@@ -413,7 +406,6 @@ The same lists are on the wire: `GET /api/event-models` lists the models with th
 `GET /api/event-model?name=…` reads one. A bare `GET /api/event-model` still serves the model pushed
 last.
 
-<!-- JEREMY: new for bobcat#878; a draft for you to rewrite. -->
 **Taking a half out of a model.** A source that no longer pushes, such as a renamed spec assembly or an
 old build's export, keeps merging into the canvas until it is removed:
 
@@ -489,12 +481,7 @@ which renders a scenario with the same components the UI uses.
 
 ## Hosting the console in another application
 
-<!-- JEREMY: this whole section is new for bobcat#871 and is a draft for you to rewrite. The facts in it
-are checked: the package id, the calls (the code is a region of a compiled test), the dependency list
-(the Pack target fails if it changes), and the stand-aside behaviour (tested against the real tool).
-Which Bobcat version first ships the package is not decided here, so the section does not name one. -->
-
-The console is also a NuGet package, **`Bobcat.Ui`**, for an ASP.NET Core application that wants to
+The console is also a NuGet package, **`Bobcat.Ui`** (since Bobcat 1.2.3), for an ASP.NET Core application that wants to
 serve the run board and the Event Model beside endpoints of its own. `bobcat ui` is that same package
 hosted by itself, so every route is the same in both: `/api/ping`, `/api/ingest`, `/api/runs`,
 `/api/event-model`, the exports, `/api/runners`, `/api/agent/*` and the page.
@@ -523,10 +510,6 @@ After `AddBobcatUi` the host can resolve what the console keeps and build on it:
 (the runs, live and archived), `EventModelStore` (the Event Model, one document per source, merged on
 read), `RunnerRegistry`, `BuildStatusRegistry`, `IRepositoryIdentity` and `SignalRBatchAccumulator`.
 
-<!-- JEREMY: the members below are new for bobcat#878 (from the release after 1.2.3); a draft for you to
-rewrite. The names and behaviour are pinned by ComposingHostTests, RunProjectionHostFactsTests and
-EventModelStoreTests. -->
-
 A run read from `MonitorRunRegistry` (`Find`, `All`) carries what its publisher said about it, the same
 whether it arrived live or was rebuilt from its archive after a restart. A run archived before a
 publisher sent one of these reads it as null.
@@ -554,10 +537,6 @@ A host that keeps something derived from the runs can follow them as they change
 |---|---|
 | `Models()` | every model, newest push first. `EventModelSummary.Slices` counts the merged model's slices, and each source's `EventModelSourceSummary.Slices` the slices that half brought |
 | `Remove(source, name)` | takes one source's half out of the model `name` (or, with no name, the model a bare `Read()` serves), on disk too. True when there was such a half. `DELETE /api/event-model/{source}` ([above](#which-model)) calls it; a host calling it directly publishes `EventModelChanged` itself if its page should redraw |
-
-<!-- JEREMY: new for bobcat#881, a draft for you to rewrite. RunProjection.Session itself shipped with
-bobcat#389; the BOBCAT_AGENT_SESSION override and the session filters are new. Pinned by
-RunAgentSessionTests and ComposingHostTests. -->
 
 **A run says which agent session started it.** `RunProjection.Session` is `BOBCAT_AGENT_SESSION` from
 the run's environment when that was set, otherwise `CLAUDE_CODE_SESSION_ID`, and null for a run started

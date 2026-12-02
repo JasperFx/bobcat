@@ -97,8 +97,6 @@ Marten's hand-rolled copy got all four wrong:
 
 ## Moving to xUnit v3 4.x {#moving-to-xunit-4}
 
-<!-- JEREMY: an intro sentence or two on why Bobcat moved (bobcat#470), in your voice. -->
-
 `Bobcat.Xunit` builds against xunit.v3 4.0.2 and Microsoft.Testing.Platform 2.5.1 (TUnit.Engine
 1.74.0 runs on the same platform) since Bobcat 0.60.0; [Version Compatibility](/compatibility) has the
 full table. If only one project in your repository moves, see

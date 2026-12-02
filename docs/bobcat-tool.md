@@ -505,9 +505,6 @@ is null (no chapter, a pattern nothing can tell) is left off rather than project
 
 ## `vocabulary` {#vocabulary}
 
-<!-- JEREMY: the framing of this section is mine. The facts are checked against the command; the pitch
-     (what it is for, when an agent should reach for it) is yours to word. -->
-
 `bobcat preview` shows a project's specifications. `bobcat vocabulary` shows what they are written in:
 every step helper the project can call, with its step text, its keyword, its parameters and the class
 it lives on. Read it before writing a new step, so that the step you need is one you find rather than
@@ -636,11 +633,6 @@ That listing was taken after `bobcat run --feature Withdraw`, which ran `Account
   call site of its own in a specification), and a scenario vocabulary method, which writes its own
   step. `<1ms` is a measured figure.
 
-<!-- JEREMY: WolverineFx.Bobcat's GivenEvents / WhenReceived / ThenEvents are in that last group, so
-     their calls and specs are counted and their p95 is always empty. Timing them means the vocabulary
-     naming its helper on the steps it opens, which is a Wolverine-side change; say here whatever you
-     want to promise about it. -->
-
 A helper of the project's own that nothing references at all is also reported at build time, as
 [BOBCAT046](diagnostics.md#bobcat046).
 
@@ -692,11 +684,9 @@ $ bobcat vocabulary --json --usage --class AccountSteps --keyword Given
 `p95Ms` and `samples` are absent for a helper no run timed, and `timing` is absent when there are no
 recorded durations at all.
 
-The project needs the `Bobcat` and `Bobcat.Generators` packages of the release that added the command,
-and at least one test method: the catalogue is read by the generator when the project builds, and a
+The project needs the `Bobcat` and `Bobcat.Generators` packages of Bobcat 1.2.3 or later, the release that
+added the command, and at least one test method: the catalogue is read by the generator when the project builds, and a
 vocabulary library with no tests of its own carries none.
-
-<!-- JEREMY: name the release above once it has a number. -->
 
 ## `import-event-model` {#import-event-model}
 
@@ -788,8 +778,6 @@ lane's later commands. Two kinds of screen are not carried on:
 
 A command that an event triggers is still an automation, and a screen in one lane never triggers another lane's
 command.
-
-<!-- JEREMY: why a lane's screen carries on to its later commands (one screen driving a pipeline of steps) -->
 
 ### A dcb.events Playground model {#dcb-playground}
 
@@ -969,9 +957,6 @@ import's report is gone: each is on `slice.InferredHints` and is an `InferredHin
 **delete the `.Inferred()`**, which is how a guess becomes a decision. The comment above the slice stays, because it
 says *why* the import guessed, and the marker does not. A hint the board states, or one you give on the command line
 below, is a decision and gets no marker. `--url` pushes the same markers.
-
-<!-- JEREMY: the marker carries no reason, so inferred-against and stream-start-unknown both read on the model as an
-AggregateTypes hint; the callout codes and --json are unchanged. -->
 
 Or say it outright on the import, which always wins over the inference. Several at once go after
 one flag:

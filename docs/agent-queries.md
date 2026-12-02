@@ -44,9 +44,6 @@ Every command takes `-u, --url <url>`, the UI's base URL; `http://localhost:5525
 
 ### Your own runs
 
-<!-- JEREMY: new for bobcat#881, a draft for you to rewrite. The behaviour is pinned by
-MonitorRunInfoTests, RunAgentSessionTests, ComposingHostTests and ListRunsSessionTests. -->
-
 ```bash
 bobcat list-runs --session "$CLAUDE_CODE_SESSION_ID"
 ```

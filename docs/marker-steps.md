@@ -783,8 +783,6 @@ events are arranged events, as for `GivenEvents`.
 
 <<< ../src/Bobcat.Xunit.Samples/Specs/ScenarioVocabularySpecs.cs#given-context{cs}
 
-<!-- JEREMY: when to reach for GivenContext, in your words -->
-
 **A stored document is a lookup too, unless the slice is a View (bobcat#614).** In a document app the usual
 arrange for a command is the documents its endpoint loads with `[Entity]`, stored with `GivenReadModel<T>`.
 That method carries `SliceRole.ArrangedReadModel`, which is decided per slice once every spec has folded in,
@@ -821,8 +819,6 @@ as stated, and JasperFx reports it as a `PatternViolation` hotspot.
 
 The trigger is what tells a read act from an assertion: `ThenReadModel<T>` carries the same `ReadModel` role
 and no trigger. So no new marker was needed. A `POST` with a read role is not a read act.
-
-<!-- JEREMY: why a GET is its own slice rather than part of the View it reads -->
 
 A value parameter's type is read off the argument: `new T(…)`, `typeof(T)`, `Specify<T>()` at the root of
 a `.With(…)` chain, `Expect.Value(…)`, `Tagged(value, …)`, or the argument's static type when it is a
@@ -959,12 +955,6 @@ the examples are its specifications, and a specification says which rule it is a
 
 Questions, Example Mapping's red cards, live on the model only (`.Question("…")`): a question is a conversation, not
 a test, so no specification claims one.
-
-<!-- JEREMY: the class default is carried by [BobcatSlice(Rule = …)] (core, so every runner has it) rather than by a
-new attribute; C4's table mentioned [BobcatRule("…")], which the 2026-10-16 log entry replaced with Rule = on the
-spec plus a class-level default. The "not when the method binds another slice" rule is my call: TriggeredBy drops the
-class value for any rebinding, but every [BobcatSpec(typeof(X))] restates the slice, so the same rule would make a
-class default useless. -->
 
 ### The act's route -- a template, an interpolation or a route name (bobcat#500) {#act-route}
 
