@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ResultsScenarioBody from './ResultsScenarioBody.vue'
+import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import {
   failsTheRun,
   featuresOf,
@@ -112,6 +113,7 @@ function seconds(ms: number | null): string {
 
   <div v-else class="bm-results">
     <header class="bm-results-header">
+      <ThemeSwitch class="bm-results-theme" />
       <h1>{{ suite }}</h1>
       <div
         class="bm-results-verdict"
@@ -245,6 +247,10 @@ body {
 
 .bm-results-focused {
   padding: 8px 12px 16px;
+}
+
+.bm-results-theme {
+  float: right;
 }
 
 .bm-results-header h1 {

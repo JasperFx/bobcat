@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { BobcatResults } from '@/messages/results-file'
 import BobcatSpec from '../BobcatSpec.vue'
-import { BobcatSpecElement, ELEMENT_NAME, hostTheme } from '../main'
+import { BobcatSpecElement, ELEMENT_NAME, elementStyles, hostTheme } from '../main'
 import fixture from '../../results/__tests__/results.fixture.json'
 
 /**
@@ -69,6 +69,39 @@ describe('the bobcat-spec component', () => {
     expect(wrapper.get('[data-testid="spec-error"]').text()).toBe('Could not read missing.json: 404 Not Found')
   })
 
+  it('takes its theme from its attribute (bobcat#899)', async () => {
+    const light = mount(BobcatSpec, { props: { src: 'results.json', spec: 'Nowhere/nothing', theme: 'light' } })
+    const dark = mount(BobcatSpec, { props: { src: 'results.json', spec: 'Nowhere/nothing', theme: 'dark' } })
+    await flushPromises()
+
+    expect(light.get('[data-testid="bobcat-spec"]').attributes('data-theme')).toBe('light')
+    expect(light.get('[data-testid="bobcat-spec"]').attributes('style')).toContain('color-scheme: light')
+    expect(dark.get('[data-testid="bobcat-spec"]').attributes('data-theme')).toBe('dark')
+    light.unmount()
+    dark.unmount()
+  })
+
+  it('follows the host page\'s theme when it has no attribute, and as the host switches', async () => {
+    const root = (globalThis as unknown as { document: { documentElement: { classList: { add(c: string): void; remove(c: string): void } } } }).document.documentElement
+    root.classList.add('dark')
+    try {
+      const wrapper = await spec('results.json', 'Nowhere/nothing')
+      expect(wrapper.get('[data-testid="bobcat-spec"]').attributes('data-theme')).toBe('dark')
+
+      root.classList.remove('dark')
+      root.classList.add('light')
+      await flushPromises()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await flushPromises()
+
+      expect(wrapper.get('[data-testid="bobcat-spec"]').attributes('data-theme')).toBe('light')
+      wrapper.unmount()
+    } finally {
+      root.classList.remove('dark')
+      root.classList.remove('light')
+    }
+  })
+
   it('says what it needs when an attribute is missing', async () => {
     expect((await spec('', 'Sets/anything')).get('[data-testid="spec-error"]').text()).toContain('bobcat-spec needs a src')
     expect((await spec('results.json', '')).get('[data-testid="spec-error"]').text()).toContain('bobcat-spec needs a spec')
@@ -107,6 +140,14 @@ describe('the bobcat-spec custom element', () => {
     // over empty, so its text is checked through hostTheme below rather than here.)
     expect([...root!.querySelectorAll('style')].length).toBeGreaterThan(0)
     element.remove()
+  })
+
+  it('keeps the element\'s own styles after the board\'s tokens', () => {
+    expect(elementStyles(':root { --bc-ground: #000; }', ['.bs-root { padding: 8px; }'])).toEqual([
+      ':host { --bc-ground: #000; }',
+      '.bs-root { padding: 8px; }',
+    ])
+    expect(elementStyles(':root {}', undefined)).toEqual([':host {}'])
   })
 
   it('re-addresses the board\'s colour tokens from the page to the shadow host', () => {

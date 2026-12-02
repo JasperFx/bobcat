@@ -3,6 +3,7 @@ import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSignalR } from '@/composables/useSignalR'
 import StatusStrip from '@/components/StatusStrip.vue'
+import ThemeSwitch from '@/components/ThemeSwitch.vue'
 
 const route = useRoute()
 const { connect } = useSignalR()
@@ -26,6 +27,8 @@ const onRuns = computed(() => !onEventModel.value)
         <router-link to="/runs" class="bm-tab" :class="{ 'is-active': onRuns }">Runs</router-link>
         <router-link to="/event-model" class="bm-tab" :class="{ 'is-active': onEventModel }">Event Model</router-link>
       </nav>
+      <!-- bobcat#899: Light / Dark / System, remembered per browser; ?theme= or bobcat ui --theme forces it. -->
+      <ThemeSwitch class="bm-theme" />
       <a
         class="bm-company"
         href="https://jasperfx.net"
@@ -104,8 +107,12 @@ const onRuns = computed(() => !onEventModel.value)
   box-shadow: inset 0 -2px 0 var(--bc-accent);
 }
 
-.bm-company {
+.bm-theme {
   margin-left: auto;
+  align-self: center;
+}
+
+.bm-company {
   display: flex;
   align-items: center;
 }

@@ -29,6 +29,7 @@ dotnet tool update -g Bobcat.Console      # after that
 bobcat ui                      # serve on 5525 and open the browser
 bobcat ui --port 5600          # somewhere else
 bobcat ui --no-browser         # serve, but leave the browser alone
+bobcat ui --theme light        # every browser gets the light theme, whatever it remembers
 ```
 
 ```
@@ -40,6 +41,7 @@ Ctrl+C to stop.
 |---|---|
 | `-p, --port <port>` | the port to listen on; `5525` by default, the address every Bobcat publisher probes |
 | `-n, --no-browser` | do not open a browser |
+| `--theme <light\|dark\|system>` | force the page's theme in every browser, over the pick a browser remembers (see [Light and dark](#light-and-dark)) |
 | `-i, --idle-shutdown` | stop by itself after a stretch with nothing connected and nothing publishing -- two hours by default, `BOBCAT_MONITOR_IDLE_MINUTES` to change it. For a UI nobody is watching |
 
 **It is off unless you start it.** Nothing about a test run depends on it: see the next section.
@@ -56,6 +58,32 @@ A console is already listening on http://localhost:5525 (bobcat 1.2.2), so this 
 A publisher looks for the UI at `http://localhost:5525` unless `BOBCAT_MONITOR_URL` says otherwise,
 so a UI on another port sees only the runs that were told where it is.
 :::
+
+## Light and dark
+
+<!-- JEREMY: new section for bobcat#899 — please review the wording, then remove this marker. -->
+
+The UI has a light theme and a dark one. **Light**, **Dark** and **System** sit at the right of the
+header; the choice is remembered by the browser, and until you pick one the UI follows the operating
+system's light or dark setting.
+
+For a projector, a screen recording or a screenshot, force it from outside instead:
+
+| To force | Do this | Applies to |
+|---|---|---|
+| one browser tab | add `?theme=light` (or `dark`, `system`) to any page's address, e.g. `http://localhost:5525/runs?theme=light` | that tab, across reloads, until a pick in the header changes it |
+| every browser | start the UI with `bobcat ui --theme light` | every page this UI serves, over what each browser remembers |
+
+The order is: the address's `?theme=`, then a pick made in that tab, then `bobcat ui --theme`, then
+the browser's remembered pick, then the operating system. A forced theme therefore wins over a
+remembered one, while a pick in the header is always the last word for the tab it was made in.
+
+`bobcat ui --theme` only applies to a UI it starts. When one is already listening, the command
+[stands aside](#launching-it) and prints the `?theme=` address to use on that one instead.
+
+The [HTML results page](living-docs.md) has the same switch and reads `?theme=` too. The
+`<bobcat-spec>` element follows the page it sits on; see
+[living documentation](living-docs.md#light-and-dark).
 
 ## How a test run finds it
 

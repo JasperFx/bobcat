@@ -2,6 +2,7 @@
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+import { cssTarget } from "./vite.config.shared.ts";
 
 // The /api proxy targets `bobcat ui` on its fixed port. ws: true carries the SignalR websocket
 // upgrade for /api/messages through the same proxy. BOBCAT_UI_URL points a dev server at a
@@ -19,6 +20,9 @@ export default defineConfig({
     environment: "happy-dom",
     exclude: ["**/node_modules/**"],
     setupFiles: ["./src/__tests__/setup.ts"],
+  },
+  build: {
+    cssTarget,
   },
   server: {
     proxy: {

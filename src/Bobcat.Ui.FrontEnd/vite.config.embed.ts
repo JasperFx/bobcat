@@ -1,6 +1,7 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { cssTarget } from './vite.config.shared.ts'
 
 /**
  * The `<bobcat-spec>` web component (bobcat#553) as ONE file: dist-embed/bobcat-spec.js, which the
@@ -19,6 +20,7 @@ export default defineConfig({
     'process.env.NODE_ENV': JSON.stringify('production'),
   },
   build: {
+    cssTarget,
     outDir: 'dist-embed',
     emptyOutDir: true,
     copyPublicDir: false,

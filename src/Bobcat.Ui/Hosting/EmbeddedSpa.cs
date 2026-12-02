@@ -17,13 +17,39 @@ namespace Bobcat.Ui.Hosting;
 /// </remarks>
 public static class EmbeddedSpa
 {
-    public static IApplicationBuilder UseBobcatUiSpa(this IApplicationBuilder app)
+    public static IApplicationBuilder UseBobcatUiSpa(this IApplicationBuilder app) => app.UseBobcatUiSpa(theme: null);
+
+    /// <summary>
+    /// Serve the page with a theme forced on it (bobcat#899, <c>bobcat ui --theme</c>): light, dark or
+    /// system, written into the page as <c>&lt;meta name="bobcat-theme"&gt;</c> so it wins over the
+    /// pick a browser remembers. Null serves the page as built, where the browser's pick or the
+    /// operating system decides.
+    /// </summary>
+    public static IApplicationBuilder UseBobcatUiSpa(this IApplicationBuilder app, string? theme)
     {
+        var forced = UiTheme.Parse(theme);
+
         var assembly = typeof(EmbeddedSpa).Assembly;
         var prefix = resolveResourcePrefix(assembly);
 
-        var indexHtml = loadIndexHtml(assembly, prefix);
-        if (indexHtml == null) return app;
+        var loaded = loadIndexHtml(assembly, prefix);
+        if (loaded == null) return app;
+
+        var indexHtml = UiTheme.WriteInto(loaded, forced);
+
+        // `/index.html` by name would otherwise be served from the embedded file as built, without
+        // the forced theme; every other route reaches the page through the fallback below.
+        app.Use(async (context, next) =>
+        {
+            if (HttpMethods.IsGet(context.Request.Method) && context.Request.Path.Equals("/index.html", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.ContentType = "text/html";
+                await context.Response.Body.WriteAsync(indexHtml);
+                return;
+            }
+
+            await next();
+        });
 
         app.UseStaticFiles(new StaticFileOptions
         {

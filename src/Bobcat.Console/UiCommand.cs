@@ -17,6 +17,9 @@ public class UiInput
     [Description("Do not open a browser")]
     public bool NoBrowserFlag { get; set; }
 
+    [Description("Force the page's theme in every browser: light, dark or system. Wins over the pick a browser remembers; the header's switch still changes it for one tab")]
+    public string? ThemeFlag { get; set; }
+
     [Description("Stop after a stretch with nothing connected and nothing publishing (Monitor:IdleMinutes, default two hours). For a console nobody is watching")]
     public bool IdleShutdownFlag { get; set; }
 }
@@ -48,12 +51,31 @@ public class UiCommand : JasperFxAsyncCommand<UiInput>
     {
         var url = BobcatUiHost.UrlFor(input.PortFlag);
 
+        // bobcat#899: refused by name before anything starts, rather than serving the remembered theme.
+        string? theme;
+        try
+        {
+            theme = UiTheme.Parse(input.ThemeFlag);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new InvalidUsageException(
+                $"--theme '{input.ThemeFlag}' is not a theme; use light, dark or system.");
+        }
+
         // bobcat#871: the address has one owner at a time, and when that owner is already a console
         // there is nothing for this one to do. Asked before anything is built, so standing aside is
         // one line and exit 0 rather than a failed bind.
         if (await ConsoleProbe.Find(url) is { } console)
         {
             System.Console.WriteLine(StandingAsideFor(console));
+
+            // That console serves its own theme; the page's query forces one in any browser.
+            if (theme is not null)
+            {
+                System.Console.WriteLine($"--theme applies to a console this command starts; for {theme} on that one, open {BobcatUiHost.HomePageFor(console.Url)}?theme={theme}");
+            }
+
             return true;
         }
 
@@ -70,7 +92,7 @@ public class UiCommand : JasperFxAsyncCommand<UiInput>
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         BobcatUiHost.Configure(builder, idleShutdown: input.IdleShutdownFlag);
 
-        await using var app = BobcatUiHost.Map(builder.Build());
+        await using var app = BobcatUiHost.Map(builder.Build(), theme);
 
         try
         {

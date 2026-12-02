@@ -57,6 +57,14 @@ public class UsageErrorTests
     }
 
     [Fact]
+    public async Task a_theme_that_is_not_one_is_refused_before_the_console_starts()
+    {
+        // bobcat#899: a demo that asked for a theme and silently got the remembered one is the failure
+        var line = await oneLineRefusal("ui", "ui", "--theme", "sepia", "--no-browser");
+        line.ShouldContain("--theme 'sepia' is not a theme; use light, dark or system.");
+    }
+
+    [Fact]
     public async Task a_value_of_the_wrong_type()
     {
         var line = await oneLineRefusal("run", "run", "--retries", "abc");

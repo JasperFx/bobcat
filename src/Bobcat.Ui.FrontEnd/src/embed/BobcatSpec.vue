@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import ResultsScenarioBody from '@/results/ResultsScenarioBody.vue'
 import { pageDataOf, scenarioNamed, type ResultsPageData, type ResultsScenarioView } from '@/results/fromResults'
+import { embeddedTheme, hostPage, watchHostTheme } from '@/lib/theme'
 
 /**
  * `<bobcat-spec src="results.json" spec="Feature/Scenario">` (bobcat#553): one specification from a
@@ -13,7 +14,21 @@ import { pageDataOf, scenarioNamed, type ResultsPageData, type ResultsScenarioVi
  * root `defineCustomElement` gives it: the board's styles ride inside it and the host page's do not
  * reach in, so one script tag and one element are the whole integration.
  */
-const props = defineProps<{ src: string; spec: string }>()
+const props = defineProps<{ src: string; spec: string; theme?: string }>()
+
+/**
+ * Light or dark (bobcat#899): the element's `theme` attribute (light, dark or system), else the host
+ * page's `?theme=`, else whatever the host page's root says it shows (`html.dark`, `html.light`,
+ * `data-theme`), else the operating system — and it follows a host that switches live. The tokens
+ * are light-dark() pairs, so setting color-scheme on the root is the whole of applying it.
+ */
+const page = ref(hostPage())
+const stopWatching = watchHostTheme(() => {
+  page.value = hostPage()
+})
+onBeforeUnmount(stopWatching)
+
+const resolvedTheme = computed(() => embeddedTheme(props.theme, page.value.search, page.value.host, page.value.prefersDark))
 
 const data = ref<ResultsPageData | null>(null)
 const error = ref<string | null>(null)
@@ -55,7 +70,13 @@ function seconds(ms: number | null): string {
 </script>
 
 <template>
-  <div class="bs-root" :data-status="scenario?.status ?? 'none'" data-testid="bobcat-spec">
+  <div
+    class="bs-root"
+    :data-status="scenario?.status ?? 'none'"
+    :data-theme="resolvedTheme"
+    :style="{ colorScheme: resolvedTheme }"
+    data-testid="bobcat-spec"
+  >
     <p v-if="error" class="bs-message" data-testid="spec-error">{{ error }}</p>
     <p v-else-if="data === null" class="bs-message bs-loading" data-testid="spec-loading">Loading {{ src }}…</p>
     <p v-else-if="!spec" class="bs-message" data-testid="spec-error">bobcat-spec needs a spec: the specification's identity, Feature/Scenario.</p>

@@ -67,14 +67,20 @@ public static class BobcatUiHost
     }
 
     /// <summary>Map the pipeline onto a built application.</summary>
-    public static WebApplication Map(WebApplication app)
+    public static WebApplication Map(WebApplication app) => Map(app, theme: null);
+
+    /// <summary>
+    /// Map the pipeline onto a built application, serving the page with <paramref name="theme"/>
+    /// (light, dark or system) forced on it — <c>bobcat ui --theme</c> (bobcat#899).
+    /// </summary>
+    public static WebApplication Map(WebApplication app, string? theme)
     {
         app.UseBobcatUiActivity();
 
         // No-op in a dev build (Vite serves the SPA on its own port and proxies /api here). In an
         // EmbedFrontend build it serves the embedded SPA at the root, with an index.html fallback
         // for the Vue Router's history-mode routes.
-        app.UseBobcatUiSpa();
+        app.UseBobcatUiSpa(theme);
 
         // A query value that is present but unparseable answers 400 rather than binding the default
         // (?olderThan=yesterday must not eject every run).

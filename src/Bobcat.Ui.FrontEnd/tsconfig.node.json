@@ -14,6 +14,10 @@
     // Disable emitting output during `vue-tsc --build`, which is used for type-checking only.
     "noEmit": true,
 
+    // The configs share vite.config.shared.ts, imported with its extension as Vite's native
+    // config loader wants.
+    "allowImportingTsExtensions": true,
+
     // `vue-tsc --build` produces a .tsbuildinfo file for incremental type-checking.
     // Specified here to keep it out of the root directory.
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo"
