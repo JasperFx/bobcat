@@ -1,6 +1,7 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { cssTarget } from './vite.config.shared.ts'
 
 /**
  * The HTML results page (bobcat#541) as ONE file: dist-results/results.html, with its script and
@@ -14,6 +15,7 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   plugins: [vue(), singleFile()],
   build: {
+    cssTarget,
     outDir: 'dist-results',
     emptyOutDir: true,
     copyPublicDir: false,

@@ -147,6 +147,23 @@ export default {
 <bobcat-spec src="/results.json" spec="Sets/a set of names missing one and expecting one that is not there"></bobcat-spec>
 ```
 
+#### Light and dark
+
+<!-- JEREMY: new for bobcat#899 — please review the wording, then remove this marker. -->
+
+`<bobcat-spec>` takes the theme of the page it sits on: it reads `html.dark`, `html.light` or
+`data-theme` on the page's root, which is how VitePress, Docusaurus and Element Plus say it, and
+switches when the page does. On a page that says neither, it follows the operating system. A
+`theme` attribute (`light`, `dark` or `system`) pins one element, and `?theme=` on the page's
+address pins them all:
+
+```html
+<bobcat-spec theme="light" src="/results.json" spec="Sets/a set of names missing one and expecting one that is not there"></bobcat-spec>
+```
+
+An iframe cannot see the page around it, so the results page takes `?theme=` instead:
+`/results.html?theme=light&spec=…`.
+
 The focused results page is an iframe over a page in `public/` too:
 
 ```html
