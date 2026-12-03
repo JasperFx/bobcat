@@ -139,12 +139,17 @@ public static class ConsoleComposition
         // calls it orphaned; zero turns live detection off, as it is in the end-to-end specs.
         var orphanSeconds = configuration.GetValue<double?>("Monitor:OrphanSeconds");
 
+        // Monitor:SettleSeconds (bobcat#886) is how long a finished run stays quiet before only its summary is kept in
+        // memory; unset and with no BOBCAT_MONITOR_SETTLE_SECONDS, a composing host keeps every run's detail.
+        var settleSeconds = configuration.GetValue<double?>("Monitor:SettleSeconds");
+
         services.AddSingleton(new MonitorRunRegistry(
             configuration["Monitor:DataPath"],
             retentionDays is { } days ? TimeSpan.FromDays(days) : null,
             configuration.GetValue<int?>("Monitor:RetentionRuns"),
             identity,
-            orphanSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null));
+            orphanSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null,
+            settleAfter: settleSeconds is { } settle ? TimeSpan.FromSeconds(settle) : null));
 
         // The current Event Model descriptor (issue #108) — one document per source beside the run
         // archives, pushed over PUT /api/event-model/{source}, merged on GET.

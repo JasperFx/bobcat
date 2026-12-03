@@ -503,6 +503,7 @@ Two settings bound two different things:
 | `BOBCAT_MONITOR_RETENTION_DAYS` | 14 | the **archive**, by age. The only thing that ever deletes a file |
 | `BOBCAT_MONITOR_ORPHAN_SECONDS` | 30 | how long a **live run** may go silent before it is orphaned -- and so ejectable, and evicted like a finished run |
 | `BOBCAT_MONITOR_TRANSIENT_MODEL_MINUTES` | 60 | how long the UI keeps an **Event Model half pushed from a checkout under the system temp folder** -- a sample model a test built in a scratch folder ([bobcat#907](https://github.com/JasperFx/bobcat/issues/907)). `GET /api/event-models` lists such a half with `transient: true`; once it is older than this, the UI forgets it. A half pushed again is kept from its new push |
+| `BOBCAT_MONITOR_SETTLE_SECONDS` | 30 for `bobcat ui`; off for a host that composes the console | how long a **finished or orphaned run** stays quiet before the console keeps only its summary in memory and reads its steps back from its archive |
 
 Zero or a negative number turns any of them off. The **Eject** button on a card does by hand what the
 board limit does automatically, and **a live run is never ejected**: orphaned first, then ejectable.
@@ -515,8 +516,29 @@ five per checkout -- and the branch stays a property of the run shown on its car
 is not a checkout on this machine (one published from another box) is grouped by that path.
 
 The same settings also read as configuration keys, `Monitor:DataPath`, `Monitor:RetentionRuns`,
-`Monitor:RetentionDays`, `Monitor:OrphanSeconds`, `Monitor:TransientModelMinutes` and `Monitor:IdleMinutes`, which win over the
-variables when both are set.
+`Monitor:RetentionDays`, `Monitor:OrphanSeconds`, `Monitor:SettleSeconds`, `Monitor:TransientModelMinutes` and
+`Monitor:IdleMinutes`, which win over the variables when both are set.
+
+### Finished runs live in their archives
+
+A finished run's steps, cells, exceptions and earlier attempts are only read when someone opens that
+run, so the console does not keep them in memory. Once a finished (or orphaned) run has been quiet for
+`BOBCAT_MONITOR_SETTLE_SECONDS`, it *settles*: the console keeps its counts, a verdict per
+specification, its failures with their messages and its retried tests, and writes those to a
+`{runId}.summary.json` file beside the run's `.ndjson` archive. Opening the run, `run-status`,
+`failing-tests`, `failing-spec` and the exports read the rest back from the archive, so they answer
+exactly as before. A restart loads each settled run from its summary file rather than replaying its
+archive. A summary file that no longer matches its archive (a late event, or an older console) is
+ignored, and that archive is replayed as before.
+
+An event that arrives for a settled run, a straggler after the run finished, puts the run's detail back
+in memory; it settles again once it goes quiet. If a settled run's archive is deleted by hand, the board
+keeps the card and its counts, and opening the run says the archive is gone.
+
+A host that composes the console with `AddBobcatUi` keeps every run's detail in memory unless it sets
+`Monitor:SettleSeconds` or the variable: its own code may read `RunProjection.Scenarios` on a finished
+run, which is empty once the run settles. Such code reads `RunProjection.Outcomes` (on every run, live or
+settled) for counts and verdicts, and `MonitorRunRegistry.ReadDetailAsync` for one run's full detail.
 For the global tool the environment is the practical way to set them, so the variables above are the
 spellings to use.
 

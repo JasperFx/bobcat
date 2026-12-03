@@ -117,8 +117,120 @@ public class RunProjection
         }
     }
 
-    /// <summary>The number of scenarios <see cref="Scenarios"/> holds, from the same cached set.</summary>
-    public int ScenarioCount => Scenarios.Count;
+    /// <summary>
+    /// The number of scenarios <see cref="Scenarios"/> holds while the run's detail is resident, and still the number it
+    /// held once the run has settled (bobcat#886).
+    /// </summary>
+    public int ScenarioCount => Outcomes.Counts.Scenarios;
+
+    /// <summary>
+    /// What every board-wide reader needs from this run (bobcat#886): counts, a row per specification, the failures
+    /// and the retried scenarios. Present on every run, live or settled, so a reader never branches on state: a live
+    /// run computes it from <see cref="Scenarios"/> once per change, and a settled run keeps nothing else.
+    /// </summary>
+    public RunOutcomes Outcomes
+    {
+        get
+        {
+            if (Volatile.Read(ref _settled) is { } settled) return settled;
+
+            var version = Volatile.Read(ref _outcomeVersion);
+            if (Volatile.Read(ref _outcomes) is { } cached && cached.Version == version) return cached.Outcomes;
+
+            var computed = new CachedOutcomes(version, RunOutcomes.From(Scenarios));
+            Volatile.Write(ref _outcomes, computed);
+            return computed.Outcomes;
+        }
+    }
+
+    /// <summary>
+    /// True while the run's scenario detail (steps, cells, exceptions, prior attempts, lanes' uids) is held in memory.
+    /// False once the run has settled (bobcat#886): <see cref="Scenarios"/> is then empty, <see cref="Outcomes"/> still
+    /// says everything a board-wide reader needs, and the detail is read from the run's archive with
+    /// <see cref="MonitorRunRegistry.ReadDetailAsync{T}"/>.
+    /// </summary>
+    public bool HasDetail => Volatile.Read(ref _settled) is null;
+
+    private sealed record CachedOutcomes(long Version, RunOutcomes Outcomes);
+
+    private CachedOutcomes? _outcomes;
+    private long _outcomeVersion;
+    private RunOutcomes? _settled;
+
+    /// <summary>Whether a <c>run_started</c> was folded, so a run restored from its summary is attributed as a replay would.</summary>
+    internal bool Announced { get; private set; }
+
+    /// <summary>
+    /// Keep only the summary (bobcat#886): the outcomes are fixed as they stand, and the scenarios and the lanes' uids
+    /// are dropped. Only the registry calls this, under its lock, once the run has been quiet for its grace period.
+    /// </summary>
+    internal void Settle()
+    {
+        if (!HasDetail) return;
+
+        var outcomes = Outcomes;
+        Volatile.Write(ref _settled, outcomes);
+        _scenarios.Clear();
+        foreach (var lane in _lanes) lane.Uids = [];
+        scenariosChanged();
+    }
+
+    /// <summary>The settled run as its sidecar file holds it (bobcat#886).</summary>
+    internal RunSummaryFile ToSummaryFile(long archiveLength) => new(
+        RunSummaryFile.CurrentSchema, archiveLength, Announced,
+        Suite, Repository, Branch, Mode, StartedAt, FinishedAt, TotalScenarios, Finished, ExitCode, Tag, Session, Command,
+        Passed, Failed, PassedOnRetry, Indeterminate, Skipped, AcceptanceFailing, DroppedEvents, LastEventAt,
+        _lanes.ToList(), _recycles.ToList(), _workerFaults.ToList(), _stalls.ToList(), _heals.ToList(), Progress, Outcomes);
+
+    /// <summary>A settled run restored from its sidecar file, without its archive being opened (bobcat#886).</summary>
+    internal static RunProjection FromSummaryFile(Guid runId, RunSummaryFile file)
+    {
+        var run = new RunProjection(runId)
+        {
+            Announced = file.Announced,
+            Suite = file.Suite,
+            Repository = file.Repository,
+            Branch = file.Branch,
+            Mode = file.Mode,
+            StartedAt = file.StartedAt,
+            FinishedAt = file.FinishedAt,
+            TotalScenarios = file.TotalScenarios,
+            Finished = file.Finished,
+            ExitCode = file.ExitCode,
+            Tag = file.Tag,
+            Session = file.Session,
+            Command = file.Command,
+            Passed = file.Passed,
+            Failed = file.Failed,
+            PassedOnRetry = file.PassedOnRetry,
+            Indeterminate = file.Indeterminate,
+            Skipped = file.Skipped,
+            AcceptanceFailing = file.AcceptanceFailing,
+            DroppedEvents = file.DroppedEvents,
+            LastEventAt = file.LastEventAt,
+            Progress = file.Progress
+        };
+
+        foreach (var lane in file.Lanes) lane.Uids = [];
+        run._lanes.AddRange(file.Lanes);
+        run._recycles.AddRange(file.Recycles);
+        run._workerFaults.AddRange(file.WorkerFaults);
+        run._stalls.AddRange(file.Stalls);
+        run._heals.AddRange(file.Heals);
+        run._settled = file.Outcomes;
+        return run;
+    }
+
+    /// <summary>
+    /// The facts a fold of the archive cannot know and the board run does (bobcat#886): whether the registry orphaned
+    /// it, and when this console last heard from it, so a detail read summarizes the run exactly as the board does.
+    /// </summary>
+    internal void AdoptBoardFacts(RunProjection board)
+    {
+        Orphaned = board.Orphaned;
+        LastEventAt = board.LastEventAt;
+        RepositorySlug = board.RepositorySlug;
+    }
 
     private sealed record VisibleScenarios(long Version, IReadOnlyList<ScenarioProjection> Scenarios);
 
@@ -132,7 +244,11 @@ public class RunProjection
     private static (bool, bool, string, string, string?) visibilityOf(ScenarioProjection scenario)
         => (scenario.WorkerPublished, scenario.Forwarded, scenario.Feature, scenario.Scenario, scenario.DisplayName);
 
-    private void scenariosChanged() => Interlocked.Increment(ref _scenarioVersion);
+    private void scenariosChanged()
+    {
+        Interlocked.Increment(ref _scenarioVersion);
+        Interlocked.Increment(ref _outcomeVersion);
+    }
 
     // The supervisor's topology (issue #84), folded with exactly the rules the Pinia
     // runs-store applies — SupervisorTopologyProjectionTests ports that store's cases so the two
@@ -192,6 +308,10 @@ public class RunProjection
     /// </summary>
     public void Apply(MonitorEvent @event, DateTimeOffset heardAt)
     {
+        // bobcat#886: a settled run holds no scenarios to fold into. The registry folds its archive back first.
+        if (!HasDetail)
+            throw new InvalidOperationException($"Run {RunId} has settled; fold its archive back into a new projection before applying events.");
+
         LastEventAt = heardAt;
         _applying = null;
 
@@ -201,7 +321,13 @@ public class RunProjection
         }
         finally
         {
-            if (_applying is { } touched && visibilityOf(touched) != _applyingBefore) scenariosChanged();
+            if (_applying is { } touched)
+            {
+                // Any change to a scenario can move an outcome, a count or a failure message
+                Interlocked.Increment(ref _outcomeVersion);
+                if (visibilityOf(touched) != _applyingBefore) scenariosChanged();
+            }
+
             _applying = null;
         }
     }
@@ -211,6 +337,7 @@ public class RunProjection
         switch (@event)
         {
             case RunStarted e:
+                Announced = true;
                 Suite = e.Suite;
                 Repository = e.Repository;
                 Branch = e.Branch;
