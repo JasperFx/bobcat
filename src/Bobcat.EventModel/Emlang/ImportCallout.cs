@@ -237,6 +237,14 @@ public static class ImportCalloutCodes
     /// one name in one namespace.
     /// </summary>
     public const string StrongTypedIdNameTaken = "strong-typed-id-name-taken";
+
+    /// <summary>
+    /// <c>--strong-typed-ids</c> was asked for and one aggregate keeps primitive identity members, because the model
+    /// marks several <c>idAttribute</c>s on it: a compound identity (bobcat#898). The event stores key a stream by one
+    /// <c>Guid</c> or <c>string</c>, so which member, or which key derived from them, identifies the stream is the
+    /// user's decision. <c>type</c> names the aggregate; the message names the members.
+    /// </summary>
+    public const string CompoundIdentity = "compound-identity";
 }
 
 /// <summary>

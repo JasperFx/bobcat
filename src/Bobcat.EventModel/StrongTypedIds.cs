@@ -36,6 +36,13 @@ namespace Bobcat.EventModel;
 /// name in one namespace — output that does not build, which is the one thing a scaffolder must
 /// never produce.
 /// </para>
+/// <para>
+/// <b>A compound identity stays primitive</b> (bobcat#898). An aggregate whose element marks several
+/// <c>idAttribute</c>s is identified by those members together, and the stores key a stream by one <c>Guid</c>
+/// or <c>string</c>: a record struct of the members would compile and then fail as a stream id at run time. So
+/// the members stay as declared, as without the flag, and the import says so
+/// (<see cref="ImportCalloutCodes.CompoundIdentity"/>), leaving the user to choose the stream key.
+/// </para>
 /// </remarks>
 public sealed class StrongTypedIds
 {
@@ -49,13 +56,6 @@ public sealed class StrongTypedIds
     /// has an identity member called <c>Email</c>.
     /// </summary>
     private readonly Dictionary<string, string> _members;
-
-    /// <summary>
-    /// The components of a compound identity (bobcat#851), keyed by identity type: an aggregate whose element
-    /// marks several <c>idAttribute</c>s is identified by all of them together, so its identity type is a record
-    /// struct of those members rather than a wrapper over one value. Such a type has no <see cref="Inner"/>.
-    /// </summary>
-    private readonly Dictionary<string, IReadOnlyList<(string Name, string Type)>> _components = new(StringComparer.Ordinal);
 
     private StrongTypedIds(Dictionary<string, string> byAggregate, Dictionary<string, string> inner,
         Dictionary<string, string> members, IReadOnlyList<ImportCallout> callouts)
@@ -89,7 +89,6 @@ public sealed class StrongTypedIds
 
         var byAggregate = new Dictionary<string, string>(StringComparer.Ordinal);
         var inner = new Dictionary<string, string>(StringComparer.Ordinal);
-        var compound = new Dictionary<string, IReadOnlyList<(string Name, string Type)>>(StringComparer.Ordinal);
         var callouts = new List<ImportCallout>();
 
         var aggregates = model.Slices
@@ -118,12 +117,30 @@ public sealed class StrongTypedIds
                 continue;
             }
 
-            byAggregate[aggregate] = name;
-
-            // bobcat#851: several idAttributes on one element are one compound identity
+            // bobcat#898: several idAttributes on one element are one compound identity, and a stream is keyed by
+            // one value, so the members stay as declared and which one (or what derived key) identifies the
+            // stream is left to the user
             var components = CSharpModelWriter.IdentityComponents(model, aggregate);
-            if (components.Count > 1) compound[name] = components;
-            else inner[name] = CSharpModelWriter.StreamIdentityType(model, aggregate);
+            if (components.Count > 1)
+            {
+                var together = string.Join(" and ", components.Select(x => x.Name));
+                callouts.Add(new ImportCallout(
+                    Slice: "",
+                    ImportCalloutCodes.CompoundIdentity,
+                    [aggregate],
+                    $"{aggregate} keeps primitive identity members: the model marks {together} together as its identity, "
+                    + "and an event store keys a stream by one Guid or string, so no one strong-typed id fits.",
+                    Override: null)
+                {
+                    Type = aggregate,
+                    Fix = $"Choose {aggregate}'s stream key (one of its members, or a key derived from {together}) and "
+                          + $"declare it: a strong-typed {name} over that key, and IdentifiedBy<{name}>() on model.Aggregate<{aggregate}>()."
+                });
+                continue;
+            }
+
+            byAggregate[aggregate] = name;
+            inner[name] = CSharpModelWriter.StreamIdentityType(model, aggregate);
         }
 
         var members = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -145,9 +162,7 @@ public sealed class StrongTypedIds
             foreach (var field in marked) members[$"{element}.{field}"] = id;
         }
 
-        var ids = new StrongTypedIds(byAggregate, inner, members, callouts);
-        foreach (var (name, parts) in compound) ids._components[name] = parts;
-        return ids;
+        return new StrongTypedIds(byAggregate, inner, members, callouts);
     }
 
     /// <summary>Whether any identity is typed at all — false for <see cref="None"/>.</summary>
@@ -156,25 +171,19 @@ public sealed class StrongTypedIds
     /// <summary>What the import could not type, and why.</summary>
     public IReadOnlyList<ImportCallout> Callouts { get; }
 
-    /// <summary>
-    /// Every identity type to be written, in aggregate order, with what it wraps: <c>Guid</c> or <c>string</c>,
-    /// or null for a compound identity, whose members <see cref="Components"/> gives.
-    /// </summary>
-    public IReadOnlyList<(string Name, string? Inner)> Declarations
-        => _byAggregate.Values.Select(name => (name, _inner.GetValueOrDefault(name))).ToList();
+    /// <summary>Every identity type to be written, in aggregate order, with what it wraps: <c>Guid</c> or <c>string</c>.</summary>
+    public IReadOnlyList<(string Name, string Inner)> Declarations
+        => _byAggregate.Values.Select(name => (name, _inner[name])).ToList();
 
     /// <summary>The identity type of an aggregate, or null when it keeps a primitive one.</summary>
     public string? IdOf(string aggregate)
         => _byAggregate.GetValueOrDefault(CSharpModelWriter.Identifiers.Sanitize(aggregate ?? ""));
 
-    /// <summary>What an identity type wraps (<c>Guid</c> or <c>string</c>), or null for a compound identity and for anything else.</summary>
+    /// <summary>What an identity type wraps (<c>Guid</c> or <c>string</c>), or null for anything else.</summary>
     public string? Inner(string? type) => type is null ? null : _inner.GetValueOrDefault(type);
 
-    /// <summary>The members of a compound identity type (bobcat#851), or null for a wrapper over one value and for anything else.</summary>
-    public IReadOnlyList<(string Name, string Type)>? Components(string? type) => type is null ? null : _components.GetValueOrDefault(type);
-
     /// <summary>Whether <paramref name="type"/> is one of these identity types.</summary>
-    public bool Contains(string? type) => Inner(type) is not null || Components(type) is not null;
+    public bool Contains(string? type) => Inner(type) is not null;
 
     /// <summary>
     /// The type a member called <c>{Aggregate}Id</c> takes, or null when no aggregate of that name is

@@ -116,8 +116,10 @@ public class TypedStubTests
     }
 
     [Fact]
-    public void a_compound_identity_is_a_record_struct_of_its_members()
+    public void a_compound_identity_stays_primitive_with_strong_typed_ids_and_is_called_out()
     {
+        // bobcat#898: the stores key a stream by one Guid or string, so a record struct of several members compiles
+        // and then fails at run time as a stream id. The members stay as declared and the import says so.
         const string board =
             """
             { "slices": [ { "title": "Open Encounter", "chapter": "Visits", "sliceType": "STATE_CHANGE", "aggregates": ["Encounter"],
@@ -135,20 +137,30 @@ public class TypedStubTests
         CSharpModelWriter.IdentityComponents(model, "Encounter").ShouldBe([("PatientId", "Guid"), ("VisitNumber", "int")]);
 
         var ids = StrongTypedIds.For(model, CSharpModelWriter.StubNames(model));
-        ids.Components("EncounterId").ShouldNotBeNull().Count.ShouldBe(2);
-        ids.Inner("EncounterId").ShouldBeNull();
+        ids.IdOf("Encounter").ShouldBeNull();
+        ids.Any.ShouldBeFalse();
+
+        var callout = ids.Callouts.ShouldHaveSingleItem();
+        callout.Code.ShouldBe(ImportCalloutCodes.CompoundIdentity);
+        callout.Type.ShouldBe("Encounter");
+        callout.Aggregates.ShouldBe(["Encounter"]);
+        callout.Message.ShouldContain("PatientId");
+        callout.Message.ShouldContain("VisitNumber");
 
         var output = CSharpModelWriter.Write(model, "Clinic", null, perChapter: false, ids);
-        var identities = output.StubFiles.Single(x => x.Path == "Identities.cs").Content;
-        identities.ShouldContain("public readonly record struct EncounterId(Guid PatientId, int VisitNumber)");
-        identities.ShouldNotContain("IParsable<EncounterId>");
-
-        // The components stay primitive on the command and the event; the aggregate's Id is the compound
+        output.StubFiles.ShouldNotContain(x => x.Path == "Identities.cs");
+        output.AllStubs().ShouldNotContain("EncounterId");
         output.AllStubs().ShouldContain("public record OpenEncounter(Guid PatientId, int VisitNumber, string Reason);");
-        output.AllStubs().ShouldContain("public EncounterId Id { get; set; }");
+
+        // What the import gives without the flag
+        var plain = CSharpModelWriter.Write(model, "Clinic", null, perChapter: false, StrongTypedIds.None);
+        output.AllStubs().ShouldBe(plain.AllStubs());
 
         CSharpModelWriterTests.compile(output).ShouldBeEmpty();
-        CSharpModelWriterTests.build(output).Aggregates.Single().IdentityType!.Name.ShouldBe("EncounterId");
+
+        var json = ImportJson.Write("Clinic", ids.Callouts, []);
+        json.ShouldContain("\"code\": \"compound-identity\"");
+        json.ShouldContain("\"type\": \"Encounter\"");
     }
 
     [Fact]

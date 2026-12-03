@@ -49,6 +49,10 @@ public class ImportFixtureTests
 
         // bobcat#851: an EM Spec board with typed fields, flags, a nested Custom field and descriptions
         new("typed", "Clinic", ["typed.json"]),
+
+        // bobcat#898: --strong-typed-ids over a compound identity (Encounter: PatientId and VisitNumber) keeps its
+        // members primitive and calls it out; the single-id Clinician still gets ClinicianId
+        new("compound", "Clinic", ["compound.json"], StrongTypedIds: true),
     ];
 
     public static TheoryData<string> Scenarios => new(scenarios.Select(x => x.Name));

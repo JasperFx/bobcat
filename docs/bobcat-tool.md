@@ -847,7 +847,7 @@ a board whose command carries every kind of field the platform can declare:
 | `generated: true`, `pii: true` | `[Generated]`, `[Pii]` from JasperFx, which the Event Model's field shapes read back |
 | `type: Custom` with `subfields` | a nested positional record named for the field (`Window`), or for the field's `schema` when the board names one, written right after the type that owns it. A `Custom` field with no subfields stays a `string` |
 | one `idAttribute` | the element's identity, so no `Id` is invented |
-| several `idAttribute`s on one element | a compound identity: the members stay as declared, and with `--strong-typed-ids` the aggregate's identity type is a `readonly record struct` of them (see below) |
+| several `idAttribute`s on one element | a compound identity: the members stay as declared, with or without `--strong-typed-ids`. The aggregate gets no strong-typed id, and the import says so with a `compound-identity` callout (see below) |
 | `mapping: patientEmail` | a declared mapping on the model's field shape, resolved to the element that declares a field of that name — the slice's consumed events first, then its command, then any element the model knows; unresolved, it is left off |
 | `description` on a slice, an element | a `<summary>` doc comment on the stub, and `.Describe(…)` on the slice's declaration, so a canvas shows the prose |
 
@@ -861,11 +861,6 @@ Once a type has members, what the code says wins field by field; a field declare
 not. That is the decision of record from 2026-11-27: the disagreement rule applies as soon as the type exists,
 an imported stub record included, so every declared field on an *empty* stub would be a disagreement until the
 stub is typed. Typing the stubs from the board is what closes that gap.
-
-<!-- JEREMY: a compound identity (several idAttributes on one element) with --strong-typed-ids is written as a
-record struct of its members with a ToString, but no IParsable and no JSON converter: the stores key a stream by
-one Guid or string and how a compound identity becomes one is a decision the import cannot make. The struct says
-so in a remark. Whether to leave the identity primitive instead (and call it out) is your call. -->
 
 ### What an example becomes: the scenario model
 
@@ -1028,6 +1023,7 @@ Non-ASCII characters such as `⚠` and `—` arrive escaped (`\u26A0`), as any J
 | `several-streams` | Draws on several streams: several `[WriteAggregate]` streams or a DCB decider | a design decision, no flag |
 | `missing-aggregate` | No aggregate could be declared or inferred | `--aggregate Slice=Type` |
 | `strong-typed-id-name-taken` | `--strong-typed-ids` was asked for and the board already names a type `{Aggregate}Id`, so that aggregate keeps a primitive identity | rename the board's element |
+| `compound-identity` | `--strong-typed-ids` was asked for and the board marks several `idAttribute`s on one aggregate's element. An event store keys a stream by one `Guid` or `string`, so the members stay as declared and the aggregate gets no `{Aggregate}Id`. `type` names the aggregate and the message names the members | choose the stream key (one member, or a key derived from them) and declare it: an `{Aggregate}Id` over it and `IdentifiedBy<{Aggregate}Id>()` |
 | `command-without-event` | The command slice emits no event and raises no exception, so nothing on the board says what it does. The Emlang Project's lint rule of the same name | the board |
 | `view-without-event` | No event precedes the view's read model in any chapter, so the view consumes nothing. The same lint rule | the board |
 | `stream-start-overridden` | `--aggregate` says the slice decides against a stream its examples alone would have it start. The slice appends | `--starts-stream Slice=Type`, if it starts the stream |
@@ -1103,7 +1099,7 @@ with (jasperfx#1004):
 
 <<< ../src/Bobcat.EventModel.Tests/Fixtures/Import/generated/shop/Features/Ordering/OrderingModel.cs#identified-by{cs}
 
-Four things worth knowing:
+Five things worth knowing:
 
 - **The name is the requirement.** Marten treats a type as a strong-typed identity only when its name
   ends in `Id` (case sensitive), so `{Aggregate}Id` is not a style choice. The struct wraps what the
@@ -1117,6 +1113,11 @@ Four things worth knowing:
 - **An aggregate whose `{Aggregate}Id` the board already uses as an element keeps a primitive id**, and
   the import says so (`strong-typed-id-name-taken`): two types of one name in one namespace is output
   that does not build.
+- **A compound identity keeps its members as declared** (bobcat#898). When the board marks several
+  `idAttribute`s on an aggregate's element, such as `PatientId` and `VisitNumber` on an `Encounter`, no
+  `EncounterId` is written: a stream is keyed by one `Guid` or `string`, so a type made of both members would
+  compile and then fail as a stream id at run time. The import reports `compound-identity` instead, and which
+  key identifies the stream is yours to choose and declare.
 
 Write your Bobcat specs against the stubs straight away. They are red until the behaviour exists,
 and that is the point.
