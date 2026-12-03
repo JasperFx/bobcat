@@ -85,6 +85,8 @@ public sealed class MonitorHost : IAsyncLifetime
         // Live orphan detection (bobcat#784) is on the clock too; OrphanDetectionTests drives it on a
         // fake one. Here a run stays live until a restart orphans it, as every spec expects.
         builder.Configuration["Monitor:OrphanSeconds"] = "0";
+        // Settling (bobcat#886) is on the clock as well; RunSettlingTests drives it on a fake one.
+        builder.Configuration["Monitor:SettleSeconds"] = "0";
 
         BobcatUiHost.Configure(builder, idleShutdown: false);
 

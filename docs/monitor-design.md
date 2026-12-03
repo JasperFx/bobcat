@@ -696,6 +696,16 @@ a browser, which is kept here because the folds are half the contract.
   of the ten-second heartbeats both publishers send; zero turns it off — on a sweep
   `OrphanSweepService` runs a third of the interval apart. An orphaned run is ejectable and evicted
   like a finished one, and its next event un-orphans it, exactly as after a restart.
+- **Settled runs (bobcat#886).** A finished or orphaned run quiet for `SettleAfter` —
+  `BOBCAT_MONITOR_SETTLE_SECONDS` / `Monitor:SettleSeconds`; `bobcat ui` defaults it to 30 s, a composing
+  host to never — keeps only `RunProjection.Outcomes` (`RunCounts`, a `ScenarioOutcome` row per
+  worker-published scenario, `ScenarioFailure`s capped at 500 and 1 KB, `RetriedScenario`s), drops its
+  scenarios and lane uids, closes its writer and writes `{runId}.summary.json` stamped with the archive's
+  length. `MonitorRunRegistry.ReadDetail`/`ReadDetailAsync` folds a settled run's archive outside the
+  registry lock into a small single-flight LRU (8 runs, 50,000 scenarios, 10 minutes idle); a live run is
+  read under the lock as `Read` does. Start-up restores a run from a sidecar whose length still matches,
+  and replays and settles any other at once. A late event folds the archive back (`wake`) and deletes the
+  sidecar. Settling runs on `OrphanSweepService`'s tick and raises neither `Changed` nor `RunsChanged`.
 - **The console's own notices** (`src/Bobcat.Ui/Contracts/ConsoleNotices.cs`) are pushed to the
   browser over the same hub, inside the `batched_web_socket_payload` frame after the events, the
   accumulator keeping only the latest of each type per flush: `run_orphaned` (`runId`,

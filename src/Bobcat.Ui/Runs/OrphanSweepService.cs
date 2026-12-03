@@ -10,6 +10,10 @@ namespace Bobcat.Ui.Runs;
 /// orphaned run to the browser as a <see cref="RunOrphaned"/> notice through the batch accumulator,
 /// so the card changes without a refresh. Inert when the registry's interval is zero or negative.
 /// </summary>
+/// <remarks>
+/// The same tick settles the finished and orphaned runs that have gone quiet (bobcat#886,
+/// <see cref="MonitorRunRegistry.SettleQuietRuns"/>), so the service runs when either is on, on the shorter cadence.
+/// </remarks>
 public class OrphanSweepService : BackgroundService
 {
     private readonly MonitorRunRegistry _registry;
@@ -36,9 +40,13 @@ public class OrphanSweepService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (_registry.OrphanAfter <= TimeSpan.Zero) return;
+        var orphaning = _registry.OrphanAfter > TimeSpan.Zero;
+        if (!orphaning && !_registry.SettlingEnabled) return;
 
-        using var timer = new PeriodicTimer(PeriodFor(_registry.OrphanAfter), _time);
+        var period = orphaning ? PeriodFor(_registry.OrphanAfter) : PeriodFor(_registry.SettleAfter);
+        if (orphaning && _registry.SettlingEnabled && PeriodFor(_registry.SettleAfter) < period) period = PeriodFor(_registry.SettleAfter);
+
+        using var timer = new PeriodicTimer(period, _time);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -58,6 +66,15 @@ public class OrphanSweepService : BackgroundService
             {
                 _logger.LogError(ex, "Orphan sweep failed");
             }
+
+            try
+            {
+                SettleOnce();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Settling quiet runs failed");
+            }
         }
     }
 
@@ -69,6 +86,16 @@ public class OrphanSweepService : BackgroundService
             _logger.LogInformation(
                 "Run {RunId} orphaned: nothing heard from its publisher since {LastEventAt}", orphan.RunId, orphan.LastEventAt);
             _accumulator.Notify(new RunOrphaned(orphan.RunId, orphan.LastEventAt));
+        }
+    }
+
+    /// <summary>One settling pass (bobcat#886), as the timer runs it after the orphan sweep.</summary>
+    public void SettleOnce()
+    {
+        var settled = _registry.SettleQuietRuns();
+        if (settled.Count > 0)
+        {
+            _logger.LogDebug("Settled {Count} quiet runs: their scenario detail is read from their archives now", settled.Count);
         }
     }
 }

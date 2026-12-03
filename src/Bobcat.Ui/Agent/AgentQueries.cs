@@ -12,7 +12,9 @@ namespace Bobcat.Ui.Agent;
 /// MCP client. Each returns camelCase JSON; a problem is <c>{ "error": "…" }</c>.
 ///
 /// All reads go through the registry's locked Read/ReadAll so a projection mutating under
-/// live ingestion can never hand a query a torn scenario collection.
+/// live ingestion can never hand a query a torn scenario collection. A query over every run reads each run's
+/// <see cref="RunProjection.Outcomes"/>, and one that needs a run's steps reads its detail with
+/// <see cref="MonitorRunRegistry.ReadDetail{T}"/>, which folds a settled run from its archive (bobcat#886).
 /// </summary>
 public static class AgentQueries
 {
@@ -52,7 +54,7 @@ public static class AgentQueries
         var resolved = resolve(registry, runId, out var problem);
         if (resolved == null) return problem!;
 
-        return registry.Read(resolved.Value, run => toJson(new
+        return detail(registry.ReadDetail(resolved.Value, run => toJson(new
         {
             run = summarize(run),
             scenarios = run.Scenarios
@@ -132,8 +134,11 @@ public static class AgentQueries
                     at = p.At
                 }
                 : null
-        })) ?? error($"run {resolved} disappeared while reading");
+        })));
     }
+
+    /// <summary>A detail read as the query's answer (bobcat#886): its JSON, or an <c>error</c> saying why there is none.</summary>
+    private static string detail(RunDetailRead<string> read) => read.Value ?? error(read.Problem ?? "the run could not be read");
 
     /// <summary>Every failed or aborted scenario in a run, with its error and failing steps. Empty means nothing has failed so far.</summary>
     public static string FailingTests(
@@ -143,7 +148,7 @@ public static class AgentQueries
         var resolved = resolve(registry, runId, out var problem);
         if (resolved == null) return problem!;
 
-        return registry.Read(resolved.Value, run => toJson(new
+        return detail(registry.ReadDetail(resolved.Value, run => toJson(new
         {
             runId = run.RunId,
             suite = run.Suite,
@@ -176,7 +181,7 @@ public static class AgentQueries
                         .ToArray()
                 })
                 .ToArray()
-        })) ?? error($"run {resolved} disappeared while reading");
+        })));
     }
 
     /// <summary>Scenarios that passed only after retrying, across every known run unless <paramref name="runId"/> narrows it.</summary>
@@ -193,8 +198,8 @@ public static class AgentQueries
 
         return registry.ReadAll(runs => toJson(runs
             .Where(r => filter == null || r.RunId == filter)
-            .SelectMany(r => r.Scenarios
-                .Where(s => s.Outcome == "PassOnRetry" || s.RetryReasons.Count > 0)
+            // The run's summary carries its retried scenarios, settled or not (bobcat#886)
+            .SelectMany(r => r.Outcomes.Retried
                 .Select(s => new
                 {
                     runId = r.RunId,
@@ -203,8 +208,8 @@ public static class AgentQueries
                     branch = r.Branch,
                     uid = s.Uid,
                     outcome = s.Outcome ?? "running",
-                    attempts = s.Attempts ?? s.Attempt,
-                    retryReasons = s.RetryReasons
+                    attempts = s.Attempts,
+                    retryReasons = s.Reasons
                 }))
             .ToArray()));
     }
@@ -299,16 +304,16 @@ public static class AgentQueries
 
         var rendered = format.ToLowerInvariant() switch
         {
-            "ctrf" => registry.Read(resolved.Value, CtrfExport.Render),
-            "junit" => registry.Read(resolved.Value, JUnitExport.Render),
-            "cucumber-messages" => registry.Read(resolved.Value, CucumberMessagesExport.Render),
+            "ctrf" => registry.ReadDetail(resolved.Value, CtrfExport.Render),
+            "junit" => registry.ReadDetail(resolved.Value, JUnitExport.Render),
+            "cucumber-messages" => registry.ReadDetail(resolved.Value, CucumberMessagesExport.Render),
             _ => null
         };
 
-        if (rendered == null && !ExportFormats.ContainsKey(format))
+        if (rendered == null)
             return error($"unknown format '{format}' — expected {string.Join(", ", ExportFormats.Keys)}");
 
-        return rendered ?? error($"run {resolved} is not known to this monitor");
+        return detail(rendered);
     }
 
     // ----- Spec Driven Development reads (issue #167): the Event Model and its join to run
@@ -357,8 +362,9 @@ public static class AgentQueries
 
         // The latest completed verdict per spec identity, across every run this console knows.
         // A scenario still running is not evidence yet.
+        // From each run's specification rows, settled or not (bobcat#886): only a specification can match a slice.
         var evidence = registry.ReadAll(runs => runs
-            .SelectMany(r => r.Scenarios
+            .SelectMany(r => r.Outcomes.Specifications
                 .Where(s => s.Outcome != null)
                 .Select(s => new SpecEvidence(r.RunId, r.Suite, s.Uid, s.Outcome!, s.FinishedAt)))
             .GroupBy(e => e.Uid)
@@ -419,7 +425,7 @@ public static class AgentQueries
         var resolved = resolve(registry, runId, out var problem);
         if (resolved == null) return problem!;
 
-        return registry.Read(resolved.Value, run =>
+        return detail(registry.ReadDetail(resolved.Value, run =>
         {
             ScenarioProjection? scenario;
             if (uid != null)
@@ -478,7 +484,7 @@ public static class AgentQueries
                 }).ToArray(),
                 slices = slicesBoundTo(store, scenario.Uid)
             });
-        }) ?? error($"run {resolved} disappeared while reading");
+        }));
     }
 
     private static object renderStep(StepProjection step) => new
@@ -613,7 +619,8 @@ public static class AgentQueries
 
     private static object summarize(RunProjection run)
     {
-        var scenarios = run.Scenarios;
+        // The run's outcomes, never its scenarios: a settled run keeps only those (bobcat#886)
+        var counts = run.Outcomes.Counts;
         return new
         {
             runId = run.RunId,
@@ -635,11 +642,11 @@ public static class AgentQueries
             totalScenarios = run.TotalScenarios,
             counts = new
             {
-                completed = scenarios.Count(s => s.Outcome != null),
-                passed = scenarios.Count(s => s.Outcome is "CleanPass" or "PassOnRetry"),
-                failed = scenarios.Count(s => s.Outcome is "Failed" or "Aborted"),
-                passedOnRetry = scenarios.Count(s => s.Outcome == "PassOnRetry"),
-                running = scenarios.Count(s => s.Outcome == null)
+                completed = counts.Finished,
+                passed = counts.CleanPass + counts.PassOnRetry,
+                failed = counts.Failed + counts.Aborted,
+                passedOnRetry = counts.PassOnRetry,
+                running = counts.Running
             }
         };
     }

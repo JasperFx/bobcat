@@ -322,12 +322,13 @@ public static class RunEndpoints
 
     /// <summary>
     /// One run with its per-scenario results, or 404 once it has been ejected. Read under the
-    /// registry's gate like the exports are — a run mutates under live ingestion.
+    /// registry's gate like the exports are — a run mutates under live ingestion. A settled run's
+    /// detail is folded from its archive (bobcat#886); a 404 with an <c>error</c> says when that archive is gone.
     /// </summary>
     [WolverineGet("/api/runs/{runId}")]
     public static IResult Find(Guid runId, MonitorRunRegistry registry)
     {
-        var detail = registry.Read(runId, run => new RunDetail(
+        var read = registry.ReadDetail(runId, run => new RunDetail(
             summarize(run),
             run.Scenarios
                 .OrderBy(s => s.Feature).ThenBy(s => s.Scenario)
@@ -383,20 +384,29 @@ public static class RunEndpoints
                 : null
         });
 
-        return detail == null ? Results.NotFound() : Results.Ok(detail);
+        return answer(read, detail => Results.Ok(detail));
     }
+
+    /// <summary>A detail read as a response (bobcat#886): no such run is a bare 404, a lost archive a 404 that says so.</summary>
+    private static IResult answer<T>(RunDetailRead<T> read, Func<T, IResult> found) => read.State switch
+    {
+        RunDetailState.Read => found(read.Value!),
+        RunDetailState.NotOnBoard => Results.NotFound(),
+        _ => Results.NotFound(new { error = read.Problem })
+    };
 
     private static RunSummary summarize(RunProjection r)
         => new(
             r.RunId, r.Suite, r.Repository, r.Branch, r.Mode,
-            r.Finished, r.Orphaned, r.ExitCode, r.Scenarios.Count, r.StartedAt, r.FinishedAt)
+            r.Finished, r.Orphaned, r.ExitCode, r.Outcomes.Counts.Scenarios, r.StartedAt, r.FinishedAt)
         {
             Tag = r.Tag,
             RepositorySlug = r.RepositorySlug,
             Session = r.Session,
             Command = r.Command,
             TotalScenarios = r.TotalScenarios,
-            ScenariosFinished = r.Scenarios.Count(s => s.Outcome != null),
+            // From the run's outcomes, never its scenarios: a settled run keeps only those (bobcat#886)
+            ScenariosFinished = r.Outcomes.Counts.Finished,
             Passed = r.Passed,
             Failed = r.Failed,
             PassedOnRetry = r.PassedOnRetry,
@@ -431,18 +441,15 @@ public static class RunEndpoints
             {
                 // Rendered under the registry's gate — the projection mutates during live
                 // ingestion, and a torn scenario enumeration must not corrupt an export.
-                var xml = registry.Read(runId, JUnitExport.Render);
-                return xml == null
-                    ? Results.NotFound()
-                    : file(xml, "application/xml", $"{fileStem(run, runId)}.junit.xml");
+                // A settled run's detail comes from its archive (bobcat#886).
+                return answer(registry.ReadDetail(runId, JUnitExport.Render),
+                    xml => file(xml, "application/xml", $"{fileStem(run, runId)}.junit.xml"));
             }
 
             case null or "ctrf":
             {
-                var json = registry.Read(runId, CtrfExport.Render);
-                return json == null
-                    ? Results.NotFound()
-                    : file(json, "application/json", $"{fileStem(run, runId)}.ctrf.json");
+                return answer(registry.ReadDetail(runId, CtrfExport.Render),
+                    json => file(json, "application/json", $"{fileStem(run, runId)}.ctrf.json"));
             }
 
             default:

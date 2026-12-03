@@ -62,19 +62,51 @@ public sealed class MonitorRunRegistry : IDisposable
     /// </summary>
     public static readonly TimeSpan DefaultOrphanAfter = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// <c>BOBCAT_MONITOR_SETTLE_SECONDS</c> (bobcat#886): how long a finished or orphaned run stays quiet before the
+    /// registry keeps only its <see cref="RunProjection.Outcomes"/> and reads its detail from its archive. Zero or
+    /// negative never settles, which keeps every run's detail in memory as 1.2.8 did.
+    /// </summary>
+    public const string SettleSecondsVariable = "BOBCAT_MONITOR_SETTLE_SECONDS";
+
+    /// <summary>
+    /// The grace period <c>bobcat ui</c> settles with (bobcat#886): one <see cref="DefaultOrphanAfter"/>, so the
+    /// straggler a worker publishes after the supervisor's <c>run_finished</c> usually lands before the run settles.
+    /// </summary>
+    public static readonly TimeSpan DefaultSettleAfter = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How long a composing host keeps finished runs' detail in memory unless it says otherwise: forever. A host
+    /// reading <see cref="RunProjection.Scenarios"/> on a finished run would see it empty once the run settled, so
+    /// settling is opt-in until 1.3 makes it the default (bobcat#886). <c>bobcat ui</c> turns it on.
+    /// </summary>
+    public static readonly TimeSpan NeverSettle = TimeSpan.Zero;
+
+    /// <summary>The settled runs whose detail is kept folded at once (bobcat#886).</summary>
+    public const int DefaultDetailCacheRuns = 8;
+
+    /// <summary>The scenarios the detail cache holds across its runs (bobcat#886), about 20 to 25 MB.</summary>
+    public const int DefaultDetailCacheScenarios = 50_000;
+
+    /// <summary>How long a folded run stays in the detail cache unread (bobcat#886).</summary>
+    public static readonly TimeSpan DefaultDetailCacheIdle = TimeSpan.FromMinutes(10);
+
     private static readonly JsonSerializerOptions serializerOptions = new(JsonSerializerDefaults.Web);
 
     private readonly string _dataPath;
     private readonly TimeSpan _retention;
     private readonly int _retainedRuns;
     private readonly TimeSpan _orphanAfter;
+    private readonly TimeSpan _settleAfter;
+    private readonly RunDetailCache _detail;
     private readonly TimeProvider _time;
     private readonly Dictionary<Guid, Entry> _entries = new();
     private readonly Lock _gate = new();
 
     private sealed class Entry
     {
-        public required RunProjection Projection { get; init; }
+        /// <summary>Replaced, not mutated, when a late event folds a settled run's archive back (bobcat#886).</summary>
+        public required RunProjection Projection { get; set; }
 
         /// <summary>
         /// Opened lazily on the first NEW event — boot rehydration must not hold an open
@@ -85,9 +117,29 @@ public sealed class MonitorRunRegistry : IDisposable
 
     private readonly Repositories.IRepositoryIdentity _identity;
 
+    /// <summary>
+    /// The 1.2.8 constructor, kept for a host compiled against it. Its runs never settle unless
+    /// <c>BOBCAT_MONITOR_SETTLE_SECONDS</c> says so (bobcat#886).
+    /// </summary>
+    public MonitorRunRegistry(
+        string? dataPath, TimeSpan? retention, int? retainedRuns,
+        Repositories.IRepositoryIdentity? identity, TimeSpan? orphanAfter, TimeProvider? time)
+        : this(dataPath, retention, retainedRuns, identity, orphanAfter, time, settleAfter: null)
+    {
+    }
+
+    /// <param name="settleAfter">
+    /// How long a finished or orphaned run stays quiet before only its summary is kept (bobcat#886); then
+    /// <c>BOBCAT_MONITOR_SETTLE_SECONDS</c>, then <see cref="NeverSettle"/>. Zero or negative never settles.
+    /// </param>
+    /// <param name="detailCacheRuns">The settled runs whose folded detail is kept at once.</param>
+    /// <param name="detailCacheScenarios">The scenarios the detail cache holds across its runs.</param>
+    /// <param name="detailCacheIdle">How long a folded run stays in the detail cache unread.</param>
     public MonitorRunRegistry(
         string? dataPath = null, TimeSpan? retention = null, int? retainedRuns = null,
-        Repositories.IRepositoryIdentity? identity = null, TimeSpan? orphanAfter = null, TimeProvider? time = null)
+        Repositories.IRepositoryIdentity? identity = null, TimeSpan? orphanAfter = null, TimeProvider? time = null,
+        TimeSpan? settleAfter = null, int detailCacheRuns = DefaultDetailCacheRuns,
+        int detailCacheScenarios = DefaultDetailCacheScenarios, TimeSpan? detailCacheIdle = null)
     {
         _identity = identity ?? new Repositories.GitRepositoryIdentity();
         _time = time ?? TimeProvider.System;
@@ -110,6 +162,12 @@ public sealed class MonitorRunRegistry : IDisposable
         _orphanAfter = orphanAfter
                        ?? orphanAfterFromEnvironment()
                        ?? DefaultOrphanAfter;
+
+        _settleAfter = settleAfter
+                       ?? settleAfterFromEnvironment()
+                       ?? NeverSettle;
+
+        _detail = new RunDetailCache(detailCacheRuns, detailCacheScenarios, detailCacheIdle ?? DefaultDetailCacheIdle, _time);
 
         Directory.CreateDirectory(_dataPath);
         // Age before rehydrating, so a long-dead archive is never loaded just to be swept.
@@ -135,6 +193,11 @@ public sealed class MonitorRunRegistry : IDisposable
             ? TimeSpan.FromSeconds(seconds)
             : null;
 
+    private static TimeSpan? settleAfterFromEnvironment()
+        => double.TryParse(Environment.GetEnvironmentVariable(SettleSecondsVariable), out var seconds)
+            ? TimeSpan.FromSeconds(seconds)
+            : null;
+
     /// <summary>
     /// Replays every non-ejected archive back into a projection, so a monitor restart forgets
     /// nothing. A rehydrated run with no terminal RunFinished is marked
@@ -142,40 +205,71 @@ public sealed class MonitorRunRegistry : IDisposable
     /// "still running" forever would be a lie. Any new event for the run un-orphans it (the
     /// publisher survived the monitor's restart).
     /// </summary>
+    /// <remarks>
+    /// When runs settle (bobcat#886), a run whose sidecar still matches its archive is restored from the sidecar and
+    /// its archive is never opened; any other is replayed and settled at once, so start-up holds one run's detail at a
+    /// time rather than the board's.
+    /// </remarks>
     private void rehydrate()
     {
         foreach (var file in Directory.EnumerateFiles(_dataPath, "*.ndjson"))
         {
             if (!Guid.TryParse(Path.GetFileNameWithoutExtension(file), out var runId)) continue;
 
-            var projection = new RunProjection(runId);
-            var replayed = 0;
-
-            foreach (var line in File.ReadLines(file))
+            if (SettlingEnabled
+                && RunSummaryFile.TryRead(RunSummaryFile.PathFor(_dataPath, runId), new FileInfo(file).Length) is { } summary)
             {
-                if (string.IsNullOrWhiteSpace(line)) continue;
-                try
-                {
-                    var @event = JsonSerializer.Deserialize<MonitorEvent>(line, serializerOptions);
-                    if (@event == null) continue;
-                    // The event's own stamp, not the restart's clock (bobcat#784): a replayed run
-                    // was last heard from when its publisher last spoke. An event with no stamp
-                    // of its own (a step) leaves the previous one standing.
-                    projection.Apply(@event, MonitorEventTime.Of(@event) ?? projection.LastEventAt);
-                    attribute(projection, @event);
-                    replayed++;
-                }
-                catch
-                {
-                    // A torn tail line (monitor killed mid-write) must not sink the whole run.
-                }
+                var restored = RunProjection.FromSummaryFile(runId, summary);
+                if (restored.Announced) restored.RepositorySlug = _identity.SlugFor(restored.Repository);
+                restored.Orphaned = !restored.Finished;
+                _entries[runId] = new Entry { Projection = restored };
+                continue;
             }
 
-            if (replayed == 0) continue;
+            var projection = fold(runId, file);
+            if (projection == null) continue;
 
             projection.Orphaned = !projection.Finished;
-            _entries[runId] = new Entry { Projection = projection };
+            var entry = new Entry { Projection = projection };
+            _entries[runId] = entry;
+
+            if (SettlingEnabled) settle(runId, entry)?.Write(RunSummaryFile.PathFor(_dataPath, runId));
         }
+    }
+
+    /// <summary>
+    /// Replay one archive into a fresh projection: start-up, a settled run's detail read and a settled run woken by a
+    /// late event all use this one fold, so they cannot disagree. Null when the archive holds no event.
+    /// </summary>
+    private RunProjection? fold(Guid runId, string file)
+    {
+        var projection = new RunProjection(runId);
+        var replayed = 0;
+
+        // ReadWrite sharing: a reader must not fail because a writer for the run has just been opened
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        while (reader.ReadLine() is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            try
+            {
+                var @event = JsonSerializer.Deserialize<MonitorEvent>(line, serializerOptions);
+                if (@event == null) continue;
+                // The event's own stamp, not the restart's clock (bobcat#784): a replayed run
+                // was last heard from when its publisher last spoke. An event with no stamp
+                // of its own (a step) leaves the previous one standing.
+                projection.Apply(@event, MonitorEventTime.Of(@event) ?? projection.LastEventAt);
+                attribute(projection, @event);
+                replayed++;
+            }
+            catch
+            {
+                // A torn tail line (monitor killed mid-write) must not sink the whole run.
+            }
+        }
+
+        return replayed == 0 ? null : projection;
     }
 
     public string DataPath => _dataPath;
@@ -236,6 +330,13 @@ public sealed class MonitorRunRegistry : IDisposable
                         // A file that can't be moved right now ages again on the next sweep.
                     }
                 }
+            }
+
+            // A sidecar whose archive has gone, by the sweep above or by hand, summarizes nothing (bobcat#886)
+            foreach (var sidecar in Directory.EnumerateFiles(_dataPath, "*" + RunSummaryFile.Suffix))
+            {
+                var stem = Path.GetFileName(sidecar)[..^RunSummaryFile.Suffix.Length];
+                if (!File.Exists(Path.Combine(_dataPath, stem + ".ndjson"))) RunSummaryFile.Delete(sidecar);
             }
 
             var ejectedDir = Path.Combine(_dataPath, EjectedFolder);
@@ -366,6 +467,10 @@ public sealed class MonitorRunRegistry : IDisposable
             foreach (var @event in events)
             {
                 var entry = ensureEntry(@event.RunId);
+                // bobcat#886: a late event for a settled run (a straggler after run_finished, a publisher back after
+                // an orphan) folds the archive back first. File IO under the lock, on a rare path: that is what the
+                // grace period before settling is for.
+                if (!entry.Projection.HasDetail) wake(@event.RunId, entry);
                 wasFinished.TryAdd(@event.RunId, entry.Projection.Finished);
                 entry.Projection.Apply(@event, now);
                 attribute(entry.Projection, @event);
@@ -525,6 +630,9 @@ public sealed class MonitorRunRegistry : IDisposable
         {
             if (!_entries.Remove(runId, out var entry)) return false;
             entry.Writer?.Dispose();
+            // An ejected run is never restored from a sidecar, so the sidecar goes rather than moves (bobcat#886)
+            RunSummaryFile.Delete(RunSummaryFile.PathFor(_dataPath, runId));
+            _detail.Evict(runId);
 
             try
             {
@@ -584,6 +692,154 @@ public sealed class MonitorRunRegistry : IDisposable
         var file = ArchiveFileFor(runId);
         return File.Exists(file) ? File.ReadAllBytes(file) : null;
     }
+
+    /// <summary>Whether runs settle at all (bobcat#886).</summary>
+    public bool SettlingEnabled => _settleAfter > TimeSpan.Zero;
+
+    /// <summary>
+    /// How long a finished or orphaned run stays quiet before it settles (bobcat#886). Zero or negative means never.
+    /// </summary>
+    public TimeSpan SettleAfter => _settleAfter;
+
+    /// <summary>
+    /// Settle every finished or orphaned run nothing has been heard from for <see cref="SettleAfter"/> (bobcat#886):
+    /// keep its <see cref="RunProjection.Outcomes"/>, drop its scenario detail, close its archive writer, and write the
+    /// sidecar start-up reads instead of the archive. The detail stays readable through
+    /// <see cref="ReadDetailAsync{T}"/>. Raises neither <see cref="Changed"/> nor <see cref="RunsChanged"/>, since no
+    /// value a board reader sees has moved. Returns the runs settled by this sweep.
+    /// </summary>
+    public IReadOnlyList<Guid> SettleQuietRuns()
+    {
+        if (!SettlingEnabled) return [];
+
+        var settled = new List<(Guid RunId, RunSummaryFile Summary)>();
+        lock (_gate)
+        {
+            var cutoff = _time.GetUtcNow() - _settleAfter;
+            foreach (var (runId, entry) in _entries)
+            {
+                var run = entry.Projection;
+                if (!run.HasDetail || !(run.Finished || run.Orphaned) || run.LastEventAt > cutoff) continue;
+                if (settle(runId, entry) is { } summary) settled.Add((runId, summary));
+            }
+        }
+
+        // Outside the lock: a slow disk must not hold up ingestion. A sidecar that fails to write only costs the next
+        // start-up a replay of that archive, and one a late event made stale fails its length check.
+        foreach (var (runId, summary) in settled)
+        {
+            try
+            {
+                summary.Write(RunSummaryFile.PathFor(_dataPath, runId));
+            }
+            catch
+            {
+                // See above: the archive stays the source of truth
+            }
+        }
+
+        return settled.Select(x => x.RunId).ToList();
+    }
+
+    /// <summary>Settle one run under the lock; the sidecar to write, or null when the run has no archive to read back.</summary>
+    private RunSummaryFile? settle(Guid runId, Entry entry)
+    {
+        entry.Writer?.Dispose();
+        entry.Writer = null;
+
+        var archive = new FileInfo(ArchiveFileFor(runId));
+        // Nothing to read the detail back from: keep it
+        if (!archive.Exists) return null;
+
+        entry.Projection.Settle();
+        return entry.Projection.ToSummaryFile(archive.Length);
+    }
+
+    /// <summary>Fold a settled run's archive back into a live projection, because an event has arrived for it.</summary>
+    private void wake(Guid runId, Entry entry)
+    {
+        var settled = entry.Projection;
+        var archive = ArchiveFileFor(runId);
+        var folded = (File.Exists(archive) ? fold(runId, archive) : null) ?? new RunProjection(runId);
+        folded.AdoptBoardFacts(settled);
+        entry.Projection = folded;
+
+        // Stale the moment the archive grows, which it is about to
+        RunSummaryFile.Delete(RunSummaryFile.PathFor(_dataPath, runId));
+        _detail.Evict(runId);
+    }
+
+    /// <summary>
+    /// Shape one run's full detail (steps, cells, exceptions, prior attempts, lanes' uids) into a result, whether the
+    /// run is live or settled (bobcat#886). A live run is read under the registry's lock, exactly as
+    /// <see cref="Read{T}"/> reads it. A settled run is folded from its archive outside that lock, into a small cache
+    /// shared by every reader, so ingestion never waits on a fold. <paramref name="reader"/> must not keep the
+    /// projection it is handed.
+    /// </summary>
+    public Task<RunDetailRead<T>> ReadDetailAsync<T>(
+        Guid runId, Func<RunProjection, T> reader, CancellationToken cancellation = default)
+    {
+        lock (_gate)
+        {
+            if (!_entries.TryGetValue(runId, out var entry)) return Task.FromResult(notOnBoard<T>(runId));
+            if (entry.Projection.HasDetail) return Task.FromResult(new RunDetailRead<T>(RunDetailState.Read, reader(entry.Projection)));
+        }
+
+        return Task.Run(() => ReadDetail(runId, reader), cancellation);
+    }
+
+    /// <summary>
+    /// The synchronous form of <see cref="ReadDetailAsync{T}"/>, for a caller that is synchronous already. A settled
+    /// run's fold runs on the calling thread.
+    /// </summary>
+    public RunDetailRead<T> ReadDetail<T>(Guid runId, Func<RunProjection, T> reader)
+    {
+        RunProjection board;
+        lock (_gate)
+        {
+            if (!_entries.TryGetValue(runId, out var entry)) return notOnBoard<T>(runId);
+            if (entry.Projection.HasDetail) return new RunDetailRead<T>(RunDetailState.Read, reader(entry.Projection));
+            board = entry.Projection;
+        }
+
+        var archive = new FileInfo(ArchiveFileFor(runId));
+        if (!archive.Exists)
+        {
+            return new RunDetailRead<T>(RunDetailState.ArchiveMissing, default)
+            {
+                Problem = $"run {runId} has settled and its archive {archive.FullName} is gone, so only its summary is known"
+            };
+        }
+
+        RunProjection detail;
+        try
+        {
+            detail = _detail.Get(runId, archive.Length, board.Outcomes.Counts.Scenarios, () =>
+            {
+                var folded = fold(runId, archive.FullName) ?? new RunProjection(runId);
+                folded.AdoptBoardFacts(board);
+                return folded;
+            });
+        }
+        catch (Exception e)
+        {
+            return new RunDetailRead<T>(RunDetailState.ArchiveUnreadable, default)
+            {
+                Problem = $"run {runId} has settled and its archive {archive.FullName} could not be read: {e.Message}"
+            };
+        }
+
+        return new RunDetailRead<T>(RunDetailState.Read, reader(detail));
+    }
+
+    private static RunDetailRead<T> notOnBoard<T>(Guid runId)
+        => new(RunDetailState.NotOnBoard, default) { Problem = $"run {runId} is not known to this monitor" };
+
+    /// <summary>The settled runs whose detail is folded in memory now (bobcat#886).</summary>
+    internal IReadOnlyList<Guid> DetailCached => _detail.Held;
+
+    /// <summary>How many archive folds detail reads have cost (bobcat#886): the seam single-flight is tested by.</summary>
+    internal int DetailFolds => _detail.Folds;
 
     private Entry ensureEntry(Guid runId)
     {
