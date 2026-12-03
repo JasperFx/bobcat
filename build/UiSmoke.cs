@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Xml.Linq;
 using Nuke.Common;
 using Nuke.Common.IO;
 using Nuke.Common.Tooling;
@@ -41,11 +43,29 @@ partial class Build
                 .SetVersion(version)
                 .SetOutputDirectory(packages));
 
+            // A NuGet.config of the smoke's own rather than --add-source, which the SDK refuses outright on a
+            // machine whose configuration uses package source mapping (bobcat#912). Its only sources are
+            // the package just packed and nuget.org, and its mapping sends Bobcat.* to the first, so the
+            // developer's own sources and mapping neither make this install work nor stop it.
+            var config = UiSmokeDirectory / "NuGet.config";
+            File.WriteAllText(config, new XDocument(
+                new XElement("configuration",
+                    new XElement("packageSources",
+                        new XElement("clear"),
+                        new XElement("add", new XAttribute("key", "bobcat-ui-smoke"), new XAttribute("value", packages.ToString())),
+                        new XElement("add", new XAttribute("key", "nuget.org"), new XAttribute("value", "https://api.nuget.org/v3/index.json"))),
+                    new XElement("packageSourceMapping",
+                        new XElement("clear"),
+                        new XElement("packageSource", new XAttribute("key", "bobcat-ui-smoke"),
+                            new XElement("package", new XAttribute("pattern", "Bobcat.*"))),
+                        new XElement("packageSource", new XAttribute("key", "nuget.org"),
+                            new XElement("package", new XAttribute("pattern", "*")))))).ToString());
+
             DotNetToolInstall(s => s
                 .SetPackageName("Bobcat.Console")
                 .SetVersion(version)
                 .SetToolInstallationPath(toolPath)
-                .AddSources(packages));
+                .SetConfigFile(config));
 
             var bobcat = toolPath / (OperatingSystem.IsWindows() ? "bobcat.exe" : "bobcat");
             ProcessTasks
