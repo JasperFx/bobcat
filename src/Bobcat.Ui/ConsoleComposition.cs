@@ -105,7 +105,24 @@ public static class ConsoleComposition
     /// </remarks>
     public static IServiceCollection AddBobcatUi(
         this IServiceCollection services, IConfiguration configuration, bool idleShutdown)
+        => services.AddBobcatUi(configuration, idleShutdown, _ => { });
+
+    /// <summary>
+    /// <see cref="AddBobcatUi(IServiceCollection, IConfiguration, bool)"/>, with the settings a
+    /// composing host supplies — today <see cref="BobcatUiOptions.DescribeSession"/>, which names the
+    /// agent session that ran a run and links to the host's page for it (bobcat#906).
+    /// </summary>
+    /// <param name="services">The host's services.</param>
+    /// <param name="configuration">Read for the <c>Monitor:*</c> keys.</param>
+    /// <param name="idleShutdown">See the overload without options.</param>
+    /// <param name="configure">Sets the host's options.</param>
+    public static IServiceCollection AddBobcatUi(
+        this IServiceCollection services, IConfiguration configuration, bool idleShutdown, Action<BobcatUiOptions> configure)
     {
+        var options = new BobcatUiOptions();
+        configure(options);
+        services.AddSingleton(options);
+
         // The console's memory + on-disk NDJSON archive. Singleton so ingestion, exports, and the
         // UI's run list all see one registry; disposal closes the archive writers.
         // Two retention knobs, deliberately separate: RetentionDays bounds the ARCHIVE by age (and

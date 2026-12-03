@@ -6,6 +6,9 @@ import {
   saveExpandedSuites,
   suiteKey,
   verdictToneOf,
+  ranNothing,
+  nothingRanText,
+  folderNameOf,
   type GroupableRun,
   type GroupableRunner,
 } from '../runBoard'
@@ -100,15 +103,49 @@ describe('groupBySuite', () => {
 
 describe('verdictToneOf', () => {
   const finished = { finished: true, orphaned: false, exitCode: 0 }
+  const counts = (c: Partial<{ passed: number; failed: number; indeterminate: number; passedOnRetry: number; skipped: number | null }>) => ({
+    passed: 3, failed: 0, indeterminate: 0, passedOnRetry: 0, skipped: null, ...c,
+  })
   it('reads a run the way its history segment is coloured', () => {
-    expect(verdictToneOf({ ...finished, counts: { failed: 0, indeterminate: 0, passedOnRetry: 0 } })).toBe('passed')
-    expect(verdictToneOf({ ...finished, counts: { failed: 0, indeterminate: 0, passedOnRetry: 2 } })).toBe('retried')
-    expect(verdictToneOf({ ...finished, counts: { failed: 1, indeterminate: 0, passedOnRetry: 2 } })).toBe('failed')
+    expect(verdictToneOf({ ...finished, counts: counts({}) })).toBe('passed')
+    expect(verdictToneOf({ ...finished, counts: counts({ passedOnRetry: 2 }) })).toBe('retried')
+    expect(verdictToneOf({ ...finished, counts: counts({ failed: 1, passedOnRetry: 2 }) })).toBe('failed')
     // An indeterminate outcome is a failure, as it is in the supervisor's exit code.
-    expect(verdictToneOf({ ...finished, counts: { failed: 0, indeterminate: 1, passedOnRetry: 0 } })).toBe('failed')
+    expect(verdictToneOf({ ...finished, counts: counts({ indeterminate: 1 }) })).toBe('failed')
     expect(verdictToneOf({ finished: false, orphaned: false, exitCode: null, counts: null })).toBe('live')
     expect(verdictToneOf({ finished: false, orphaned: true, exitCode: null, counts: null })).toBe('orphaned')
     expect(verdictToneOf({ ...finished, exitCode: 1, counts: null })).toBe('failed')
+  })
+
+  it('never reads a run that ran no tests as green (bobcat#906)', () => {
+    // A test filter that matched nothing: exit 0, 0 passed, 0 failed. It looks like proof and is not.
+    const nothing = { ...finished, counts: counts({ passed: 0 }) }
+    expect(ranNothing(nothing)).toBe(true)
+    expect(verdictToneOf(nothing)).toBe('empty')
+    expect(nothingRanText(nothing)).toBe('no tests ran')
+
+    // Everything found was skipped: still nothing ran.
+    const skipped = { ...finished, counts: counts({ passed: 0, skipped: 4 }) }
+    expect(verdictToneOf(skipped)).toBe('empty')
+    expect(nothingRanText(skipped)).toBe('no tests ran (4 skipped)')
+
+    // Nothing ran and the exit says the host failed: red says that better than amber.
+    expect(verdictToneOf({ ...finished, exitCode: 1, counts: counts({ passed: 0 }) })).toBe('failed')
+
+    // A pass on retry is a test that ran.
+    expect(verdictToneOf({ ...finished, counts: counts({ passed: 0, passedOnRetry: 1 }) })).toBe('retried')
+    // A live or orphaned run has not said yet.
+    expect(ranNothing({ ...finished, finished: false, counts: counts({ passed: 0 }) })).toBe(false)
+    expect(ranNothing({ ...finished, orphaned: true, counts: counts({ passed: 0 }) })).toBe(false)
+  })
+})
+
+describe('folderNameOf', () => {
+  it('names a checkout with no remote by its folder (bobcat#906)', () => {
+    expect(folderNameOf('/Users/someone/code/demos/crittercrush-live')).toBe('crittercrush-live')
+    expect(folderNameOf('/Users/someone/code/demos/crittercrush-live/')).toBe('crittercrush-live')
+    expect(folderNameOf('C:\\code\\bank')).toBe('bank')
+    expect(folderNameOf('bank')).toBe('bank')
   })
 })
 

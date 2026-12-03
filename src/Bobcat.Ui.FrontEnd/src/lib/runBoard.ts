@@ -114,23 +114,54 @@ export interface VerdictRun {
   finished: boolean
   orphaned: boolean
   exitCode: number | null
-  counts: { failed: number; indeterminate: number; passedOnRetry: number } | null
+  counts: { passed: number; failed: number; indeterminate: number; passedOnRetry: number; skipped?: number | null } | null
 }
 
-export type VerdictTone = 'live' | 'passed' | 'retried' | 'failed' | 'orphaned' | 'unknown'
+export type VerdictTone = 'live' | 'passed' | 'retried' | 'failed' | 'empty' | 'orphaned' | 'unknown'
+
+/**
+ * Whether a finished run ran nothing (bobcat#906): no test passed, failed, passed on retry or came
+ * back indeterminate. In practice a test filter that matched nothing, which exits 0 — and a board
+ * that called that green showed something that looks like proof and is not. Skipped tests are not
+ * tests that ran.
+ */
+export function ranNothing(run: VerdictRun): boolean {
+  const counts = run.counts
+  if (!run.finished || run.orphaned || !counts) return false
+  return counts.passed + counts.failed + counts.passedOnRetry + counts.indeterminate === 0
+}
 
 /**
  * One word for a run (bobcat#786), the colour of its history segment and of its row's latest
  * result. An indeterminate outcome is a failure here, as it is in the supervisor's exit code; a
- * pass on retry is its own tone, never folded into a clean pass.
+ * pass on retry is its own tone, never folded into a clean pass; and a run that ran no tests is
+ * `empty` — amber, never green (bobcat#906), whatever its exit code says.
  */
 export function verdictToneOf(run: VerdictRun): VerdictTone {
   if (run.orphaned) return 'orphaned'
   if (!run.finished) return 'live'
   if (!run.counts) return run.exitCode === 0 ? 'passed' : run.exitCode === null ? 'unknown' : 'failed'
   if (run.counts.failed > 0 || run.counts.indeterminate > 0) return 'failed'
+  // A non-zero exit with nothing run is a failure that happened before any test (a host that would
+  // not start): red says that better than amber.
+  if (ranNothing(run)) return run.exitCode !== null && run.exitCode !== 0 ? 'failed' : 'empty'
   if (run.counts.passedOnRetry > 0) return 'retried'
   return 'passed'
+}
+
+/** "no tests ran", or "no tests ran (3 skipped)" when everything that was found was skipped. */
+export function nothingRanText(run: VerdictRun): string {
+  const skipped = run.counts?.skipped ?? 0
+  return skipped > 0 ? `no tests ran (${skipped} skipped)` : 'no tests ran'
+}
+
+/**
+ * The last segment of a checkout path (bobcat#906): what a repository chip shows when the server
+ * could not resolve a slug — a checkout with no git remote — with the whole path as its tooltip.
+ */
+export function folderNameOf(path: string): string {
+  const normalized = normalizePath(path)
+  return normalized.split('/').pop() || normalized || path
 }
 
 /**

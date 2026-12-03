@@ -399,14 +399,18 @@ describe('DashboardView', () => {
       ])
     })
 
-    it('names each suite by its repository on a real button, and keeps the local path for one nothing resolved', async () => {
+    it('names each suite by its repository on a real button, and by its folder for one nothing resolved', async () => {
       const page = render()
       await flushPromises()
       const pills = page.findAll('[data-testid="repository-pill"]')
       expect(pills.map((pill) => pill.text())).toEqual(['bobcat', 'stoat'])
       expect(pills.every((pill) => pill.element.tagName === 'BUTTON')).toBe(true)
       expect(pills[0]!.attributes('aria-label')).toBe('Filter the board to JasperFx/bobcat')
-      expect(page.text()).toContain('/tmp/scratch')
+      // bobcat#906: a checkout with no remote showed its whole local path; the folder names it now,
+      // and the path is the tooltip.
+      const folder = page.find('[data-testid="repository-folder"]')
+      expect(folder.text()).toBe('scratch')
+      expect(folder.attributes('title')).toBe('/tmp/scratch')
     })
 
     it('two worktrees of one repository are one suite', async () => {

@@ -61,10 +61,12 @@ describe('StatusStrip', () => {
     return mount(StatusStrip, { global: { stubs } })
   }
 
-  it('says how to attach a runner when none is, having asked once and never again', async () => {
+  it('leaves the runner out when there is none, having asked once and never again', async () => {
+    // bobcat#906: "RUNNER none — bobcat resident <test host>" headed every page of a console that
+    // has never had a runner. A suite row that has one says how to start it.
     const strip = render()
     await flushPromises()
-    expect(strip.find('[data-testid="strip-runner"]').text()).toContain('bobcat resident')
+    expect(strip.find('[data-testid="strip-runner"]').exists()).toBe(false)
     const asked = requests.length
 
     await vi.advanceTimersByTimeAsync(30_000)

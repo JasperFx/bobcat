@@ -248,8 +248,18 @@ const ejectableCount = computed(() => runs.allRuns.filter((run) => ejectable(run
         >
           <el-option v-for="choice in repositoryChoices" :key="choice" :label="choice" :value="choice" />
         </el-select>
-        <el-button v-if="ejectableCount > 1" size="small" class="bm-eject-all" @click="ejectMany(allScope())">
-          Eject all ({{ ejectableCount }})
+        <!-- bobcat#906: a bulk eject sat beside the filter looking as weighty as it. It is a quiet text
+             control now, after the filter, and still asks before it ejects anything. -->
+        <el-button
+          v-if="ejectableCount > 1"
+          size="small"
+          text
+          class="bm-eject-all"
+          data-testid="eject-all"
+          :title="`Clear ${ejectableCount} finished runs from the board (asks first; archives are kept)`"
+          @click="ejectMany(allScope())"
+        >
+          Eject all ({{ ejectableCount }})…
         </el-button>
       </div>
     </div>
@@ -297,5 +307,14 @@ const ejectableCount = computed(() => runs.allRuns.filter((run) => ejectable(run
 
 .bm-repository-filter {
   width: 200px;
+}
+
+.bm-eject-all {
+  font-size: 12px;
+  color: var(--bm-menu-text);
+}
+
+.bm-eject-all:hover {
+  color: var(--bm-state-failed);
 }
 </style>
