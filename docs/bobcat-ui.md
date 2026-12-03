@@ -102,6 +102,16 @@ Starting `bobcat ui` halfway through a run does not attach that run; the next on
 | `BOBCAT_MONITOR=1` | a console is expected: the probe waits up to 5s for it instead of 250ms (a resident runner sets this on every child) |
 | `BOBCAT_RUN_TAG` | an opaque label stamped on the run -- a ticket, a build number -- and shown with it |
 
+**A test suite that runs sample specs should not publish to your console**
+([bobcat#907](https://github.com/JasperFx/bobcat/issues/907)). A suite that builds a sample Event
+Model, or runs a sample spec project in a scratch folder, would otherwise push that model to whatever
+answers on 5525, where it sits beside your real ones. Set `BOBCAT_MONITOR=0` for such a suite (a
+module initializer in the test project does it for the process and every child it launches), and give
+a test that wants a run published a console of its own through `BOBCAT_MONITOR_URL`. Every test suite
+in the Bobcat repository does this. As a backstop, the UI forgets an Event Model half pushed from a
+checkout under the system temp folder after an hour (see
+[Where it keeps things](#where-it-keeps-things)).
+
 The full publisher vocabulary is in [What a Run Publishes](monitor-design.md).
 
 ## The run board
@@ -492,6 +502,7 @@ Two settings bound two different things:
 | `BOBCAT_MONITOR_RETENTION_RUNS` | 5 | the **board**, counted per repository and suite. A run evicted from the board is *ejected*: its file moves to `ejected/` and stays there |
 | `BOBCAT_MONITOR_RETENTION_DAYS` | 14 | the **archive**, by age. The only thing that ever deletes a file |
 | `BOBCAT_MONITOR_ORPHAN_SECONDS` | 30 | how long a **live run** may go silent before it is orphaned -- and so ejectable, and evicted like a finished run |
+| `BOBCAT_MONITOR_TRANSIENT_MODEL_MINUTES` | 60 | how long the UI keeps an **Event Model half pushed from a checkout under the system temp folder** -- a sample model a test built in a scratch folder ([bobcat#907](https://github.com/JasperFx/bobcat/issues/907)). `GET /api/event-models` lists such a half with `transient: true`; once it is older than this, the UI forgets it. A half pushed again is kept from its new push |
 
 Zero or a negative number turns any of them off. The **Eject** button on a card does by hand what the
 board limit does automatically, and **a live run is never ejected**: orphaned first, then ejectable.
@@ -504,7 +515,7 @@ five per checkout -- and the branch stays a property of the run shown on its car
 is not a checkout on this machine (one published from another box) is grouped by that path.
 
 The same settings also read as configuration keys, `Monitor:DataPath`, `Monitor:RetentionRuns`,
-`Monitor:RetentionDays`, `Monitor:OrphanSeconds` and `Monitor:IdleMinutes`, which win over the
+`Monitor:RetentionDays`, `Monitor:OrphanSeconds`, `Monitor:TransientModelMinutes` and `Monitor:IdleMinutes`, which win over the
 variables when both are set.
 For the global tool the environment is the practical way to set them, so the variables above are the
 spellings to use.

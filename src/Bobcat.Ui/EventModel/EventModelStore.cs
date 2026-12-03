@@ -23,6 +23,59 @@ public sealed record EventModelPushOrigin(string? Root, string? Repository, stri
         var origin = new EventModelPushOrigin(clean(root), clean(repository), clean(branch));
         return origin is { Root: null, Repository: null, Branch: null } ? null : origin;
     }
+
+    /// <summary>
+    /// Whether the half came from a checkout under the system temp folder (bobcat#907): a sample
+    /// model a test built in a scratch folder, not a model anyone is working on. The console forgets
+    /// such a half after <see cref="EventModelStore.DefaultTransientLifetime"/> rather than keeping it
+    /// beside real models until someone removes it by hand.
+    /// </summary>
+    public bool IsTransient => IsUnderTempFolder(Root);
+
+    /// <summary>The rule behind <see cref="IsTransient"/>, for a path alone.</summary>
+    public static bool IsUnderTempFolder(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+
+        var candidate = normalize(path);
+        return tempRoots.Value.Any(root => candidate.Equals(root, StringComparison.OrdinalIgnoreCase)
+                                           || candidate.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string normalize(string path) => path.Trim().Replace('\\', '/').TrimEnd('/');
+
+    // The process's temp folder, its resolved form (macOS's /var is /private/var) and the Unix /tmp
+    // a test may name directly. A producer on the same box shares the console's temp folder.
+    private static readonly Lazy<string[]> tempRoots = new(() =>
+    {
+        var roots = new List<string>();
+        void add(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var normalized = normalize(path);
+            if (normalized.Length > 1 && !roots.Contains(normalized, StringComparer.OrdinalIgnoreCase)) roots.Add(normalized);
+        }
+
+        var temp = Path.GetTempPath();
+        add(temp);
+        try
+        {
+            add(new DirectoryInfo(temp).ResolveLinkTarget(returnFinalTarget: true)?.FullName);
+        }
+        catch (IOException)
+        {
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            add("/tmp");
+            add("/private/tmp");
+            if (temp.StartsWith("/var/", StringComparison.Ordinal)) add("/private" + normalize(temp));
+            if (temp.StartsWith("/private/var/", StringComparison.Ordinal)) add(normalize(temp)["/private".Length..]);
+        }
+
+        return roots.ToArray();
+    });
 }
 
 /// <summary>One source's contribution to a model, as <c>GET /api/event-models</c> lists it (bobcat#799).</summary>
@@ -46,6 +99,12 @@ public sealed record EventModelSourceSummary(
     /// the merged model's count, which is never less than any one half's.
     /// </summary>
     public int Slices { get; init; }
+
+    /// <summary>
+    /// True for a half pushed from a checkout under the system temp folder (bobcat#907): the console
+    /// forgets it after <see cref="EventModelStore.DefaultTransientLifetime"/>. Additive.
+    /// </summary>
+    public bool Transient { get; init; }
 }
 
 /// <summary>One model the console holds, with every source contributing to it, newest push first.</summary>
@@ -377,7 +436,8 @@ public sealed class EventModelStore
                         .Select(c => new EventModelSourceSummary(c.Source, c.PushedAt, c.PushedAtIsFileTime,
                             c.Origin?.Root, c.Origin?.Repository, c.Origin?.Branch)
                         {
-                            Slices = c.Descriptor.Slices.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count()
+                            Slices = c.Descriptor.Slices.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count(),
+                            Transient = c.Origin?.IsTransient == true
                         })
                         .ToArray();
 
@@ -457,6 +517,45 @@ public sealed class EventModelStore
 
             return true;
         }
+    }
+
+    /// <summary>
+    /// How long a half pushed from under the system temp folder is kept (bobcat#907), unless
+    /// <c>Monitor:TransientModelMinutes</c> says otherwise.
+    /// </summary>
+    public static readonly TimeSpan DefaultTransientLifetime = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Forget every half whose push came from a checkout under the system temp folder and is older
+    /// than <paramref name="lifetime"/> (bobcat#907). Test suites build sample models in scratch
+    /// folders, and those halves stayed on a developer's console beside real models until someone
+    /// removed them by hand. A half pushed again is kept from its new push time. Returns the names of
+    /// the models anything was forgotten from; a zero or negative lifetime forgets nothing.
+    /// </summary>
+    public IReadOnlyList<string> SweepTransient(TimeSpan lifetime)
+    {
+        if (lifetime <= TimeSpan.Zero) return [];
+
+        var changed = new List<string>();
+
+        // Monitor locks are re-entrant, so Remove's own lock nests inside this one, and a half pushed
+        // again between choosing and removing cannot be taken.
+        lock (_gate)
+        {
+            var cutoff = _time.GetUtcNow() - lifetime;
+            var doomed = _models
+                .SelectMany(m => m.Value.Values
+                    .Where(c => c.Origin?.IsTransient == true && c.PushedAt < cutoff)
+                    .Select(c => (Name: m.Key, c.Source)))
+                .ToList();
+
+            foreach (var (name, source) in doomed)
+            {
+                if (Remove(source, name) && !changed.Contains(name, StringComparer.Ordinal)) changed.Add(name);
+            }
+        }
+
+        return changed;
     }
 
     /// <summary>
