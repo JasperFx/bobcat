@@ -32,6 +32,50 @@ public sealed class Gate
 
     public Gate(GateDeclaration declaration) => _declaration = declaration;
 
+    // ------------------------------------------------------------------ progress (bobcat#905)
+
+    private Progress.ProgressReporter? progress => _declaration.Progress;
+
+    /// <summary>The tag a unit publishes under: the declaration's prefix, else (reporting progress) the progress id.</summary>
+    private string? tagOf(GateUnit unit)
+        => unit.RunTagUnder(_declaration.RunTagPrefix ?? progress?.Id);
+
+    /// <summary>The step id of the gate's build.</summary>
+    internal string BuildStepId => Progress.ProgressReporter.StepIdFor($"{_declaration.ProgressParent ?? "gate"}.build");
+
+    /// <summary>The step id of one unit: its name, which is unique within a gate.</summary>
+    internal static string UnitStepId(GateUnit unit) => Progress.ProgressReporter.StepIdFor(unit.Name);
+
+    private void declareProgress(IReadOnlyList<GateUnit> plan)
+    {
+        if (progress is not { } reporter) return;
+
+        var steps = new List<Progress.ProgressStep>();
+        if (!_declaration.SkipBuild) steps.Add(new Progress.ProgressStep(BuildStepId, "Build"));
+        steps.AddRange(plan.Select(u => new Progress.ProgressStep(UnitStepId(u), u.Name, tagOf(u))));
+        reporter.AddSteps(_declaration.ProgressParent, steps.ToArray());
+    }
+
+    private void reportUnit(GateUnitResult result)
+    {
+        if (progress is not { } reporter) return;
+
+        var step = UnitStepId(result.Unit);
+        switch (result.Verdict)
+        {
+            case GateVerdict.Passed:
+            case GateVerdict.PassedOnRetry:
+                reporter.Done(step, result.ExitCode, result.Summary);
+                break;
+            case GateVerdict.NotRun:
+                reporter.Skipped(step, result.Summary);
+                break;
+            default:
+                reporter.Failed(step, result.ExitCode, result.Summary);
+                break;
+        }
+    }
+
     public async Task<GateResults> Run(CancellationToken ct = default)
     {
         var clock = Stopwatch.StartNew();
@@ -42,6 +86,7 @@ public sealed class Gate
             ? GateDurations.Load(durationsPath)
             : GateDurations.Empty();
         var plan = GateScheduler.Order(units, durations.Predict, budget);
+        declareProgress(plan);
 
         // 1. Preflight, by track, before anything is built or launched: a stopped container is
         //    reported in seconds and by name, not ten minutes in as a thousand identical failures.
@@ -56,6 +101,7 @@ public sealed class Gate
         // 2. Build once. The hosts then run as built, and the bootstrap is paid once per gate
         //    rather than once per suite. Whoever built them, the next check is what says a
         //    selected framework was not produced.
+        if (!_declaration.SkipBuild) progress?.Running(BuildStepId);
         try
         {
             await build(units, ct);
@@ -66,8 +112,11 @@ public sealed class Gate
         }
         catch (Exception e)
         {
+            if (!_declaration.SkipBuild) progress?.Failed(BuildStepId, note: e.Message);
             return finish(plan, [], preflight, budget, clock, $"the build failed: {e.Message}");
         }
+
+        if (!_declaration.SkipBuild) progress?.Done(BuildStepId);
 
         var missing = units.Where(u => !File.Exists(u.Executable)).ToArray();
         if (missing.Length > 0)
@@ -79,7 +128,7 @@ public sealed class Gate
 
         // 3. The plan, printed before anything runs, so predicted can be set against actual after.
         log($"Gate: {units.Count} unit(s), {budget} worker(s) budgeted, frameworks {_declaration.Frameworks}" +
-            (_declaration.RunTagPrefix is { } prefix ? $", publishing under {prefix}/<unit>" : ""));
+            ((_declaration.RunTagPrefix ?? progress?.Id) is { } prefix ? $", publishing under {prefix}/<unit>" : ""));
         var width = plan.Max(u => u.Name.Length);
         for (var i = 0; i < plan.Count; i++)
         {
@@ -125,8 +174,16 @@ public sealed class Gate
     {
         var started = ran.ToDictionary(r => r.Unit.Name, StringComparer.Ordinal);
         var all = ran.ToList();
-        all.AddRange(plan.Where(u => !started.ContainsKey(u.Name))
-            .Select(u => new GateUnitResult(u, null, TimeSpan.Zero, null, 0, u.RunTagUnder(_declaration.RunTagPrefix))));
+        var notRun = plan.Where(u => !started.ContainsKey(u.Name))
+            .Select(u => new GateUnitResult(u, null, TimeSpan.Zero, null, 0, tagOf(u)))
+            .ToList();
+        all.AddRange(notRun);
+
+        if (progress is { } reporter)
+        {
+            foreach (var unit in notRun) reporter.Skipped(UnitStepId(unit.Unit), abortReason ?? "not run");
+            if (abortReason is not null) reporter.Message($"Gate stopped: {abortReason}");
+        }
 
         var results = new GateResults
         {
@@ -276,7 +333,15 @@ public sealed class Gate
 
     private async Task<GateUnitResult> runUnit(GateUnit unit, int workers, TimeSpan? predicted, CancellationToken ct)
     {
-        var tag = unit.RunTagUnder(_declaration.RunTagPrefix);
+        var result = await runUnitCore(unit, workers, predicted, ct);
+        reportUnit(result);
+        return result;
+    }
+
+    private async Task<GateUnitResult> runUnitCore(GateUnit unit, int workers, TimeSpan? predicted, CancellationToken ct)
+    {
+        var tag = tagOf(unit);
+        progress?.Running(UnitStepId(unit));
         var clock = Stopwatch.StartNew();
         log($"=== {unit.Name}: starting on {workers} worker(s)" +
             (unit.Tracks.Count > 0 ? $", holding {string.Join(", ", unit.Tracks.Select(t => t.Name))}" : "") + " ===");
