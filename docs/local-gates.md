@@ -237,6 +237,41 @@ which is how a coordination plan's node becomes one run card per unit under it -
 [What a Run Publishes](monitor-design.md)), so the units of one gate never all claim one node.
 `MonitorSink` substitutes a sink, for a test.
 
+## Reporting the whole procedure
+
+A gate is usually one part of a bigger script: frontend checks first, the suites, a Docker reset, heavy
+suites after. Each suite's run appears on the console on its own; the procedure as a whole ("PushGate 6
+of 19 steps done, 12 queued") appears only if the script reports it. `ProgressReporter`, in
+`Bobcat.Supervisor.Progress`, reports it to critterstack's progress routes
+([bobcat#905](https://github.com/JasperFx/bobcat/issues/905); the wire is critterstack's
+`docs/reference/progress.md`, contract version 1). It is not tied to Nuke or to a gate: any script, a
+console app or a build target can use it.
+
+<<< ../src/Bobcat.Supervisor.Tests/Progress/PushGateSample.cs#push-gate-progress{cs}
+
+| Call | What it does |
+|---|---|
+| `ProgressReporter.Start(name, options)` | starts the progress with its declared steps; the id is the client's own (`pushgate-1a2b3c4d`), so reports can go before any answer and a restart under `Id` is safe |
+| `AddSteps(parent, steps)` | more steps, under a parent or at the top level |
+| `Running` / `Done` / `Failed` / `Skipped` | a step's state, with an optional exit code and note |
+| `Count(step, done, total, unit)` | "37 of 120 tests" inside a step; a null `total` is unknown |
+| `Message(text, speak)` | a line for the whole progress |
+| `Step(id, body)` | runs a step of the script's own: running, then done, or failed with the exception or the exit code |
+| `Finish(state, message, exitCode)` | ends it; left out, the console derives the state. Disposing finishes it too |
+
+**`GateDeclaration.Progress`** (and `ProgressParent`) makes a gate report itself: its build and each
+unit become steps, each unit carrying its run tag, so the console follows the unit's run live with no
+reporting at all. Units the gate never ran (a preflight that failed, a build that broke) are marked
+skipped with the reason. With no `RunTagPrefix`, the units are tagged under the progress id, because a
+step can only follow a tagged run.
+
+**It never fails a build.** The address is the one runs are published to (`BOBCAT_MONITOR_URL`, else
+`localhost:5525`; nothing under `BOBCAT_MONITOR=0`). No call throws or waits on the network except
+`Finish` and `FlushAsync`, each bounded at five seconds. Calls are sent in order, one at a time per
+console. A console that does not answer the start, answers it 404 (a plain `bobcat ui`, which has no
+progress routes), answers 409 (the progress was finished elsewhere) or stops answering is dropped for
+the rest of the progress, and `ProgressOptions.Log`, when set, is told once why.
+
 ## What it does not do
 
 - It does not share a track. Measure first; see the design note.

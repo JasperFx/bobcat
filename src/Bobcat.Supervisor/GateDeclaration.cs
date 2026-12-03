@@ -89,6 +89,22 @@ public sealed class GateDeclaration
     /// </summary>
     public bool PublishToMonitor { get; set; } = true;
 
+    /// <summary>
+    /// Where the gate reports its procedure (bobcat#905): when set, the gate adds its build and every
+    /// unit as steps of this progress — under <see cref="ProgressParent"/> when given — each unit carrying
+    /// its run tag so the console follows the unit's run live, and marks each running, done, failed or
+    /// skipped as the gate goes. The script owns the reporter: it starts it, declares its own steps around
+    /// the gate's, and finishes it. Null, the default, reports nothing.
+    /// </summary>
+    /// <remarks>
+    /// A unit's step follows its run only when the run is tagged, so with no <see cref="RunTagPrefix"/>
+    /// the gate tags its units under the progress id instead.
+    /// </remarks>
+    public Progress.ProgressReporter? Progress { get; set; }
+
+    /// <summary>The step the gate's own steps go under, a step the script declared; the top level when null.</summary>
+    public string? ProgressParent { get; set; }
+
     /// <summary>Where every unit's bracket goes instead of the real monitor. Tests substitute a sink.</summary>
     public IMonitorEventSink? MonitorSink { get; set; }
 
