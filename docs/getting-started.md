@@ -28,7 +28,7 @@ A spec project is an xUnit v3 test project on Microsoft.Testing.Platform with th
   <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
 
   <!-- the same version for all three Bobcat packages -->
-  <BobcatVersion>1.2.7</BobcatVersion>
+  <BobcatVersion>1.2.8</BobcatVersion>
 </PropertyGroup>
 
 <ItemGroup>
