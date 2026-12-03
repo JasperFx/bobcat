@@ -1,0 +1,65 @@
+{
+  "context": "Clinic",
+  "slices": [
+    {
+      "title": "Register Clinician",
+      "chapter": "Visits",
+      "sliceType": "STATE_CHANGE",
+      "aggregates": ["Clinician"],
+      "screens": [],
+      "commands": [
+        {
+          "title": "Register Clinician",
+          "fields": [
+            { "name": "clinicianId", "type": "UUID", "cardinality": "Single", "idAttribute": true },
+            { "name": "name", "type": "String", "cardinality": "Single" }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "title": "Clinician Registered",
+          "aggregate": "Clinician",
+          "fields": [
+            { "name": "clinicianId", "type": "UUID", "cardinality": "Single", "idAttribute": true },
+            { "name": "name", "type": "String", "cardinality": "Single" }
+          ]
+        }
+      ],
+      "readmodels": [],
+      "processors": [],
+      "specifications": []
+    },
+    {
+      "title": "Open Encounter",
+      "chapter": "Visits",
+      "sliceType": "STATE_CHANGE",
+      "aggregates": ["Encounter"],
+      "screens": [],
+      "commands": [
+        {
+          "title": "Open Encounter",
+          "fields": [
+            { "name": "patientId", "type": "UUID", "cardinality": "Single", "idAttribute": true },
+            { "name": "visitNumber", "type": "Int", "cardinality": "Single", "idAttribute": true },
+            { "name": "reason", "type": "String", "cardinality": "Single" }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "title": "Encounter Opened",
+          "aggregate": "Encounter",
+          "fields": [
+            { "name": "patientId", "type": "UUID", "cardinality": "Single", "idAttribute": true },
+            { "name": "visitNumber", "type": "Int", "cardinality": "Single", "idAttribute": true },
+            { "name": "reason", "type": "String", "cardinality": "Single" }
+          ]
+        }
+      ],
+      "readmodels": [],
+      "processors": [],
+      "specifications": []
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "model": "Clinic",
+  "callouts": [
+    {
+      "slice": "",
+      "code": "compound-identity",
+      "aggregates": [
+        "Encounter"
+      ],
+      "message": "Encounter keeps primitive identity members: the model marks PatientId and VisitNumber together as its identity, and an event store keys a stream by one Guid or string, so no one strong-typed id fits.",
+      "evidence": {
+        "events": [],
+        "examples": []
+      },
+      "fix": "Choose Encounter\u0027s stream key (one of its members, or a key derived from PatientId and VisitNumber) and declare it: a strong-typed EncounterId over that key, and IdentifiedBy\u003CEncounterId\u003E() on model.Aggregate\u003CEncounter\u003E().",
+      "type": "Encounter"
+    }
+  ],
+  "report": [
+    "chapter \u0027Register Clinician\u0027: Command slice \u0027RegisterClinician\u0027 (pattern from the board\u0027s sliceType).",
+    "chapter \u0027Open Encounter\u0027: Command slice \u0027OpenEncounter\u0027 (pattern from the board\u0027s sliceType).",
+    "2 slice(s) from 2 chapter(s)."
+  ],
+  "files": []
+}

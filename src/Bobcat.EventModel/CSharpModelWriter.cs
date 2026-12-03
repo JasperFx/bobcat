@@ -1002,20 +1002,6 @@ public static class CSharpModelWriter
         {
             var aggregate = name[..^2];
 
-            // bobcat#851: a compound identity is a record struct of its members. It has no single value, so it
-            // gets no IParsable and no converter: the stores key a stream by one Guid or string, and how a
-            // compound identity becomes one is a decision the import leaves to the code.
-            if (ids.Components(name) is { } components)
-            {
-                writer.WriteLine($"/// <summary>The identity of {aggregate}, and of everything that addresses its stream: {string.Join(" and ", components.Select(x => x.Name))} together.</summary>");
-                writer.WriteLine("/// <remarks>A compound identity. The event store keys a stream by one value, so give this a conversion to the stream key before it is used as one.</remarks>");
-                writer.Write($"BLOCK:public readonly record struct {name}({string.Join(", ", components.Select(x => $"{x.Type} {x.Name}"))})");
-                writer.Write($"public override string ToString() => $`{string.Join("/", components.Select(x => "{" + x.Name + "}"))}`;");
-                writer.FinishBlock();
-                writer.BlankLine();
-                continue;
-            }
-
             writer.WriteLine($"/// <summary>The identity of {aggregate}, and of everything that addresses its stream.</summary>");
             writer.WriteLine($"[JsonConverter(typeof({name}.Converter))]");
             writer.Write($"BLOCK:public readonly record struct {name}({inner} Value) : IParsable<{name}>");
