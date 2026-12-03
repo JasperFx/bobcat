@@ -802,8 +802,8 @@ infer, because a command decides by tag.
 
 The slices carry no `.Against` and no `.StartsStream`: the **consistency boundary is derived** by JasperFx from
 the reads (`EventModelDescriptor.BoundaryQueryFor`), never declared by the import, which is the dcb.events
-rule too. The nine worked examples on dcb.events import this way; `DcbPlaygroundReaderTests` runs them
-(see the vendored fixtures' README for their provenance).
+rule too. `DcbPlaygroundReaderTests` imports the Playground's own fixtures this way, plus a model written for
+the tests to cover the shapes they do not use (see the vendored fixtures' README for their provenance).
 
 ### An ESDM model, read-only {#esdm}
 
