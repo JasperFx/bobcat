@@ -1,0 +1,189 @@
+{
+  "$schema": "https://dcb.events/schemas/model/v10.json",
+  "dcbModelVersion": "10.1",
+  "name": "Tool lending",
+  "customTypeDefinitions": [
+    { "name": "ToolId", "schema": { "type": "string" }, "isTag": true },
+    { "name": "MemberId", "schema": { "type": "string" }, "isTag": true },
+    { "name": "Hours", "schema": { "type": "number", "minimum": 0 } },
+    { "name": "Note", "schema": { "type": "object" } },
+    { "name": "ToolCondition", "schema": { "type": "string", "enum": ["Unknown", "Good", "Worn", "Broken"] } },
+    { "name": "Part", "properties": [
+        { "name": "toolId", "propertyType": "ToolId" },
+        { "name": "quantity", "propertyType": "integer" } ] }
+  ],
+  "eventDefinitions": [
+    { "name": "ToolRegistered", "properties": [
+        { "name": "toolId", "propertyType": "ToolId", "isOptional": false, "isList": false },
+        { "name": "condition", "propertyType": "ToolCondition", "isOptional": false, "isList": false } ],
+      "tags": ["toolId"] },
+    { "name": "ToolBorrowed", "properties": [
+        { "name": "toolId", "propertyType": "ToolId", "isOptional": false, "isList": false },
+        { "name": "memberId", "propertyType": "MemberId", "isOptional": false, "isList": false },
+        { "name": "hours", "propertyType": "Hours", "isOptional": false, "isList": false } ],
+      "tags": ["toolId", "memberId"] },
+    { "name": "ToolReturned", "properties": [
+        { "name": "toolId", "propertyType": "ToolId", "isOptional": false, "isList": false },
+        { "name": "memberId", "propertyType": "MemberId", "isOptional": false, "isList": false },
+        { "name": "note", "propertyType": "Note", "isOptional": true, "isList": false } ],
+      "tags": ["toolId", "memberId"] },
+    { "name": "ToolInspected", "properties": [
+        { "name": "toolId", "propertyType": "ToolId", "isOptional": false, "isList": false },
+        { "name": "condition", "propertyType": "ToolCondition", "isOptional": false, "isList": false } ],
+      "tags": ["toolId"] },
+    { "name": "PartsOrdered", "properties": [
+        { "name": "parts", "propertyType": "Part", "isOptional": false, "isList": true },
+        { "name": "reference", "propertyType": "string", "isOptional": false, "isList": false } ],
+      "tags": ["parts.toolId"] }
+  ],
+  "entityDefinitions": [
+    { "name": "Tool", "properties": [ { "name": "condition", "projection": "ToolConditionOf" } ], "lifecycle": "condition" },
+    { "name": "Member", "identifierType": "MemberId", "identifierName": "member",
+      "properties": [ { "name": "borrowed", "projection": "MemberBorrowedTools" } ] }
+  ],
+  "projectionDefinitions": [
+    { "name": "ToolConditionOf", "tags": [ { "name": "toolId", "tagType": "ToolId" } ], "valueType": "ToolCondition", "isList": false,
+      "initialValue": { "enumMember": "Unknown" },
+      "handlers": [
+        { "event": "ToolRegistered", "operation": "set", "value": { "eventProperty": "condition" } },
+        { "event": "ToolInspected", "operation": "set", "value": { "eventProperty": "condition" } } ] },
+    { "name": "ToolLent", "tags": [ { "name": "toolId", "tagType": "ToolId" } ], "valueType": "boolean", "isList": false,
+      "initialValue": false,
+      "handlers": [
+        { "event": "ToolBorrowed", "operation": "set", "value": true },
+        { "event": "ToolReturned", "operation": "set", "value": false } ] },
+    { "name": "ToolHolder", "tags": [ { "name": "toolId", "tagType": "ToolId" } ], "valueType": "MemberId", "isList": false,
+      "initialValue": null,
+      "handlers": [ { "event": "ToolBorrowed", "operation": "set", "value": { "eventProperty": "memberId" } } ] },
+    { "name": "MemberBorrowedTools", "tags": [ { "name": "memberId", "tagType": "MemberId" } ], "valueType": "ToolId", "isList": true,
+      "initialValue": [],
+      "handlers": [
+        { "event": "ToolBorrowed", "operation": "append", "value": { "eventProperty": "toolId" } },
+        { "event": "ToolReturned", "operation": "remove", "value": { "eventProperty": "toolId" } } ] },
+    { "name": "MemberHoursSince", "tags": [ { "name": "memberId", "tagType": "MemberId" } ],
+      "arguments": [ { "name": "since", "propertyType": "Hours" } ],
+      "valueType": "Hours", "isList": false,
+      "script": { "initialState": 0 },
+      "handlers": [ { "event": "ToolBorrowed", "code": "event.data.hours >= args.since ? state + event.data.hours : state" } ] },
+    { "name": "PartsOnOrder", "tags": [], "valueType": "integer", "isList": false,
+      "initialValue": 0,
+      "handlers": [ { "event": "PartsOrdered", "operation": "increment", "value": 1 } ] }
+  ],
+  "commandDefinitions": [
+    { "name": "RegisterTool", "feature": "Inventory",
+      "properties": [
+        { "name": "toolId", "propertyType": "ToolId", "isOptional": false, "isList": false },
+        { "name": "condition", "propertyType": "ToolCondition", "isOptional": false, "isList": false } ],
+      "boundary": [ { "alias": "tool", "entity": "Tool", "id": { "parameterName": "toolId" } } ],
+      "conditions": [
+        { "leftHandSide": { "alias": "tool", "property": "condition" }, "predicate": "equals", "rightHandSide": { "enumMember": "Unknown" },
+          "rejection": "Tool is already registered" } ],
+      "publishes": [ { "name": "ToolRegistered", "parameters": { "toolId": { "parameterName": "toolId" }, "condition": { "parameterName": "condition" } } } ] },
+    { "name": "BorrowTool", "feature": "Lending",
+      "properties": [
+        { "name": "toolId", "propertyType": "ToolId", "isOptional": false, "isList": false },
+        { "name": "memberId", "propertyType": "MemberId", "isOptional": false, "isList": false },
+        { "name": "hours", "propertyType": "Hours", "isOptional": false, "isList": false },
+        { "name": "express", "propertyType": "boolean", "isOptional": false, "isList": false } ],
+      "boundary": [
+        { "alias": "lent", "projection": "ToolLent", "tags": { "toolId": { "parameterName": "toolId" } } },
+        { "alias": "member", "entity": "Member", "id": { "parameterName": "memberId" } },
+        { "alias": "onOrder", "projection": "PartsOnOrder" } ],
+      "conditions": [
+        { "leftHandSide": { "alias": "lent" }, "predicate": "isFalse", "rejection": "Tool is already lent" },
+        { "leftHandSide": { "projection": "ToolConditionOf", "tags": { "toolId": { "parameterName": "toolId" } } },
+          "predicate": "equalsAny", "rightHandSide": [ { "enumMember": "Good" }, { "enumMember": "Worn" } ],
+          "rejection": "Tool is not fit to lend" },
+        { "leftHandSide": { "parameterName": "hours" }, "predicate": "greaterThan", "rightHandSide": 0, "rejection": "Hours must be positive" },
+        { "leftHandSide": { "alias": "member", "property": "borrowed" }, "predicate": "countLessThan", "rightHandSide": 3,
+          "rejection": "Member already has three tools" } ],
+      "publishes": [ { "name": "ToolBorrowed", "parameters": {
+        "toolId": { "parameterName": "toolId" }, "memberId": { "parameterName": "memberId" }, "hours": { "parameterName": "hours" } } } ] },
+    { "name": "ReturnTool",
+      "properties": [
+        { "name": "toolId", "propertyType": "ToolId", "isOptional": false, "isList": false },
+        { "name": "memberId", "propertyType": "MemberId", "isOptional": false, "isList": false },
+        { "name": "note", "propertyType": "Note", "isOptional": true, "isList": false } ],
+      "boundary": [ { "alias": "holder", "projection": "ToolHolder", "tags": { "toolId": { "parameterName": "toolId" } } } ],
+      "conditions": [
+        { "leftHandSide": { "alias": "holder" }, "predicate": "isNotEmpty", "rejection": "Tool is not lent" },
+        { "leftHandSide": { "alias": "holder" }, "predicate": "equals", "rightHandSide": { "parameterName": "memberId" },
+          "rejection": "Tool is lent to another member" },
+        { "leftHandSide": { "projection": "MemberBorrowedTools", "tags": { "memberId": { "alias": "holder" } } },
+          "predicate": "contains", "rightHandSide": { "parameterName": "toolId" }, "rejection": "Holder has no record of the loan" },
+        { "leftHandSide": { "projection": "MemberHoursSince",
+            "tags": { "memberId": { "projection": "ToolHolder", "tags": { "toolId": { "parameterName": "toolId" } } } },
+            "arguments": { "since": 0 } },
+          "predicate": "lessThanOrEquals", "rightHandSide": 1000, "rejection": "Holder is over the hours limit" } ],
+      "publishes": [ { "name": "ToolReturned", "parameters": {
+        "toolId": { "parameterName": "toolId" }, "memberId": { "parameterName": "memberId" }, "note": { "parameterName": "note" } } } ] },
+    { "name": "OrderParts", "feature": "Inventory",
+      "properties": [
+        { "name": "parts", "propertyType": "Part", "isOptional": false, "isList": true },
+        { "name": "reference", "propertyType": "string", "isOptional": false, "isList": false } ],
+      "boundary": [],
+      "conditions": [
+        { "leftHandSide": { "parameterName": "parts" }, "predicate": "isEmpty", "negate": true, "rejection": "An order needs at least one part" },
+        { "leftHandSide": { "projection": "ToolConditionOf", "tags": { "toolId": { "each": { "parameterName": "parts", "property": "toolId" } } } },
+          "predicate": "contains", "rightHandSide": { "enumMember": "Unknown" }, "negate": true,
+          "rejection": "A part is for an unregistered tool" } ],
+      "publishes": [ { "name": "PartsOrdered", "parameters": { "parts": { "parameterName": "parts" }, "reference": { "parameterName": "reference" } } } ] }
+  ],
+  "scenarioDefinitions": [
+    { "id": "register-1", "name": "Register a new tool", "command": "RegisterTool",
+      "given": [],
+      "when": { "arguments": { "toolId": "t1", "condition": "Good" } },
+      "then": { "outcome": "published", "events": [ { "type": "ToolRegistered", "data": { "toolId": "t1", "condition": "Good" } } ] } },
+    { "id": "register-2", "name": "Register a tool twice", "command": "RegisterTool",
+      "given": [ { "event": "ToolRegistered", "data": { "toolId": "t1", "condition": "Good" } } ],
+      "when": { "arguments": { "toolId": "t1", "condition": "Worn" } },
+      "then": { "outcome": "rejected", "events": [], "rejection": "Tool is already registered" } },
+    { "id": "borrow-1", "name": "Borrow a registered tool", "command": "BorrowTool",
+      "given": [ { "event": "ToolRegistered", "data": { "toolId": "t1", "condition": "Good" } } ],
+      "when": { "arguments": { "toolId": "t1", "memberId": "m1", "hours": 2.5, "express": true } },
+      "then": { "outcome": "published", "events": [ { "type": "ToolBorrowed", "data": { "toolId": "t1", "memberId": "m1", "hours": 2.5 } } ] } },
+    { "id": "borrow-2", "name": "Borrow a tool someone else has", "command": "BorrowTool",
+      "given": [
+        { "event": "ToolRegistered", "data": { "toolId": "t1", "condition": "Good" } },
+        { "event": "ToolBorrowed", "data": { "toolId": "t1", "memberId": "m2", "hours": 1 } } ],
+      "when": { "arguments": { "toolId": "t1", "memberId": "m1", "hours": 1, "express": false } },
+      "then": { "outcome": "rejected", "events": [], "rejection": "Tool is already lent" } },
+    { "id": "borrow-3", "name": "Borrow a tool an inspection found broken", "command": "BorrowTool",
+      "given": [
+        { "event": "ToolRegistered", "data": { "toolId": "t1", "condition": "Good" } },
+        { "event": "ToolInspected", "data": { "toolId": "t1", "condition": "Broken" } } ],
+      "when": { "arguments": { "toolId": "t1", "memberId": "m1", "hours": 1, "express": false } },
+      "then": { "outcome": "rejected", "events": [], "rejection": "Tool is not fit to lend" } },
+    { "id": "return-1", "name": "Return a tool with a note", "command": "ReturnTool",
+      "given": [
+        { "event": "ToolRegistered", "data": { "toolId": "t1", "condition": "Good" } },
+        { "event": "ToolBorrowed", "data": { "toolId": "t1", "memberId": "m1", "hours": 3 } } ],
+      "when": { "arguments": { "toolId": "t1", "memberId": "m1", "note": { "scratched": true, "comment": "handle is loose" } } },
+      "then": { "outcome": "published", "events": [ { "type": "ToolReturned",
+        "data": { "toolId": "t1", "memberId": "m1", "note": { "scratched": true, "comment": "handle is loose" } } } ] } },
+    { "id": "return-2", "name": "Return a tool lent to someone else", "command": "ReturnTool",
+      "given": [
+        { "event": "ToolRegistered", "data": { "toolId": "t1", "condition": "Good" } },
+        { "event": "ToolBorrowed", "data": { "toolId": "t1", "memberId": "m2", "hours": 3 } },
+        { "event": "ToolReturned", "data": { "toolId": "t1", "memberId": "m2", "note": { "scratched": false, "comment": "fine" } } },
+        { "event": "ToolBorrowed", "data": { "toolId": "t1", "memberId": "m2", "hours": 2 } } ],
+      "when": { "arguments": { "toolId": "t1", "memberId": "m1" } },
+      "then": { "outcome": "rejected", "events": [], "rejection": "Tool is lent to another member" } },
+    { "id": "order-1", "name": "Order parts for a registered tool", "command": "OrderParts",
+      "given": [ { "event": "ToolRegistered", "data": { "toolId": "t1", "condition": "Worn" } } ],
+      "when": { "arguments": { "parts": [ { "toolId": "t1", "quantity": 2 } ], "reference": "po-1" } },
+      "then": { "outcome": "published", "events": [ { "type": "PartsOrdered",
+        "data": { "parts": [ { "toolId": "t1", "quantity": 2 } ], "reference": "po-1" } } ] } },
+    { "id": "order-2", "name": "Order more parts after an earlier order", "command": "OrderParts",
+      "given": [
+        { "event": "ToolRegistered", "data": { "toolId": "t1", "condition": "Worn" } },
+        { "event": "PartsOrdered", "data": { "parts": [ { "toolId": "t1", "quantity": 2 } ], "reference": "po-1" } } ],
+      "when": { "arguments": { "parts": [ { "toolId": "t1", "quantity": 1 } ], "reference": "po-2" } },
+      "then": { "outcome": "published", "events": [ { "type": "PartsOrdered",
+        "data": { "parts": [ { "toolId": "t1", "quantity": 1 } ], "reference": "po-2" } } ] } },
+    { "id": "order-3", "name": "Order no parts", "command": "OrderParts",
+      "given": [],
+      "when": { "arguments": { "parts": [], "reference": "po-3" } },
+      "then": { "outcome": "rejected", "events": [], "rejection": "An order needs at least one part" } }
+  ]
+}

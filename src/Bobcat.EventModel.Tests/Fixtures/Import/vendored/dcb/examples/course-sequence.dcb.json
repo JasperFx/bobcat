@@ -1,0 +1,695 @@
+{
+  "$schema": "https://dcb.events/schemas/model/v10.json",
+  "dcbModelVersion": "10.0",
+  "name": "Course Example (with sequence)",
+  "customTypeDefinitions": [
+    {
+      "name": "CourseStatus",
+      "schema": {
+        "type": "string",
+        "enum": [
+          "NonExistent",
+          "Existent",
+          "Archived"
+        ]
+      }
+    },
+    {
+      "name": "StudentId",
+      "schema": {
+        "type": "string"
+      },
+      "isTag": true
+    },
+    {
+      "name": "CourseId",
+      "schema": {
+        "type": "string",
+        "pattern": "^c[0-9]+$"
+      },
+      "isTag": true
+    }
+  ],
+  "eventDefinitions": [
+    {
+      "name": "CourseDefined",
+      "properties": [
+        {
+          "name": "courseId",
+          "propertyType": "CourseId",
+          "isOptional": false,
+          "isList": false
+        },
+        {
+          "name": "capacity",
+          "propertyType": "integer",
+          "isOptional": false,
+          "isList": false
+        }
+      ],
+      "tags": [
+        "courseId"
+      ]
+    },
+    {
+      "name": "CourseCapacityChanged",
+      "properties": [
+        {
+          "name": "courseId",
+          "propertyType": "CourseId",
+          "isOptional": false,
+          "isList": false
+        },
+        {
+          "name": "newCapacity",
+          "propertyType": "integer",
+          "isOptional": false,
+          "isList": false
+        }
+      ],
+      "tags": [
+        "courseId"
+      ]
+    },
+    {
+      "name": "CourseArchived",
+      "properties": [
+        {
+          "name": "courseId",
+          "propertyType": "CourseId",
+          "isOptional": false,
+          "isList": false
+        }
+      ],
+      "tags": [
+        "courseId"
+      ]
+    },
+    {
+      "name": "StudentRegistered",
+      "properties": [
+        {
+          "name": "studentId",
+          "propertyType": "StudentId",
+          "isOptional": false,
+          "isList": false
+        }
+      ],
+      "tags": [
+        "studentId"
+      ]
+    },
+    {
+      "name": "StudentSubscribedToCourse",
+      "properties": [
+        {
+          "name": "courseId",
+          "propertyType": "CourseId",
+          "isOptional": false,
+          "isList": false
+        },
+        {
+          "name": "studentId",
+          "propertyType": "StudentId",
+          "isOptional": false,
+          "isList": false
+        }
+      ],
+      "tags": [
+        "courseId",
+        "studentId"
+      ]
+    },
+    {
+      "name": "StudentUnsubscribedFromCourse",
+      "properties": [
+        {
+          "name": "courseId",
+          "propertyType": "CourseId",
+          "isOptional": false,
+          "isList": false
+        },
+        {
+          "name": "studentId",
+          "propertyType": "StudentId",
+          "isOptional": false,
+          "isList": false
+        }
+      ],
+      "tags": [
+        "courseId",
+        "studentId"
+      ]
+    }
+  ],
+  "entityDefinitions": [],
+  "projectionDefinitions": [
+    {
+      "name": "StudentExists",
+      "tags": [
+        {
+          "name": "studentId",
+          "tagType": "StudentId"
+        }
+      ],
+      "valueType": "boolean",
+      "isList": false,
+      "initialValue": false,
+      "handlers": [
+        {
+          "event": "StudentRegistered",
+          "operation": "set",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "StudentSubscriptionCount",
+      "tags": [
+        {
+          "name": "studentId",
+          "tagType": "StudentId"
+        }
+      ],
+      "valueType": "integer",
+      "isList": false,
+      "initialValue": 0,
+      "handlers": [
+        {
+          "event": "StudentSubscribedToCourse",
+          "operation": "increment",
+          "value": 1
+        },
+        {
+          "event": "StudentUnsubscribedFromCourse",
+          "operation": "decrement",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "CourseStatus",
+      "tags": [
+        {
+          "name": "courseId",
+          "tagType": "CourseId"
+        }
+      ],
+      "valueType": "CourseStatus",
+      "isList": false,
+      "initialValue": {
+        "enumMember": "NonExistent"
+      },
+      "handlers": [
+        {
+          "event": "CourseDefined",
+          "operation": "set",
+          "value": {
+            "enumMember": "Existent"
+          }
+        },
+        {
+          "event": "CourseArchived",
+          "operation": "set",
+          "value": {
+            "enumMember": "Archived"
+          }
+        }
+      ]
+    },
+    {
+      "name": "CourseCapacity",
+      "tags": [
+        {
+          "name": "courseId",
+          "tagType": "CourseId"
+        }
+      ],
+      "valueType": "integer",
+      "isList": false,
+      "initialValue": 0,
+      "handlers": [
+        {
+          "event": "CourseDefined",
+          "operation": "set",
+          "value": {
+            "eventProperty": "capacity"
+          }
+        },
+        {
+          "event": "CourseCapacityChanged",
+          "operation": "set",
+          "value": {
+            "eventProperty": "newCapacity"
+          }
+        }
+      ]
+    },
+    {
+      "name": "CourseSubscriptionCount",
+      "tags": [
+        {
+          "name": "courseId",
+          "tagType": "CourseId"
+        }
+      ],
+      "valueType": "integer",
+      "isList": false,
+      "initialValue": 0,
+      "handlers": [
+        {
+          "event": "StudentSubscribedToCourse",
+          "operation": "increment",
+          "value": 1
+        },
+        {
+          "event": "StudentUnsubscribedFromCourse",
+          "operation": "decrement",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "CourseSubscribedStudentIds",
+      "tags": [
+        {
+          "name": "courseId",
+          "tagType": "CourseId"
+        }
+      ],
+      "valueType": "StudentId",
+      "isList": true,
+      "initialValue": [],
+      "handlers": [
+        {
+          "event": "StudentSubscribedToCourse",
+          "operation": "append",
+          "value": {
+            "eventProperty": "studentId"
+          }
+        },
+        {
+          "event": "StudentUnsubscribedFromCourse",
+          "operation": "remove",
+          "value": {
+            "eventProperty": "studentId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "CourseNumbering",
+      "tags": [],
+      "valueType": "CourseId",
+      "isList": false,
+      "initialValue": "c1",
+      "handlers": [
+        {
+          "event": "CourseDefined",
+          "operation": "set",
+          "value": {
+            "successor": {
+              "eventProperty": "courseId"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "commandDefinitions": [
+    {
+      "name": "DefineCourse",
+      "properties": [
+        {
+          "name": "capacity",
+          "propertyType": "integer",
+          "isOptional": false,
+          "isList": false
+        }
+      ],
+      "boundary": [
+        {
+          "alias": "courseNumbering",
+          "projection": "CourseNumbering",
+          "tags": {}
+        }
+      ],
+      "conditions": [],
+      "publishes": [
+        {
+          "name": "CourseDefined",
+          "parameters": {
+            "courseId": {
+              "alias": "courseNumbering"
+            },
+            "capacity": {
+              "parameterName": "capacity"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ChangeCourseCapacity",
+      "properties": [
+        {
+          "name": "courseId",
+          "propertyType": "CourseId",
+          "isOptional": false,
+          "isList": false
+        },
+        {
+          "name": "newCapacity",
+          "propertyType": "integer",
+          "isOptional": false,
+          "isList": false
+        }
+      ],
+      "boundary": [],
+      "conditions": [
+        {
+          "leftHandSide": {
+            "projection": "CourseStatus",
+            "tags": {
+              "courseId": {
+                "parameterName": "courseId"
+              }
+            }
+          },
+          "predicate": "equals",
+          "rightHandSide": {
+            "enumMember": "Existent"
+          },
+          "rejection": "Course is not active"
+        },
+        {
+          "leftHandSide": {
+            "projection": "CourseSubscriptionCount",
+            "tags": {
+              "courseId": {
+                "parameterName": "courseId"
+              }
+            }
+          },
+          "predicate": "lessThanOrEquals",
+          "rightHandSide": {
+            "parameterName": "newCapacity"
+          },
+          "rejection": "Course has more subscriptions than that"
+        }
+      ],
+      "publishes": [
+        {
+          "name": "CourseCapacityChanged",
+          "parameters": {
+            "courseId": {
+              "parameterName": "courseId"
+            },
+            "newCapacity": {
+              "parameterName": "newCapacity"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ArchiveCourse",
+      "properties": [
+        {
+          "name": "courseId",
+          "propertyType": "CourseId",
+          "isOptional": false,
+          "isList": false
+        }
+      ],
+      "boundary": [],
+      "conditions": [
+        {
+          "leftHandSide": {
+            "projection": "CourseStatus",
+            "tags": {
+              "courseId": {
+                "parameterName": "courseId"
+              }
+            }
+          },
+          "predicate": "equals",
+          "rightHandSide": {
+            "enumMember": "Existent"
+          },
+          "rejection": "Course is not active"
+        }
+      ],
+      "publishes": [
+        {
+          "name": "CourseArchived",
+          "parameters": {
+            "courseId": {
+              "parameterName": "courseId"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "RegisterStudent",
+      "properties": [
+        {
+          "name": "studentId",
+          "propertyType": "StudentId",
+          "isOptional": false,
+          "isList": false
+        }
+      ],
+      "boundary": [],
+      "conditions": [
+        {
+          "leftHandSide": {
+            "projection": "StudentExists",
+            "tags": {
+              "studentId": {
+                "parameterName": "studentId"
+              }
+            }
+          },
+          "predicate": "isFalse",
+          "rejection": "Student is already registered"
+        }
+      ],
+      "publishes": [
+        {
+          "name": "StudentRegistered",
+          "parameters": {
+            "studentId": {
+              "parameterName": "studentId"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "SubscribeStudentToCourse",
+      "properties": [
+        {
+          "name": "courseId",
+          "propertyType": "CourseId",
+          "isOptional": false,
+          "isList": false
+        },
+        {
+          "name": "studentId",
+          "propertyType": "StudentId",
+          "isOptional": false,
+          "isList": false
+        }
+      ],
+      "boundary": [],
+      "conditions": [
+        {
+          "leftHandSide": {
+            "projection": "CourseStatus",
+            "tags": {
+              "courseId": {
+                "parameterName": "courseId"
+              }
+            }
+          },
+          "predicate": "equals",
+          "rightHandSide": {
+            "enumMember": "Existent"
+          },
+          "rejection": "Course is not active"
+        },
+        {
+          "leftHandSide": {
+            "projection": "StudentExists",
+            "tags": {
+              "studentId": {
+                "parameterName": "studentId"
+              }
+            }
+          },
+          "predicate": "isTrue",
+          "rejection": "Student is not registered"
+        },
+        {
+          "leftHandSide": {
+            "projection": "CourseSubscriptionCount",
+            "tags": {
+              "courseId": {
+                "parameterName": "courseId"
+              }
+            }
+          },
+          "predicate": "lessThan",
+          "rightHandSide": {
+            "projection": "CourseCapacity",
+            "tags": {
+              "courseId": {
+                "parameterName": "courseId"
+              }
+            }
+          },
+          "rejection": "Course is full"
+        },
+        {
+          "leftHandSide": {
+            "projection": "CourseSubscribedStudentIds",
+            "tags": {
+              "courseId": {
+                "parameterName": "courseId"
+              }
+            }
+          },
+          "predicate": "contains",
+          "rightHandSide": {
+            "parameterName": "studentId"
+          },
+          "negate": true,
+          "rejection": "Student is already subscribed"
+        },
+        {
+          "leftHandSide": {
+            "projection": "StudentSubscriptionCount",
+            "tags": {
+              "studentId": {
+                "parameterName": "studentId"
+              }
+            }
+          },
+          "predicate": "lessThan",
+          "rightHandSide": 10,
+          "rejection": "Student is subscribed to too many courses"
+        }
+      ],
+      "publishes": [
+        {
+          "name": "StudentSubscribedToCourse",
+          "parameters": {
+            "courseId": {
+              "parameterName": "courseId"
+            },
+            "studentId": {
+              "parameterName": "studentId"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "UnsubscribeStudentFromCourse",
+      "properties": [
+        {
+          "name": "courseId",
+          "propertyType": "CourseId",
+          "isOptional": false,
+          "isList": false
+        },
+        {
+          "name": "studentId",
+          "propertyType": "StudentId",
+          "isOptional": false,
+          "isList": false
+        }
+      ],
+      "boundary": [],
+      "conditions": [
+        {
+          "leftHandSide": {
+            "projection": "CourseStatus",
+            "tags": {
+              "courseId": {
+                "parameterName": "courseId"
+              }
+            }
+          },
+          "predicate": "equals",
+          "rightHandSide": {
+            "enumMember": "Existent"
+          },
+          "rejection": "Course is not active"
+        },
+        {
+          "leftHandSide": {
+            "projection": "CourseSubscribedStudentIds",
+            "tags": {
+              "courseId": {
+                "parameterName": "courseId"
+              }
+            }
+          },
+          "predicate": "contains",
+          "rightHandSide": {
+            "parameterName": "studentId"
+          },
+          "rejection": "Student is not subscribed"
+        }
+      ],
+      "publishes": [
+        {
+          "name": "StudentUnsubscribedFromCourse",
+          "parameters": {
+            "courseId": {
+              "parameterName": "courseId"
+            },
+            "studentId": {
+              "parameterName": "studentId"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "scenarioDefinitions": [],
+  "projectionScenarioDefinitions": [
+    {
+      "id": "a29c2e1f-6b04-4f5a-9d13-5f0a2d7c8e41",
+      "name": "issues c1 before anything has happened",
+      "projection": "CourseNumbering",
+      "given": [],
+      "then": "c1"
+    },
+    {
+      "id": "f47b9c30-2a8d-4e16-b5c7-9e3a1d604f28",
+      "name": "issues c3 once two courses exist",
+      "projection": "CourseNumbering",
+      "given": [
+        {
+          "event": "CourseDefined",
+          "data": {
+            "courseId": "c1",
+            "capacity": 10
+          }
+        },
+        {
+          "event": "CourseDefined",
+          "data": {
+            "courseId": "c2",
+            "capacity": 10
+          }
+        }
+      ],
+      "then": "c3"
+    }
+  ]
+}

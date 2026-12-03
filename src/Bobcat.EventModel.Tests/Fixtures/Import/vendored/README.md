@@ -39,18 +39,18 @@ VendoredFixtureTests. -->
 | File | Source | Commit | Licence |
 |---|---|---|---|
 | `dcb-model.schema.json` | https://github.com/dcb-events/dcb-playground (`dcb-model.schema.json`, `$id` `https://dcb.events/schemas/model/v10.json`, revision 10.1.0) | `b937e55322239a75cace670ed12415e17f36646e` (2026-11-27) | MIT (`LICENSE`, copied from the same repo) |
-| `examples/*.dcb.json` (nine files) | https://dcb.events/examples/ — the model behind each worked example, as the page's "open in the playground" link carries it (`#model=`, gzip + base64url of the envelope), decoded and pretty-printed; the last model on each page, which is the complete one. Website source https://github.com/dcb-events/dcb-events.github.io | `56378a4175022b3cccd69ac05d2f44fe7cfda655` (2026-11-27; pages fetched the same day) | **CC BY-SA 4.0** (the site's `LICENSE` puts everything under `docs/` under it; the Playground's own code is MIT) |
+| `examples/*.dcb.json` (eight files: `course-simple`, `course-sequence`, `developer-hours` and the five `content-decisions-*` variants) | the same repository, `fixtures/` — the Playground's own test models | same | same |
 
-The ten examples the issue names are nine files: the tenth, *event-sourced aggregate*, is a JavaScript walkthrough with
-no Playground model on its page. `library-loans.dcb.json` carries one handler whose value is `null` (`set null`), which
-the schema's `HandlerOperand` does not admit; `DcbPlaygroundReaderTests` records that as a known deviation rather than
-editing the file.
+These replaced, in bobcat#897, nine models decoded from the worked examples on the dcb.events documentation pages,
+which are CC BY-SA 4.0 rather than MIT. Every shape those nine reached that the Playground's fixtures do not
+(entity bindings, tagged boundary reads, alias, nested and fan-out tag operands, events only a projection folds,
+number and object value types, composite event properties, list and object scenario values, a model with no
+projection scenarios) is covered by `../boards/tool-lending.dcb.json`, a model written for these tests to the same
+schema. It is not vendored and carries the repository's own licence.
 
-<!-- JEREMY: a third licence question. The nine example models are decoded from the dcb.events documentation pages,
-which are CC BY-SA 4.0, not MIT (only the Playground's code is MIT). They are test inputs, attributed above, never
-shipped in a package, but a share-alike licence inside an MIT repository is your call. The alternative is the
-Playground repository's own `fixtures/*.dcb.json` (MIT; course-simple, course-sequence, developer-hours and five
-content-decisions variants), which are not the ten the issue names. -->
+`developer-hours.dcb.json` compares a projection with `null` in a condition's `rightHandSide`, which the schema's
+`CommandOperand` does not admit; `DcbPlaygroundReaderTests` records that as a known deviation rather than editing
+the file.
 
 ## `esdm/` — ESDM, the native web's event-sourced domain model (bobcat#850)
 

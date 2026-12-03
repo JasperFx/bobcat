@@ -11,19 +11,29 @@ namespace Bobcat.EventModel.Tests;
 
 /// <summary>
 /// bobcat#849: the dcb.events Playground model (<c>model/v10</c>) lowers to the DCB roles of jasperfx#1297 and to
-/// the scenario model. A small model in the test pins the lowering rule by rule; the nine worked examples from
-/// dcb.events, vendored under <c>Fixtures/Import/vendored/dcb</c>, prove it against what the Playground writes.
-/// Every file there is untrusted data: read, never executed.
+/// the scenario model. A small model in the test pins the lowering rule by rule; the Playground's own fixtures
+/// (MIT), vendored under <c>Fixtures/Import/vendored/dcb/examples</c>, prove it against what the Playground writes,
+/// and <c>Fixtures/Import/boards/tool-lending.dcb.json</c>, written here to the same schema, covers the shapes those
+/// fixtures do not use (entity bindings, tagged boundary reads, fan-out and nested tag operands, events only a
+/// projection folds, number, object and list values, a model with no projection scenarios). bobcat#897 replaced
+/// the nine dcb.events documentation examples (CC BY-SA 4.0) with these. Every file there is untrusted data: read,
+/// never executed.
 /// </summary>
 public class DcbPlaygroundReaderTests
 {
-    private static string vendored([CallerFilePath] string path = "")
-        => Path.Combine(Path.GetDirectoryName(path)!, "Fixtures", "Import", "vendored", "dcb");
+    private static string fixtures([CallerFilePath] string path = "")
+        => Path.Combine(Path.GetDirectoryName(path)!, "Fixtures", "Import");
 
-    private static string example(string name) => Path.Combine(vendored(), "examples", name);
+    private static string vendored() => Path.Combine(fixtures(), "vendored", "dcb");
+
+    /// <summary>A model by its path under <c>Fixtures/Import</c>.</summary>
+    private static string example(string name) => Path.Combine(fixtures(), name);
 
     public static TheoryData<string> Examples => new(
-        Directory.GetFiles(Path.Combine(vendored(), "examples"), "*.dcb.json").Select(Path.GetFileName).OrderBy(x => x).Select(x => x!));
+        Directory.GetFiles(Path.Combine(vendored(), "examples"), "*.dcb.json")
+            .Concat(Directory.GetFiles(Path.Combine(fixtures(), "boards"), "*.dcb.json"))
+            .Select(x => Path.GetRelativePath(fixtures(), x).Replace('\\', '/'))
+            .OrderBy(x => x, StringComparer.Ordinal));
 
     private static readonly Lazy<JsonSchema> schema = new(() => JsonSchema.FromFile(Path.Combine(vendored(), "dcb-model.schema.json")));
 
@@ -243,17 +253,81 @@ public class DcbPlaygroundReaderTests
         result.Model.Slices.ShouldAllBe(x => x.Aggregates.Count == 0 && x.StartsStream == null);
     }
 
-    // ---- the worked examples -------------------------------------------------------------------
+    /// <summary>
+    /// bobcat#897: the authored model exists for the reader paths the Playground's fixtures do not take, so it pins
+    /// them by name rather than only importing cleanly.
+    /// </summary>
+    [Fact]
+    public void the_authored_model_takes_the_paths_the_playground_fixtures_do_not()
+    {
+        var model = DcbPlaygroundReader.ToCurated(File.ReadAllText(example("boards/tool-lending.dcb.json"))).Model;
+        IEnumerable<(string, string, string, string?)> reads(string slice)
+            => model.Slices.Single(x => x.Name == slice).Reads.Select(x => (x.Kind, x.Type, x.Tag, x.Member));
+
+        // An entity binding is a decider-model read by the identity tag, defaulted from the entity's name or declared
+        reads("RegisterTool").ShouldBe([("Model", "Tool", "toolId", "toolId")]);
+        var tool = model.Slices.Single(x => x.Name == "RegisterTool").Elements["Tool"];
+        tool.Identities.ShouldBe(["toolId"]);
+        tool.DeclaredFields["condition"].Type.ShouldBe("string");
+        var member = model.Slices.Single(x => x.Name == "BorrowTool").Elements["Member"];
+        member.Identities.ShouldBe(["member"]);
+        member.DeclaredFields["member"].Tag.ShouldBe("memberId");
+        member.DeclaredFields["borrowed"].Many.ShouldBeTrue();
+
+        // A tagged projection in the boundary, an untagged one beside it, and a read in a condition
+        reads("BorrowTool").ShouldBe([
+            ("Projection", "ToolLent", "toolId", "toolId"),
+            ("Model", "Member", "memberId", "memberId"),
+            ("Projection", "ToolConditionOf", "toolId", "toolId")]);
+        model.Slices.Single(x => x.Name == "BorrowTool").UntaggedProjections.ShouldBe(["PartsOnOrder"]);
+
+        // A tag given by an alias, by a nested read, or once per list element names no command member
+        reads("ReturnTool").ShouldBe([
+            ("Projection", "ToolHolder", "toolId", "toolId"),
+            ("Projection", "MemberBorrowedTools", "memberId", null),
+            ("Projection", "MemberHoursSince", "memberId", null)]);
+        reads("OrderParts").ShouldBe([("Projection", "ToolConditionOf", "toolId", null)]);
+        model.Slices.Single(x => x.Name == "ReturnTool").Chapter.ShouldBeNull();
+
+        // An event no command emits is described by the projection that folds it
+        var condition = model.Slices.Single(x => x.Name == "ToolConditionOf");
+        condition.ConsumedEvents.ShouldBe(["ToolRegistered", "ToolInspected"]);
+        condition.Elements.ShouldContainKey("ToolInspected");
+
+        // Scalar value types by their primitive, a composite as a record, a list as many
+        var borrowed = model.Slices.Single(x => x.Name == "BorrowTool").Elements["ToolBorrowed"];
+        borrowed.DeclaredFields["hours"].Type.ShouldBe("decimal");
+        model.Slices.Single(x => x.Name == "ReturnTool").Elements["ReturnTool"].DeclaredFields["note"]
+            .ShouldSatisfyAllConditions(f => f.Type.ShouldBe("string"), f => f.Optional.ShouldBeTrue());
+        model.Slices.Single(x => x.Name == "OrderParts").Elements["OrderParts"].DeclaredFields["parts"].ShouldSatisfyAllConditions(
+            f => f.Type.ShouldBe("Part"),
+            f => f.Many.ShouldBeTrue(),
+            f => f.Subfields.Single(x => x.Name == "toolId").Tag.ShouldBe("toolId"));
+        model.Slices.Single(x => x.Name == "MemberHoursSince").Elements["MemberHoursSince"].DeclaredFields["value"].Type.ShouldBe("decimal");
+
+        // Scenario values: a boolean, a number, an object and a list, in the act and in what was given
+        ScenarioModel scenario(string slice, string name)
+            => model.Slices.Single(x => x.Name == slice).Specifications!.Scenarios.Single(x => x.Model!.SourceId == name).Model!;
+        var borrow = scenario("BorrowTool", "borrow-1").Act.ShouldBeOfType<MessageReceived>();
+        borrow.Values["express"].ShouldBe("true");
+        borrow.Values["hours"].ShouldBe("2.5");
+        scenario("ReturnTool", "return-1").Act.ShouldBeOfType<MessageReceived>().Values["note"].ShouldContain("handle is loose");
+        scenario("ReturnTool", "return-2").GivenEvents[2].Values["note"].ShouldContain("\"comment\"");
+        scenario("OrderParts", "order-2").GivenEvents[1].Values["parts"].ShouldContain("\"quantity\": 2");
+    }
+
+    // ---- the fixtures ----------------------------------------------------------------------------
 
     /// <summary>
-    /// Where a published model and the Playground's schema disagree, by instance location: the one place the site's
-    /// export says something the schema does not admit. Recorded rather than papered over, so a schema revision that
-    /// closes it fails this test and the entry goes.
+    /// Where a published model and the Playground's schema disagree, by instance location: the one place a fixture
+    /// says something the schema does not admit, and a value the schema does admit in its place. Recorded rather than
+    /// papered over, so a schema revision (or a refreshed fixture) that closes it fails this test and the entry goes.
     /// </summary>
-    private static readonly Dictionary<string, string> knownDeviations = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, (string Location, string Admitted)> knownDeviations = new(StringComparer.Ordinal)
     {
-        // `on CopyReturned => set null`: a handler whose value is null, which HandlerOperand does not admit
-        ["library-loans.dcb.json"] = "/projectionDefinitions/1/handlers/1/value",
+        // `require ProjectStatus(projectId) == null else reject …`: a condition comparing with null, which
+        // CommandOperand does not admit (the schema's way to say it is the unary `isEmpty`)
+        ["vendored/dcb/examples/developer-hours.dcb.json"] = ("/commandDefinitions/0/conditions/0/rightHandSide", "\"\""),
     };
 
     [Theory]
@@ -265,12 +339,13 @@ public class DcbPlaygroundReaderTests
 
         if (knownDeviations.TryGetValue(name, out var deviation))
         {
-            // As published it fails; with the one deviant value taken out it is the schema's model and nothing else
-            schema.Value.Evaluate(JsonSerializer.SerializeToElement(document), options).IsValid.ShouldBeFalse($"{name}: the known deviation at {deviation} no longer fails validation, so drop it from knownDeviations");
+            // As published it fails; with the one deviant value replaced it is the schema's model and nothing else
+            schema.Value.Evaluate(JsonSerializer.SerializeToElement(document), options).IsValid.ShouldBeFalse($"{name}: the known deviation at {deviation.Location} no longer fails validation, so drop it from knownDeviations");
 
-            var segments = deviation.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var segments = deviation.Location.Split('/', StringSplitOptions.RemoveEmptyEntries);
             var parent = segments.SkipLast(1).Aggregate(document, (node, segment) => int.TryParse(segment, out var index) ? node![index]! : node![segment]!);
-            parent!.AsObject().Remove(segments[^1]).ShouldBeTrue();
+            parent!.AsObject().ContainsKey(segments[^1]).ShouldBeTrue($"{name}: nothing at {deviation.Location}");
+            parent.AsObject()[segments[^1]] = System.Text.Json.Nodes.JsonNode.Parse(deviation.Admitted);
         }
 
         var result = schema.Value.Evaluate(JsonSerializer.SerializeToElement(document), options);
