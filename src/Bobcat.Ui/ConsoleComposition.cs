@@ -133,6 +133,8 @@ public static class ConsoleComposition
         // archives, pushed over PUT /api/event-model/{source}, merged on GET.
         services.AddSingleton(sp =>
             new EventModelStore(sp.GetRequiredService<MonitorRunRegistry>().DataPath));
+        // Halves test suites pushed from scratch folders under the temp folder are forgotten (bobcat#907).
+        services.AddHostedService<TransientEventModelSweep>();
 
         // One instance wears both hats: the ingestion endpoint's queue and the hosted 100ms flush.
         services.AddSingleton<SignalRBatchAccumulator>();

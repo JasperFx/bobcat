@@ -81,4 +81,14 @@
     <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
   </PropertyGroup>
 
+  <!--
+    bobcat#907: no test suite or spec host in this repository publishes to the developer's own
+    console on the default port. The guard is one module initializer, compiled into each, which
+    switches the monitor probe off unless BOBCAT_MONITOR_URL names only a test-owned console. See
+    src/TestHosts/StayOffTheDefaultConsole.cs. A new test host matching these names gets it for free.
+  -->
+  <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.csproj' And ($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.EndsWith('.Specs')) Or $(MSBuildProjectName.EndsWith('.Samples')) Or '$(MSBuildProjectName)' == 'Bobcat.Supervisor.ProjectedWorker')">
+    <Compile Include="$(MSBuildThisFileDirectory)TestHosts/StayOffTheDefaultConsole.cs" Link="StayOffTheDefaultConsole.cs" Visible="false" />
+  </ItemGroup>
+
 </Project>
