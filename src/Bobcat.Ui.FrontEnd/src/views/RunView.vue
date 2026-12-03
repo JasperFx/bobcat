@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import RunSession from '@/components/RunSession.vue'
+import { folderNameOf, nothingRanText, ranNothing } from '@/lib/runBoard'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 import ScenarioProgress from '@/components/ScenarioProgress.vue'
@@ -132,12 +134,18 @@ const clock = computed(() => {
 const startedAt = computed(() => (run.value ? formatAbsolute(run.value.startedAt) : null))
 const startedAgo = computed(() => (run.value ? formatRelative(run.value.startedAt, now.value) : null))
 
-/** The repository's name when the server resolved one; the checkout path is its tooltip. */
+/**
+ * The repository's name when the server resolved one, else the checkout's folder (bobcat#906: a
+ * checkout with no remote showed its whole local path); the path is its tooltip either way.
+ */
 const repositoryName = computed(() => {
   if (!run.value) return null
   const slug = runs.repositoryOf(run.value)
-  return slug ? (slug.split('/').pop() ?? slug) : null
+  return slug ? (slug.split('/').pop() ?? slug) : folderNameOf(run.value.repository)
 })
+
+/** bobcat#906: a finished run that ran no tests says so above its tiles, which would otherwise read "0 passed". */
+const empty = computed(() => (run.value && ranNothing(run.value) ? nothingRanText(run.value) : null))
 
 /**
  * `Runs › Suite › run`, and on a zoomed page a crumb per level beneath it (bobcat#801): the run
@@ -472,8 +480,8 @@ function durationOf(scenario: ScenarioState): string | null {
         <dd data-testid="run-mode">{{ modeLine }}</dd>
       </div>
       <div v-if="run.session" class="bm-run-fact">
-        <dt>session</dt>
-        <dd data-testid="run-session" :title="run.session">{{ run.session }}</dd>
+        <dt>ran</dt>
+        <dd><RunSession :session="run.session" /></dd>
       </div>
       <el-tag v-if="stale" size="small" type="warning" data-testid="before-rebuild" :title="`Rebuilt ${stale.builtAt}`">
         from before the last rebuild
@@ -495,9 +503,22 @@ function durationOf(scenario: ScenarioState): string | null {
       <pre v-if="brokenBuild.failed && brokenBuild.detail" class="bm-run-build-errors">{{ brokenBuild.detail }}</pre>
     </el-alert>
 
+    <el-alert
+      v-if="empty"
+      :type="run.exitCode === 0 || run.exitCode === null ? 'warning' : 'error'"
+      :closable="false"
+      show-icon
+      class="bm-run-build"
+      data-testid="run-empty"
+      :title="`${empty[0]!.toUpperCase()}${empty.slice(1)} — this run proves nothing`"
+    >
+      The run finished{{ run.exitCode !== null ? ` with exit code ${run.exitCode}` : '' }}, but no test passed or failed.
+      A test filter that matched nothing reads like this.
+    </el-alert>
+
     <!-- Summary tiles: the run in five numbers. A tile is also the rail's filter. -->
     <div v-if="summary" class="bm-run-tiles" data-testid="run-tiles">
-      <button type="button" class="bm-tile" data-status="passed" data-testid="tile-passed" :data-active="filter === 'passed' || undefined" @click="toggleFilter('passed')">
+      <button type="button" class="bm-tile" :data-status="empty ? 'pending' : 'passed'" data-testid="tile-passed" :data-active="filter === 'passed' || undefined" @click="toggleFilter('passed')">
         <span class="bm-tile-count">{{ summary.passed }}</span><span class="bm-tile-label">passed</span>
       </button>
       <button type="button" class="bm-tile" data-status="failed" data-testid="tile-failed" :data-active="filter === 'failed' || undefined" @click="toggleFilter('failed')">

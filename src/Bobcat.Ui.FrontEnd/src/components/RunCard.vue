@@ -5,6 +5,8 @@ import { useRunners } from '@/composables/useRunners'
 import { rebuiltSince } from '@/lib/runners'
 import { commandLineOf } from '@/lib/liveProgress'
 import LaneStrip from '@/components/LaneStrip.vue'
+import RunSession from '@/components/RunSession.vue'
+import { nothingRanText, ranNothing } from '@/lib/runBoard'
 import { formatAbsolute, formatDuration, formatRelative, useNow } from '@/composables/time'
 
 /**
@@ -61,6 +63,9 @@ const ageTitle = computed(() => {
   return finished ? `started ${started}\nfinished ${finished}` : `started ${started}`
 })
 
+/** bobcat#906: exit 0 with nothing run says so, in amber, instead of "0 passed". */
+const empty = computed(() => ranNothing(props.run))
+
 const duration = computed(() => (props.run.finished ? formatDuration(props.run.startedAt, props.run.finishedAt) : null))
 
 /** Branch and mode. The repository is the row's, so the card need not repeat it. */
@@ -98,7 +103,10 @@ const live = computed(() => !props.run.finished && !props.run.orphaned)
       >
         from before the last rebuild
       </el-tag>
-      <span v-if="run.counts" class="bm-run-counts">
+      <span v-if="empty" class="bm-run-counts" data-testid="run-empty">
+        <span class="bm-empty" :data-failed="run.exitCode !== null && run.exitCode !== 0" title="The run finished, but no test passed or failed: often a test filter that matched nothing.">{{ nothingRanText(run) }}</span>
+      </span>
+      <span v-else-if="run.counts" class="bm-run-counts">
         <span class="bm-passed">{{ run.counts.passed }} passed</span>
         <span v-if="run.counts.passedOnRetry > 0" class="bm-retried">{{ run.counts.passedOnRetry }} on retry</span>
         <span v-if="run.counts.failed > 0" class="bm-failed">{{ run.counts.failed }} failed</span>
@@ -109,6 +117,7 @@ const live = computed(() => !props.run.finished && !props.run.orphaned)
         orphaned
       </el-tag>
       <span v-if="duration" class="bm-run-duration">took {{ duration }}</span>
+      <RunSession :session="run.session" />
       <!-- Finished or orphaned (bobcat#784): nothing is publishing to either, so both can go. -->
       <template v-if="ejectable">
         <el-button size="small" text class="bm-eject" @click="emit('eject', run)">Eject</el-button>
@@ -189,6 +198,15 @@ const live = computed(() => !props.run.finished && !props.run.orphaned)
 }
 
 .bm-failed {
+  color: var(--bm-state-failed);
+}
+
+.bm-empty {
+  color: var(--bm-state-retrying);
+  font-weight: 600;
+}
+
+.bm-empty[data-failed='true'] {
   color: var(--bm-state-failed);
 }
 

@@ -6,7 +6,7 @@ import { useRunsStore, type RunState } from '@/stores/runs-store'
 import { useBoardStore, UNATTRIBUTED } from '@/stores/board-store'
 import { useConnectionStore } from '@/stores/connection-store'
 import { buildProblems } from '@/lib/builds'
-import { runnerState, START_A_RUNNER, type RunnerView } from '@/lib/runners'
+import { runnerState, type RunnerView } from '@/lib/runners'
 import LiveRunProgress from '@/components/LiveRunProgress.vue'
 import { plannedHintOf } from '@/lib/liveProgress'
 import { formatRelative, useNow } from '@/composables/time'
@@ -122,14 +122,12 @@ const watchTitle = computed(() => watched.value.map((b) => `${b.suite}: ${b.stat
 
 <template>
   <div class="bm-strip" :data-broken="broken.length > 0" role="status" aria-label="Bobcat status" data-testid="status-strip">
-    <span class="bm-strip-segment" data-testid="strip-runner">
+    <!-- bobcat#906: the runner segment is there when a runner is. With none it headed every page with
+         "none" and a command line most viewers never need; a suite row says how to start one. -->
+    <span v-if="runnerSummary && runnerSummary.tone !== 'none'" class="bm-strip-segment" data-testid="strip-runner">
       <span class="bm-strip-label">Runner</span>
-      <template v-if="runnerSummary === null">…</template>
-      <template v-else-if="runnerSummary.tone === 'none'">
-        <span class="bm-strip-muted">none — <code>{{ START_A_RUNNER }}</code></span>
-      </template>
       <router-link
-        v-else-if="runnerSummary.runners.length === 1"
+        v-if="runnerSummary.runners.length === 1"
         :to="`/runners/${encodeURIComponent(runnerSummary.runners[0]!.runnerId)}`"
         class="bm-strip-value"
         :data-tone="runnerSummary.tone"

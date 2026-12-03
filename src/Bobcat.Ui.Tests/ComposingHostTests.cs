@@ -218,7 +218,13 @@ public class ComposingHostTests
             // Composition
             "Bobcat.Ui.ConsoleComposition: static Wolverine.WolverineOptions IncludeBobcatUi(Wolverine.WolverineOptions)",
             "Bobcat.Ui.ConsoleComposition: static Microsoft.Extensions.DependencyInjection.IServiceCollection AddBobcatUi(Microsoft.Extensions.DependencyInjection.IServiceCollection, Microsoft.Extensions.Configuration.IConfiguration, System.Boolean)",
+            "Bobcat.Ui.ConsoleComposition: static Microsoft.Extensions.DependencyInjection.IServiceCollection AddBobcatUi(Microsoft.Extensions.DependencyInjection.IServiceCollection, Microsoft.Extensions.Configuration.IConfiguration, System.Boolean, System.Action<Bobcat.Ui.BobcatUiOptions>)",
             "Bobcat.Ui.ConsoleComposition: static Microsoft.AspNetCore.Builder.WebApplication UseBobcatUiActivity(Microsoft.AspNetCore.Builder.WebApplication)",
+
+            // Who ran a run (bobcat#906): the host names an agent session and links to its page
+            "Bobcat.Ui.BobcatUiOptions: Bobcat.Ui.DescribeRunSession DescribeSession { get; }",
+            "Bobcat.Ui.RunSessionLink: System.String Label { get; }",
+            "Bobcat.Ui.RunSessionLink: System.String Url { get; }",
             "Bobcat.Ui.Hosting.EmbeddedSpa: static Microsoft.AspNetCore.Builder.IApplicationBuilder UseBobcatUiSpa(Microsoft.AspNetCore.Builder.IApplicationBuilder)",
             "Bobcat.Ui.BobcatUiHost: static Microsoft.AspNetCore.Builder.WebApplicationBuilder Configure(Microsoft.AspNetCore.Builder.WebApplicationBuilder, System.Boolean)",
             "Bobcat.Ui.BobcatUiHost: static Microsoft.AspNetCore.Builder.WebApplication Map(Microsoft.AspNetCore.Builder.WebApplication)",

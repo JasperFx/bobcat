@@ -109,16 +109,29 @@ The full publisher vocabulary is in [What a Run Publishes](monitor-design.md).
 The home page, at `/runs`. **A row per suite**, where a suite is the repository plus the suite name,
 so two worktrees of one repository are one suite and the branch stays a property of each run. A
 row shows the suite's latest result, a **five-run history strip** (oldest at the left, newest at the
-right -- each segment a link to its run, with the verdict, age and branch in its tooltip) and, when
+right -- each segment a link to its run, its tooltip giving the verdict, age, branch, the passed,
+failed and skipped counts, when it started and how long it took) and, when
 a [resident runner](#run-buttons) is attached for the suite, the runner's state and its `▶ Run all ·
 cold` button. Suites with a live run sort first, then the rest by their most recent run; a runner
 whose suite has not run yet still has a row, so there is something to press before anything has run.
 The page states what the UI keeps (`keeps 5 runs per suite · 14 days of archive`, read from
 `GET /api/retention`, so it says what *this* UI is configured with).
 
+A repository with a resolved `owner/name` is a chip that filters the board to it; a checkout with no
+git remote shows its **folder name**, with the whole path in its tooltip.
+
+**A run that ran no tests never reads green** ([bobcat#906](https://github.com/JasperFx/bobcat/issues/906)).
+A run that finished with nothing passed, failed, retried or indeterminate -- in practice a test filter
+that matched nothing, which exits 0 -- reads **amber, `no tests ran`**, on its row, its history
+segment (an amber outline), its card and its own page, which says the run proves nothing. Skipped
+tests are not tests that ran (`no tests ran (4 skipped)`). With a non-zero exit code it reads red.
+
 **Expanding a row** shows the suite's retained runs as cards, newest first -- the first five, the
-rest on request -- each with its branch and mode, its counts, its age, how long it took, its
-exports and its Eject. **A live run shows its overall progress under the row** whether or not the
+rest on request -- each with its branch and mode, its counts, its age, how long it took, **who ran
+it** (the agent session that started it, `by 7f3c2a10`, or the label and link the hosting
+application supplies -- see [Hosting the console](#hosting-the-console-in-another-application)), its
+exports and its Eject. `Eject all (N)…` is a quiet control beside the repository filter, and it asks
+before it ejects anything; the archives stay on disk. **A live run shows its overall progress under the row** whether or not the
 row is expanded: tests done of the planned total (the run's own total; failing that the supervisor's,
 the specs a command selected, or the runner's registered count), passed and failed so far, acceptance
 specifications not yet passing (counted apart from the failures, as the run's tiles count them), elapsed time, an estimate from the suite's previous runs' durations (the median, less
@@ -139,7 +152,7 @@ the page shows a loading placeholder rather than a partial board or a premature 
 ![A runner that went away: its row says how to start one instead of offering Run all](/images/bobcat-ui-start-a-runner.png)
 
 **A status strip on every page**, one line under the top navigation, the Event Model canvas
-included: the attached **runner** (its state, how long it has been up, whether it offers warm runs,
+included: the attached **runner**, when there is one (its state, how long it has been up, whether it offers warm runs,
 when its code was built -- or, for a runner that is not connected, when it was last seen instead of an
 uptime; several runners fold into one segment with a dropdown), the **build** -- shown
 only when a watched project does not compile, and then **the whole strip turns red**, with the
@@ -533,6 +546,18 @@ The host calls `UseWolverine` itself and adds the console to it:
 | `app.UseBobcatUiActivity()` | first in the pipeline; counts requests for the idle ceiling |
 | `app.UseBobcatUiSpa()` | serves Bobcat's page at the root. The page answers every unmatched `GET` outside `/api` with its own `index.html`, so a host with a single-page application of its own leaves this out and keeps the endpoints |
 | `app.MapWolverineSignalRHub(BobcatUiHost.HubRoute)` | maps the hub at `/api/messages`, where the page listens for live updates |
+
+**Who ran a run.** A run carries the agent session that started it (`Session`, from
+`CLAUDE_CODE_SESSION_ID`), and the page shows it on each run card and on the run's page. Bobcat knows
+neither what a host calls a session nor where its page for one is, so by default it shows the id,
+shortened. A host that does know passes `DescribeSession` on the overload of `AddBobcatUi` that takes
+options ([bobcat#906](https://github.com/JasperFx/bobcat/issues/906)):
+
+<<< ../src/Bobcat.Ui.Tests/SessionLinkTests.cs#describe-session{cs}
+
+The page asks `GET /api/session-links/{session}` once per session and shows the label, linked to the
+URL. A URL is kept only when it is a path on the host (`/agents/…`) or an `http(s)` address. A hook that
+returns null or throws reads as no hook, so it can never break the board.
 
 After `AddBobcatUi` the host can resolve what the console keeps and build on it: `MonitorRunRegistry`
 (the runs, live and archived), `EventModelStore` (the Event Model, one document per source, merged on

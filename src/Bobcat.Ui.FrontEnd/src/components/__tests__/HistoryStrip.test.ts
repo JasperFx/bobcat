@@ -23,11 +23,11 @@ describe('HistoryStrip', () => {
 
   afterEach(() => vi.useRealTimers())
 
-  function run(runId: string, minute: number, branch: string | null, passed: number, failed: number, passedOnRetry = 0) {
+  function run(runId: string, minute: number, branch: string | null, passed: number, failed: number, passedOnRetry = 0, skipped: number | null = null) {
     const store = useRunsStore()
     const startedAt = `2026-10-26T11:${String(minute).padStart(2, '0')}:00Z`
     store.handleRunStarted({ runId, suite: 'Bank.Tests', repository: '/repo', branch, mode: 'in-process', startedAt, totalScenarios: passed + failed })
-    store.handleRunFinished({ runId, exitCode: failed > 0 ? 1 : 0, passed, failed, passedOnRetry, indeterminate: 0, finishedAt: `2026-10-26T11:${String(minute).padStart(2, '0')}:30Z` })
+    store.handleRunFinished({ runId, exitCode: failed > 0 ? 1 : 0, passed, failed, passedOnRetry, indeterminate: 0, skipped, finishedAt: `2026-10-26T11:${String(minute).padStart(2, '0')}:30Z` })
     return store.runById(runId)!
   }
 
@@ -41,6 +41,22 @@ describe('HistoryStrip', () => {
     expect(segments[2]!.attributes('aria-label')).toBe('Bank.Tests: failed (1 failed), 39m ago, branch feature/x')
     expect(segments[4]!.attributes('aria-label')).toBe('Bank.Tests: passed, 29m ago, branch feature/x')
     expect(strip.find('[role="list"]').attributes('aria-label')).toBe('Recent runs of Bank.Tests')
+  })
+
+  it('draws a run that ran no tests amber, never green, and says why in its tooltip (bobcat#906)', () => {
+    const runs = [run('empty', 50, 'main', 0, 0, 0, 0), run('green', 40, 'main', 12, 0, 0, 2)]
+    const strip = mount(HistoryStrip, { props: { suite: 'Bank.Tests', runs }, global: { stubs: { RouterLink: routerLinkStub } } })
+
+    const segments = strip.findAll('[data-testid="history-segment"]')
+    expect(segments.map((s) => s.attributes('data-tone'))).toEqual(['passed', 'empty'])
+    expect(segments[1]!.attributes('aria-label')).toBe('Bank.Tests: no tests ran, 9m ago, branch main')
+
+    // The tooltip: verdict, every count by name, when and how long, and what a click does.
+    const title = segments[0]!.attributes('title')!.split('\n')
+    expect(title[0]).toBe('Bank.Tests: passed, 19m ago, branch main')
+    expect(title[1]).toBe('12 passed · 0 failed · 2 skipped')
+    expect(title[2]).toMatch(/^started .+ · took 30.0s$/)
+    expect(title[3]).toBe('Click to open this run')
   })
 
   it('renders nothing for a suite with no runs', () => {

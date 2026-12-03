@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { RunState } from '@/stores/runs-store'
-import { HISTORY_LENGTH, verdictToneOf } from '@/lib/runBoard'
-import { formatAbsolute, formatRelative, useNow } from '@/composables/time'
+import { HISTORY_LENGTH, nothingRanText, ranNothing, verdictToneOf } from '@/lib/runBoard'
+import { formatAbsolute, formatDuration, formatRelative, useNow } from '@/composables/time'
 
 /**
  * A suite's last few runs as a strip of segments (bobcat#786), oldest at the left and newest at the
  * right, the way a CI history reads. Each segment is a real link to its run, labelled for a screen
- * reader with the verdict, the age and the branch — the same words its tooltip shows — so the strip
- * is five links, not five coloured boxes.
+ * reader with the verdict, the age and the branch, so the strip is five links, not five coloured
+ * boxes. Its tooltip says more (bobcat#906): when it started, what passed, failed and was skipped,
+ * how long it took, and that a click opens the run.
  */
 const props = defineProps<{ suite: string; runs: readonly RunState[] }>()
 
@@ -24,7 +25,9 @@ function verdictOf(run: RunState): string {
     case 'orphaned':
       return 'orphaned'
     case 'failed':
-      return `failed (${run.counts?.failed ?? '?'} failed)`
+      return ranNothing(run) ? `failed (${nothingRanText(run)}, exit code ${run.exitCode})` : `failed (${run.counts?.failed ?? '?'} failed)`
+    case 'empty':
+      return nothingRanText(run)
     case 'retried':
       return `passed, ${run.counts!.passedOnRetry} on retry`
     case 'passed':
@@ -40,8 +43,27 @@ function labelOf(run: RunState): string {
   return [`${props.suite}: ${verdictOf(run)}`, age, branch].filter(Boolean).join(', ')
 }
 
+/** The counts in one line, each named, or null before a run has finished. */
+function countsOf(run: RunState): string | null {
+  const c = run.counts
+  if (!c) return null
+  const parts = [`${c.passed} passed`, `${c.failed} failed`]
+  if (c.passedOnRetry > 0) parts.push(`${c.passedOnRetry} on retry`)
+  if (c.indeterminate > 0) parts.push(`${c.indeterminate} indeterminate`)
+  parts.push(c.skipped == null ? 'skipped not reported' : `${c.skipped} skipped`)
+  return parts.join(' · ')
+}
+
 function titleOf(run: RunState): string {
-  return `${labelOf(run)}\nstarted ${formatAbsolute(run.startedAt) ?? '?'}`
+  const took = run.finished ? formatDuration(run.startedAt, run.finishedAt) : null
+  return [
+    labelOf(run),
+    countsOf(run),
+    `started ${formatAbsolute(run.startedAt) ?? '?'}${took ? ` · took ${took}` : ''}`,
+    'Click to open this run',
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 </script>
 
@@ -91,6 +113,12 @@ function titleOf(run: RunState): string {
 
 .bm-history-segment[data-tone='failed'] {
   background: var(--bm-state-failed);
+}
+
+.bm-history-segment[data-tone='empty'] {
+  background: var(--bm-state-retrying-bg);
+  border: 2px solid var(--bm-state-retrying);
+  box-sizing: border-box;
 }
 
 .bm-history-segment[data-tone='live'] {

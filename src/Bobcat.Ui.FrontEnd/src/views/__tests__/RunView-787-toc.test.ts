@@ -145,7 +145,7 @@ describe('the run page’s identity and summary', () => {
 
     const identity = wrapper.find('[data-testid="run-identity"]')
     expect(wrapper.find('[data-testid="run-tag"]').text()).toBe('build-512')
-    expect(wrapper.find('[data-testid="run-session"]').text()).toBe('session-7')
+    expect(wrapper.find('[data-testid="run-session"]').text()).toMatch(/^by\s*session-7$/)
     expect(wrapper.find('[data-testid="run-mode"]').text()).toBe('supervised')
     expect(wrapper.find('[data-testid="run-clock"]').text()).toMatch(/^running for /)
     // The checkout path is the tooltip, not the line.

@@ -8,7 +8,7 @@ import { useRunners } from '@/composables/useRunners'
 import { storeToRefs } from 'pinia'
 import { useRunnersStore } from '@/stores/runners-store'
 import { buildProblemFor, buildProblems } from '@/lib/builds'
-import { HISTORY_LENGTH, verdictToneOf, type SuiteGroup } from '@/lib/runBoard'
+import { folderNameOf, HISTORY_LENGTH, nothingRanText, ranNothing, verdictToneOf, type SuiteGroup } from '@/lib/runBoard'
 import HistoryStrip from '@/components/HistoryStrip.vue'
 import LiveRunProgress from '@/components/LiveRunProgress.vue'
 import RunCard from '@/components/RunCard.vue'
@@ -55,7 +55,12 @@ const latestVerdict = computed(() => {
     case 'orphaned':
       return { tone, text: `orphaned${age ? ` · ${age}` : ''}` }
     case 'failed':
-      return { tone, text: `${run.counts?.failed ?? '?'} failed${age ? ` · ${age}` : ''}` }
+      return ranNothing(run)
+        ? { tone, text: `${nothingRanText(run)}, exit code ${run.exitCode}${age ? ` · ${age}` : ''}` }
+        : { tone, text: `${run.counts?.failed ?? '?'} failed${age ? ` · ${age}` : ''}` }
+    case 'empty':
+      // bobcat#906: exit 0 with nothing run is a filter that matched nothing, not a pass.
+      return { tone, text: `${nothingRanText(run)}${age ? ` · ${age}` : ''}` }
     case 'retried':
       return { tone, text: `${run.counts!.passed} passed, ${run.counts!.passedOnRetry} on retry${age ? ` · ${age}` : ''}` }
     case 'passed':
@@ -122,7 +127,8 @@ function previousTo(run: RunState): RunState[] {
       >
         {{ repositoryName }}
       </button>
-      <span v-else class="bm-suite-path" :title="group.repository">{{ group.repository }}</span>
+      <!-- bobcat#906: a checkout with no remote has only its path; the folder names it, the path is the tooltip. -->
+      <span v-else class="bm-suite-path" :title="group.repository" data-testid="repository-folder">{{ folderNameOf(group.repository) }}</span>
       <span v-if="latestVerdict" class="bm-suite-latest" :data-tone="latestVerdict.tone" data-testid="suite-latest">
         {{ latestVerdict.text }}
       </span>
@@ -264,12 +270,16 @@ function previousTo(run: RunState): RunState[] {
 }
 
 .bm-suite-path {
-  flex: 1;
-  min-width: 0;
+  flex: none;
+  max-width: 220px;
+  padding: 0 7px;
+  border: 1px dashed var(--bc-neutral-800);
+  border-radius: 999px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 18px;
   color: var(--bm-menu-text);
 }
 
@@ -287,6 +297,7 @@ function previousTo(run: RunState): RunState[] {
 }
 
 .bm-suite-latest[data-tone='retried'],
+.bm-suite-latest[data-tone='empty'],
 .bm-suite-latest[data-tone='orphaned'] {
   color: var(--bm-state-retrying);
 }
