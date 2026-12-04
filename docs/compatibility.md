@@ -25,6 +25,22 @@ The Event Model still works without a reference: when your spec project has Jasp
 WolverineFx.Bobcat or directly), `Bobcat.Generators` emits the Event Model source and a small bridge that
 hands Bobcat the JSON to publish. Without JasperFx.Events, no Event Model is generated, exactly as before.
 
+## Bobcat 1.3
+
+The runtime packages, the runner adapters, `Bobcat.Supervisor`, `Bobcat.EventModel` and the `bobcat` tool are unchanged
+from 1.2. The break is in **`Bobcat.Ui`**, for a host that composes the run console (bobcat#886, bobcat#911):
+
+- **Finished runs settle by default.** `AddBobcatUi` keeps a finished or orphaned run's scenario detail in memory for
+  30 seconds after it goes quiet, then keeps only its summary and reads the detail back from the run's archive.
+  `Monitor:SettleSeconds` or `BOBCAT_MONITOR_SETTLE_SECONDS` changes that, and zero or less keeps every run's detail in
+  memory as 1.2 did. A `MonitorRunRegistry` constructed directly never settles unless it is told to.
+- **`RunProjection.Scenarios` is now `ResidentScenarios`**, and it is null once a run has settled. A reader that counts
+  or folds runs across the board reads `RunProjection.Outcomes` (`Counts`, `Specifications`, `Failures`,
+  `FailuresOmitted`, `Retried`), which every run has, live or settled. A reader of one run's full detail calls
+  `await registry.ReadDetailAsync(runId, run => ...)` and checks the result's `State`.
+- **`AgentQueries.RunStatus`, `FailingTests`, `FailingSpec` and `ExportRun` return `Task<string>`**, with an optional
+  `CancellationToken`, so a caller awaits them. The `/api/agent/*` routes and every wire shape are unchanged.
+
 ## Bobcat 1.2
 
 The runtime packages are unchanged from 1.1: `net9.0;net10.0;net11.0`, no JasperFx or Wolverine. What moves is the
