@@ -12,16 +12,16 @@ public static class JUnitExport
 {
     public static string Render(RunProjection run)
     {
-        var features = run.Scenarios
+        var features = run.DetailScenarios
             .OrderBy(s => s.Feature).ThenBy(s => s.Scenario)
             .GroupBy(s => s.Feature)
             .ToArray();
 
         var suites = new XElement("testsuites",
             new XAttribute("name", run.Suite),
-            new XAttribute("tests", run.Scenarios.Count),
-            new XAttribute("failures", run.Scenarios.Count(s => s.Outcome == "Failed")),
-            new XAttribute("errors", run.Scenarios.Count(s => s.Outcome == "Aborted")),
+            new XAttribute("tests", run.DetailScenarios.Count),
+            new XAttribute("failures", run.DetailScenarios.Count(s => s.Outcome == "Failed")),
+            new XAttribute("errors", run.DetailScenarios.Count(s => s.Outcome == "Aborted")),
             features.Select(feature => new XElement("testsuite",
                 new XAttribute("name", feature.Key),
                 new XAttribute("tests", feature.Count()),

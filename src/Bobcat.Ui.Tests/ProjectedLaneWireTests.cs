@@ -53,9 +53,9 @@ public class ProjectedLaneWireTests
         // The rehearsal's run card: 19 tests read as 38 scenarios.
         var run = fold(captured());
 
-        run.Scenarios.Count.ShouldBe(3);
-        run.Scenarios.ShouldAllBe(s => s.Feature != "" && s.Uid.Contains('/'));
-        run.Scenarios.Count(s => s.Outcome != null).ShouldBe(3);
+        run.ResidentScenarios!.Count.ShouldBe(3);
+        run.ResidentScenarios!.ShouldAllBe(s => s.Feature != "" && s.Uid.Contains('/'));
+        run.ResidentScenarios!.Count(s => s.Outcome != null).ShouldBe(3);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public class ProjectedLaneWireTests
             .Concat(events.OfType<TestFinished>())
             .Concat(events.Where(e => e is not (TestStarted or TestFinished)));
 
-        fold(forwardedFirst).Scenarios.Count.ShouldBe(3);
+        fold(forwardedFirst).ResidentScenarios!.Count.ShouldBe(3);
     }
 
     [Fact]
@@ -81,8 +81,8 @@ public class ProjectedLaneWireTests
 
         var run = fold(events);
 
-        run.Scenarios.Count.ShouldBe(4);
-        run.Scenarios.Single(s => s.Uid == "0f0f0f").Outcome.ShouldBe("Failed");
+        run.ResidentScenarios!.Count.ShouldBe(4);
+        run.ResidentScenarios!.Single(s => s.Uid == "0f0f0f").Outcome.ShouldBe("Failed");
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class ProjectedLaneWireTests
             new TestFinished(runId, "b2", "Specs.Misc.happy_path", "Passed", 5, 0, at)
         ]);
 
-        run.Scenarios.Select(s => s.Uid).OrderBy(u => u, StringComparer.Ordinal)
+        run.ResidentScenarios!.Select(s => s.Uid).OrderBy(u => u, StringComparer.Ordinal)
             .ShouldBe(["Orders/happy path", "Refunds/happy path", "b2"]);
     }
 
@@ -117,7 +117,7 @@ public class ProjectedLaneWireTests
         // knew only the second drew a red ✗ on every step of a green run.
         var run = fold(captured());
 
-        var steps = run.Scenarios.SelectMany(s => s.Steps).ToList();
+        var steps = run.ResidentScenarios!.SelectMany(s => s.Steps).ToList();
         steps.Count.ShouldBe(11);
         steps.ShouldAllBe(s => s.Status == "Passed");
         steps.ShouldAllBe(s => StepVerdict.IsPassed(s.Status));

@@ -87,7 +87,7 @@ public static class CtrfExport
 
     public static string Render(RunProjection run)
     {
-        var scenarios = run.Scenarios.OrderBy(s => s.Feature).ThenBy(s => s.Scenario).ToArray();
+        var scenarios = run.DetailScenarios.OrderBy(s => s.Feature).ThenBy(s => s.Scenario).ToArray();
 
         var report = new
         {

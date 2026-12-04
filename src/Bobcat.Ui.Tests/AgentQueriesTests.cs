@@ -68,9 +68,9 @@ public class AgentQueriesTests : IDisposable
     }
 
     [Fact]
-    public void run_status_defaults_to_the_most_recent_run_and_shows_live_steps()
+    public async Task run_status_defaults_to_the_most_recent_run_and_shows_live_steps()
     {
-        var status = parse(AgentQueries.RunStatus(_registry));
+        var status = parse(await AgentQueries.RunStatus(_registry));
 
         status.GetProperty("run").GetProperty("suite").GetString().ShouldBe("Newer");
 
@@ -85,9 +85,9 @@ public class AgentQueriesTests : IDisposable
     }
 
     [Fact]
-    public void failing_tests_surfaces_errors_and_failed_steps()
+    public async Task failing_tests_surfaces_errors_and_failed_steps()
     {
-        var failing = parse(AgentQueries.FailingTests(_registry, runningRun.ToString()))
+        var failing = parse(await AgentQueries.FailingTests(_registry, runningRun.ToString()))
             .GetProperty("failing").EnumerateArray().ToArray();
 
         var bad = failing.ShouldHaveSingleItem();
@@ -110,9 +110,9 @@ public class AgentQueriesTests : IDisposable
     }
 
     [Fact]
-    public void export_run_renders_ctrf_for_the_requested_run()
+    public async Task export_run_renders_ctrf_for_the_requested_run()
     {
-        var ctrf = parse(AgentQueries.ExportRun(_registry, finishedRun.ToString()));
+        var ctrf = parse(await AgentQueries.ExportRun(_registry, finishedRun.ToString()));
         ctrf.GetProperty("reportFormat").GetString().ShouldBe("CTRF");
         ctrf.GetProperty("results").GetProperty("summary").GetProperty("tests").GetInt32().ShouldBe(2);
     }
@@ -164,11 +164,11 @@ public class AgentQueriesTests : IDisposable
     }
 
     [Fact]
-    public void bad_run_ids_come_back_as_error_payloads_not_exceptions()
+    public async Task bad_run_ids_come_back_as_error_payloads_not_exceptions()
     {
-        parse(AgentQueries.RunStatus(_registry, "not-a-guid")).GetProperty("error").GetString()
+        parse(await AgentQueries.RunStatus(_registry, "not-a-guid")).GetProperty("error").GetString()
             .ShouldContain("not a run id");
-        parse(AgentQueries.ExportRun(_registry, format: "yaml")).GetProperty("error").GetString()
+        parse(await AgentQueries.ExportRun(_registry, format: "yaml")).GetProperty("error").GetString()
             .ShouldBe("unknown format 'yaml' — expected ctrf, junit, cucumber-messages");
     }
 }

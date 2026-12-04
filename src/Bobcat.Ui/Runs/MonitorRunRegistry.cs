@@ -70,15 +70,16 @@ public sealed class MonitorRunRegistry : IDisposable
     public const string SettleSecondsVariable = "BOBCAT_MONITOR_SETTLE_SECONDS";
 
     /// <summary>
-    /// The grace period <c>bobcat ui</c> settles with (bobcat#886): one <see cref="DefaultOrphanAfter"/>, so the
+    /// The grace period <c>AddBobcatUi</c> settles with (bobcat#886, the default for a composing host since bobcat#911): one <see cref="DefaultOrphanAfter"/>, so the
     /// straggler a worker publishes after the supervisor's <c>run_finished</c> usually lands before the run settles.
     /// </summary>
     public static readonly TimeSpan DefaultSettleAfter = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// How long a composing host keeps finished runs' detail in memory unless it says otherwise: forever. A host
-    /// reading <see cref="RunProjection.Scenarios"/> on a finished run would see it empty once the run settled, so
-    /// settling is opt-in until 1.3 makes it the default (bobcat#886). <c>bobcat ui</c> turns it on.
+    /// The grace period that never settles: every run's detail stays in memory, as in 1.2.8. A registry constructed
+    /// directly settles nothing unless told to; <c>AddBobcatUi</c>, and so <c>bobcat ui</c>, settles after
+    /// <see cref="DefaultSettleAfter"/> unless <c>Monitor:SettleSeconds</c> or <c>BOBCAT_MONITOR_SETTLE_SECONDS</c>
+    /// says otherwise (bobcat#911).
     /// </summary>
     public static readonly TimeSpan NeverSettle = TimeSpan.Zero;
 

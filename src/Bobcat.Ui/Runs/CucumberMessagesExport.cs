@@ -64,7 +64,7 @@ public static class CucumberMessagesExport
 
         writer.Add(new { meta = meta(run) });
 
-        var features = run.Scenarios
+        var features = run.DetailScenarios
             .OrderBy(s => s.Feature, StringComparer.Ordinal).ThenBy(s => s.Scenario, StringComparer.Ordinal)
             .GroupBy(s => s.Feature)
             .Select((group, index) => new FeatureDocument(group.Key, group.ToList(), index + 1))
@@ -110,7 +110,7 @@ public static class CucumberMessagesExport
         {
             testRunFinished = new
             {
-                success = run.Finished && run.Scenarios.All(s => s.Outcome is "CleanPass" or "PassOnRetry" or "AcceptanceFailing"),
+                success = run.Finished && run.DetailScenarios.All(s => s.Outcome is "CleanPass" or "PassOnRetry" or "AcceptanceFailing"),
                 timestamp = timestamp(finishedAt),
                 testRunStartedId = runStartedId,
                 message = run.Finished ? null : "the run has not finished: exported mid-run, or the publisher died",

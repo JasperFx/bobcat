@@ -535,10 +535,18 @@ An event that arrives for a settled run, a straggler after the run finished, put
 in memory; it settles again once it goes quiet. If a settled run's archive is deleted by hand, the board
 keeps the card and its counts, and opening the run says the archive is gone.
 
-A host that composes the console with `AddBobcatUi` keeps every run's detail in memory unless it sets
-`Monitor:SettleSeconds` or the variable: its own code may read `RunProjection.Scenarios` on a finished
-run, which is empty once the run settles. Such code reads `RunProjection.Outcomes` (on every run, live or
-settled) for counts and verdicts, and `MonitorRunRegistry.ReadDetailAsync` for one run's full detail.
+The grace period is 30 seconds, in `bobcat ui` and in a host that composes the console with
+`AddBobcatUi` alike (since Bobcat.Ui 1.3; 1.2.9 settled only in `bobcat ui`). Zero or less never settles,
+which keeps every run's detail in memory.
+
+A host's own code chooses what it reads (bobcat#911). `RunProjection.Outcomes` is on every run, live or
+settled, and carries the counts, a verdict per specification, the failures and the retried tests: that is
+what a board-wide reader wants. `MonitorRunRegistry.ReadDetailAsync` hands a reader one run's full detail,
+folded from its archive when the run has settled. `RunProjection.ResidentScenarios` is only the detail held
+in memory, null once the run settles, so it is for a reader of live runs. `RunProjection.HasDetail` says
+which a run is. 1.3 renamed `RunProjection.Scenarios` to `ResidentScenarios` so that code written against
+the old name stops compiling rather than reading an empty collection, and made `AgentQueries.RunStatus`,
+`FailingTests`, `FailingSpec` and `ExportRun` return `Task<string>`.
 For the global tool the environment is the practical way to set them, so the variables above are the
 spellings to use.
 
@@ -617,7 +625,9 @@ A host that keeps something derived from the runs can follow them as they change
 | `Changed` | raised after every ingested batch and after the orphan sweep orphans a run, outside the registry's lock. Unchanged |
 | `RunsChanged` | raised right after `Changed`, at the same moments, with a `RunChanges`: `Runs` (every run the change touched, in the order the batch first named it), `Finished` (those that finished with it), `Orphaned` (those the sweep orphaned) and `Removed` (finished runs the board ejected to stay under its per-suite cap). Ejecting by hand and the archive's age sweep raise neither event |
 | `ReadRuns(runIds, reader)` | `ReadAll` for the named runs only, under the same lock; a run the board does not have is left out |
-| `RunProjection.Scenarios` | the scenarios a reader sees, less the supervisor's forwarded mirrors. Computed once per change to the run's scenarios and reused by every read until the next one, as a read-only collection. `RunProjection.ScenarioCount` is its count |
+| `RunProjection.ResidentScenarios` | the scenarios a reader sees, less the supervisor's forwarded mirrors, while the run's detail is in memory; null once it settles ([above](#finished-runs-live-in-their-archives)). Computed once per change to the run's scenarios and reused by every read until the next one, as a read-only collection. `RunProjection.ScenarioCount` is its count, settled or not |
+| `RunProjection.Outcomes` | the run's counts, a verdict per specification, its failures and its retried tests, on every run, live or settled |
+| `ReadDetailAsync(runId, reader)` | `reader` over one run's full detail, folded from its archive when the run has settled; the answer's `State` says when there is no such run or its archive is gone |
 
 | `EventModelStore` member | What it does |
 |---|---|

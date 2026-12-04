@@ -330,7 +330,7 @@ public static class RunEndpoints
     {
         var read = registry.ReadDetail(runId, run => new RunDetail(
             summarize(run),
-            run.Scenarios
+            run.DetailScenarios
                 .OrderBy(s => s.Feature).ThenBy(s => s.Scenario)
                 .Select(s => new ScenarioResult(
                     s.Uid, s.Feature, s.Scenario, s.Outcome, s.Attempt, s.Attempts, s.DurationMs,

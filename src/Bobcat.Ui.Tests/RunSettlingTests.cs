@@ -81,7 +81,7 @@ public class RunSettlingTests : IDisposable
     }
 
     /// <summary>Everything a reader of one run can be asked, as text, so three states can be compared exactly.</summary>
-    private Dictionary<string, string> everyReader(MonitorRunRegistry registry, Guid runId)
+    private async Task<Dictionary<string, string>> everyReader(MonitorRunRegistry registry, Guid runId)
     {
         var store = new EventModelStore(_modelPath);
         var id = runId.ToString();
@@ -89,14 +89,14 @@ public class RunSettlingTests : IDisposable
         {
             ["/api/runs"] = JsonSerializer.Serialize(RunEndpoints.All(registry), json),
             ["/api/runs/{id}"] = JsonSerializer.Serialize(((IValueHttpResult)RunEndpoints.Find(runId, registry)).Value, json),
-            ["export ctrf"] = AgentQueries.ExportRun(registry, id, "ctrf"),
-            ["export junit"] = AgentQueries.ExportRun(registry, id, "junit"),
-            ["export cucumber"] = AgentQueries.ExportRun(registry, id, "cucumber-messages"),
+            ["export ctrf"] = await AgentQueries.ExportRun(registry, id, "ctrf"),
+            ["export junit"] = await AgentQueries.ExportRun(registry, id, "junit"),
+            ["export cucumber"] = await AgentQueries.ExportRun(registry, id, "cucumber-messages"),
             ["list-runs"] = AgentQueries.ListRuns(registry),
-            ["run-status"] = AgentQueries.RunStatus(registry, id),
-            ["failing-tests"] = AgentQueries.FailingTests(registry, id),
-            ["failing-spec"] = AgentQueries.FailingSpec(registry, store, id),
-            ["failing-spec adds"] = AgentQueries.FailingSpec(registry, store, id, "Calc/adds"),
+            ["run-status"] = await AgentQueries.RunStatus(registry, id),
+            ["failing-tests"] = await AgentQueries.FailingTests(registry, id),
+            ["failing-spec"] = await AgentQueries.FailingSpec(registry, store, id),
+            ["failing-spec adds"] = await AgentQueries.FailingSpec(registry, store, id, "Calc/adds"),
             ["flaky-ledger"] = AgentQueries.FlakyLedger(registry),
             ["outcomes"] = JsonSerializer.Serialize(registry.Find(runId)!.Outcomes, json)
         };
@@ -111,14 +111,14 @@ public class RunSettlingTests : IDisposable
     }
 
     [Fact]
-    public void a_settled_runs_detail_is_served_from_its_archive_once_the_in_memory_copy_is_gone()
+    public async Task a_settled_runs_detail_is_served_from_its_archive_once_the_in_memory_copy_is_gone()
     {
         var runId = Guid.NewGuid();
         Dictionary<string, string> live;
         using (var registry = newRegistry())
         {
             registry.Record(richRun(runId));
-            live = everyReader(registry, runId);
+            live = await everyReader(registry, runId);
             // The detail the settled run must still serve: a failing cell, an exception, a retried-away attempt
             live["/api/runs/{id}"].ShouldContain("expected 6, got 8");
             live["failing-spec"].ShouldContain("Shouldly.ShouldAssertException");
@@ -137,13 +137,13 @@ public class RunSettlingTests : IDisposable
             // The in-memory copy is gone: no scenarios, no lane uids, only the summary
             var board = registry.Find(runId)!;
             board.HasDetail.ShouldBeFalse();
-            board.Scenarios.ShouldBeEmpty();
+            board.ResidentScenarios.ShouldBeNull();
             board.Lanes.Single().Uids.ShouldBeEmpty();
             board.ScenarioCount.ShouldBe(5);
             File.Exists(RunSummaryFile.PathFor(_dataPath, runId)).ShouldBeTrue();
 
             // ...and every reader still answers exactly as it did, from the archive
-            shouldAnswerTheSame(everyReader(registry, runId), live);
+            shouldAnswerTheSame(await everyReader(registry, runId), live);
             registry.DetailFolds.ShouldBe(1);
             registry.DetailCached.ShouldBe([runId]);
         }
@@ -153,7 +153,7 @@ public class RunSettlingTests : IDisposable
         {
             restarted.Find(runId)!.HasDetail.ShouldBeFalse();
             restarted.Find(runId)!.RepositorySlug.ShouldBe("jasperfx/calc");
-            shouldAnswerTheSame(everyReader(restarted, runId), live);
+            shouldAnswerTheSame(await everyReader(restarted, runId), live);
         }
     }
 
@@ -261,14 +261,14 @@ public class RunSettlingTests : IDisposable
 
         var woken = registry.Find(runId)!;
         woken.HasDetail.ShouldBeTrue();
-        woken.Scenarios.Select(x => x.Uid).ShouldContain("Calc/late");
-        woken.Scenarios.Single(x => x.Uid == "Calc/fails").Steps.ShouldNotBeEmpty();
+        woken.ResidentScenarios!.Select(x => x.Uid).ShouldContain("Calc/late");
+        woken.ResidentScenarios!.Single(x => x.Uid == "Calc/fails").Steps.ShouldNotBeEmpty();
         woken.RepositorySlug.ShouldBe("jasperfx/calc");
         File.Exists(RunSummaryFile.PathFor(_dataPath, runId)).ShouldBeFalse();
 
         _clock.Advance(TimeSpan.FromMinutes(1));
         registry.SettleQuietRuns().ShouldBe([runId]);
-        registry.ReadDetail(runId, run => run.Scenarios.Select(x => x.Uid).ToList()).Value!.ShouldContain("Calc/late");
+        registry.ReadDetail(runId, run => run.ResidentScenarios!.Select(x => x.Uid).ToList()).Value!.ShouldContain("Calc/late");
 
         using var restarted = new MonitorRunRegistry(_dataPath, TimeSpan.Zero, 0, new FixedSlug(), TimeSpan.Zero, _clock,
             settleAfter);
@@ -285,7 +285,7 @@ public class RunSettlingTests : IDisposable
         registry.SettleQuietRuns();
 
         var reads = await Task.WhenAll(Enumerable.Range(0, 10)
-            .Select(_ => registry.ReadDetailAsync(runId, run => run.Scenarios.Count)));
+            .Select(_ => registry.ReadDetailAsync(runId, run => run.ResidentScenarios!.Count)));
 
         reads.ShouldAllBe(x => x.State == RunDetailState.Read && x.Value == 5);
         registry.DetailFolds.ShouldBe(1);
@@ -306,7 +306,7 @@ public class RunSettlingTests : IDisposable
         {
             holding.Set();
             release.Wait(TimeSpan.FromSeconds(30));
-            return run.Scenarios.Count;
+            return run.ResidentScenarios!.Count;
         });
 
         holding.Wait(TimeSpan.FromSeconds(10)).ShouldBeTrue();
@@ -319,7 +319,7 @@ public class RunSettlingTests : IDisposable
     }
 
     [Fact]
-    public void a_settled_run_whose_archive_is_gone_keeps_its_summary_and_says_so()
+    public async Task a_settled_run_whose_archive_is_gone_keeps_its_summary_and_says_so()
     {
         using var registry = newRegistry();
         var runId = Guid.NewGuid();
@@ -329,7 +329,7 @@ public class RunSettlingTests : IDisposable
 
         File.Delete(Path.Combine(_dataPath, $"{runId}.ndjson"));
 
-        var read = registry.ReadDetail(runId, run => run.Scenarios.Count);
+        var read = registry.ReadDetail(runId, run => run.ResidentScenarios!.Count);
         read.State.ShouldBe(RunDetailState.ArchiveMissing);
         read.Problem.ShouldNotBeNull().ShouldContain("archive");
 
@@ -337,9 +337,9 @@ public class RunSettlingTests : IDisposable
         var notFound = RunEndpoints.Find(runId, registry);
         ((IStatusCodeHttpResult)notFound).StatusCode.ShouldBe(404);
         JsonSerializer.Serialize(((IValueHttpResult)notFound).Value, json).ShouldContain("archive");
-        AgentQueries.RunStatus(registry, runId.ToString()).ShouldContain("\"error\"");
+        (await AgentQueries.RunStatus(registry, runId.ToString())).ShouldContain("\"error\"");
 
-        registry.ReadDetail(Guid.NewGuid(), run => run.Scenarios.Count).State.ShouldBe(RunDetailState.NotOnBoard);
+        registry.ReadDetail(Guid.NewGuid(), run => run.ResidentScenarios!.Count).State.ShouldBe(RunDetailState.NotOnBoard);
     }
 
     [Fact]
@@ -353,7 +353,7 @@ public class RunSettlingTests : IDisposable
         registry.SettlingEnabled.ShouldBeFalse();
         registry.SettleQuietRuns().ShouldBeEmpty();
         registry.Find(runId)!.HasDetail.ShouldBeTrue();
-        registry.Find(runId)!.Scenarios.Count.ShouldBe(5);
+        registry.Find(runId)!.ResidentScenarios!.Count.ShouldBe(5);
         File.Exists(RunSummaryFile.PathFor(_dataPath, runId)).ShouldBeFalse();
     }
 
@@ -397,12 +397,12 @@ public class RunSettlingTests : IDisposable
         _clock.Advance(TimeSpan.FromMinutes(1));
         registry.SettleQuietRuns().Count.ShouldBe(3);
 
-        foreach (var runId in runs) registry.ReadDetail(runId, run => run.Scenarios.Count).Value.ShouldBe(5);
+        foreach (var runId in runs) registry.ReadDetail(runId, run => run.ResidentScenarios!.Count).Value.ShouldBe(5);
         registry.DetailCached.ShouldBe([runs[1], runs[2]], ignoreOrder: true);
 
         using var tight = new MonitorRunRegistry(_dataPath, TimeSpan.Zero, 0, new FixedSlug(), TimeSpan.Zero, _clock,
             settleAfter, detailCacheScenarios: 4);
-        tight.ReadDetail(runs[0], run => run.Scenarios.Count).Value.ShouldBe(5);
+        tight.ReadDetail(runs[0], run => run.ResidentScenarios!.Count).Value.ShouldBe(5);
         tight.DetailCached.ShouldBeEmpty();
     }
 

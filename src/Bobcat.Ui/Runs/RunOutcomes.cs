@@ -7,7 +7,7 @@ namespace Bobcat.Ui.Runs;
 /// (<see cref="MonitorRunRegistry.ReadDetailAsync{T}"/>). So a reader of <see cref="RunProjection.Outcomes"/> never
 /// branches on the run's state, and settling changes nothing it sees.
 /// </summary>
-/// <param name="Counts">The visible scenarios counted by outcome, as a reader of <see cref="RunProjection.Scenarios"/> would count them.</param>
+/// <param name="Counts">The visible scenarios counted by outcome, as a reader of <see cref="RunProjection.ResidentScenarios"/> would count them.</param>
 /// <param name="Specifications">One row per scenario the worker published itself (a specification); forwarded tests are in
 /// <paramref name="Counts"/>, <paramref name="Failures"/> and <paramref name="Retried"/> but have no row here.</param>
 /// <param name="Failures">Every visible <c>Failed</c> or <c>Aborted</c> scenario, forwarded tests included, up to
@@ -29,7 +29,7 @@ public sealed record RunOutcomes(
 
     public static readonly RunOutcomes Empty = new(RunCounts.None, [], [], 0, []);
 
-    /// <summary>Summarize the visible scenarios of a run, in the order <see cref="RunProjection.Scenarios"/> holds them.</summary>
+    /// <summary>Summarize the visible scenarios of a run, in the order <see cref="RunProjection.ResidentScenarios"/> holds them.</summary>
     public static RunOutcomes From(IReadOnlyCollection<ScenarioProjection> visible)
     {
         if (visible.Count == 0) return Empty;
@@ -130,7 +130,7 @@ public sealed record RunOutcomes(
 
 /// <summary>
 /// A run's visible scenarios counted by outcome (bobcat#886). <see cref="Scenarios"/> is what
-/// <c>RunProjection.Scenarios.Count</c> was, and <see cref="Finished"/> the scenarios with an outcome.
+/// <c>RunProjection.Scenarios.Count</c> was before 1.3 renamed it <c>ResidentScenarios</c> (bobcat#911), and <see cref="Finished"/> the scenarios with an outcome.
 /// </summary>
 /// <param name="Skipped">Forwarded tests whose framework said <c>Skipped</c>; they are in <see cref="CleanPass"/> too (<see cref="ForeignTestOutcome"/>).</param>
 /// <param name="Retried">Scenarios whose current attempt is past the first.</param>

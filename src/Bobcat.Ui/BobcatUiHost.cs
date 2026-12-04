@@ -60,16 +60,6 @@ public static class BobcatUiHost
             opts.RelayBobcatUiToSignalR();
         });
 
-        // bobcat#886: this console reads every run's detail through ReadDetail, so its finished runs settle after the
-        // default grace period unless the configuration or BOBCAT_MONITOR_SETTLE_SECONDS says otherwise. A host that
-        // composes the console with AddBobcatUi opts in itself, until 1.3 makes settling the default.
-        if (builder.Configuration["Monitor:SettleSeconds"] is null
-            && Environment.GetEnvironmentVariable(Runs.MonitorRunRegistry.SettleSecondsVariable) is null)
-        {
-            builder.Configuration["Monitor:SettleSeconds"] =
-                Runs.MonitorRunRegistry.DefaultSettleAfter.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        }
-
         builder.Services.AddWolverineHttp();
         builder.Services.AddBobcatUi(builder.Configuration, idleShutdown);
 

@@ -254,11 +254,11 @@ public class SupervisorTopologyProjectionTests : IDisposable
     }
 
     [Fact]
-    public void run_status_reports_lanes_recycles_and_worker_faults()
+    public async Task run_status_reports_lanes_recycles_and_worker_faults()
     {
         using var registry = recorded();
 
-        var status = JsonDocument.Parse(AgentQueries.RunStatus(registry, run.ToString())).RootElement;
+        var status = JsonDocument.Parse(await AgentQueries.RunStatus(registry, run.ToString())).RootElement;
 
         var lanes = status.GetProperty("lanes").EnumerateArray().ToArray();
         lanes.Select(l => l.GetProperty("lane").GetInt32()).ShouldBe([0, 1]);
@@ -289,7 +289,7 @@ public class SupervisorTopologyProjectionTests : IDisposable
     }
 
     [Fact]
-    public void run_status_of_an_in_process_run_has_empty_topology_arrays_not_missing_ones()
+    public async Task run_status_of_an_in_process_run_has_empty_topology_arrays_not_missing_ones()
     {
         // An agent should never have to guess whether the field is absent or the run simply had
         // no lanes.
@@ -297,7 +297,7 @@ public class SupervisorTopologyProjectionTests : IDisposable
         registry.Record([new RunStarted(run, "Bobcat Acceptance", "/repo", null, "in-process",
             at("2026-08-21T10:00:00Z"), 1)]);
 
-        var status = JsonDocument.Parse(AgentQueries.RunStatus(registry, run.ToString())).RootElement;
+        var status = JsonDocument.Parse(await AgentQueries.RunStatus(registry, run.ToString())).RootElement;
         status.GetProperty("lanes").GetArrayLength().ShouldBe(0);
         status.GetProperty("recycles").GetArrayLength().ShouldBe(0);
         status.GetProperty("workerFaults").GetArrayLength().ShouldBe(0);

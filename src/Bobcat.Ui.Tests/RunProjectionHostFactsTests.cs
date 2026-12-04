@@ -60,16 +60,16 @@ public class RunProjectionHostFactsTests : IDisposable
         projection.AcceptanceFailing.ShouldBe(1);
         projection.DroppedEvents.ShouldBe(37);
 
-        var theoryRow = projection.Scenarios.Single(s => s.Uid == row);
+        var theoryRow = projection.ResidentScenarios!.Single(s => s.Uid == row);
         theoryRow.ParentSpecId.ShouldBe(method);
         theoryRow.Lifecycle.ShouldBeNull();
 
-        var acceptance = projection.Scenarios.Single(s => s.Uid == "Calc/divides");
+        var acceptance = projection.ResidentScenarios!.Single(s => s.Uid == "Calc/divides");
         acceptance.Lifecycle.ShouldBe("Acceptance");
         acceptance.Outcome.ShouldBe("AcceptanceFailing");
         acceptance.ParentSpecId.ShouldBeNull();
 
-        var regression = projection.Scenarios.Single(s => s.Uid == "Calc/subtracts");
+        var regression = projection.ResidentScenarios!.Single(s => s.Uid == "Calc/subtracts");
         regression.ParentSpecId.ShouldBeNull();
         regression.Lifecycle.ShouldBeNull();
     }
@@ -96,7 +96,7 @@ public class RunProjectionHostFactsTests : IDisposable
             projection.Apply(@event);
         }
 
-        projection.Scenarios.Single().ParentSpecId.ShouldBe(method);
+        projection.ResidentScenarios!.Single().ParentSpecId.ShouldBe(method);
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public class RunProjectionHostFactsTests : IDisposable
         projection.AcceptanceFailing.ShouldBeNull();
         projection.DroppedEvents.ShouldBeNull();
 
-        var scenario = projection.Scenarios.ShouldHaveSingleItem();
+        var scenario = projection.ResidentScenarios!.ShouldHaveSingleItem();
         scenario.Outcome.ShouldBe("CleanPass");
         scenario.ParentSpecId.ShouldBeNull();
         scenario.Lifecycle.ShouldBeNull();

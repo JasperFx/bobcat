@@ -100,8 +100,25 @@ public class RunProjection
     /// the facts the mirror reads (who published it, its feature, title and display name) changes, so
     /// <see cref="Apply(MonitorEvent, DateTimeOffset)"/> bumps a version then, and a read reuses the set computed at
     /// the current version.
+    /// <para>
+    /// Null once the run has settled (bobcat#886; renamed from <c>Scenarios</c> in 1.3 by bobcat#911, so every reader
+    /// chooses): a board-wide reader reads <see cref="Outcomes"/>, a reader that needs a finished run's steps reads them
+    /// with <see cref="MonitorRunRegistry.ReadDetailAsync{T}"/>, and only a reader of live runs reads this.
+    /// </para>
     /// </remarks>
-    public IReadOnlyCollection<ScenarioProjection> Scenarios
+    public IReadOnlyCollection<ScenarioProjection>? ResidentScenarios => HasDetail ? residentScenarios : null;
+
+    /// <summary>
+    /// The scenarios of a run read through <see cref="MonitorRunRegistry.ReadDetailAsync{T}"/> or the live board, which
+    /// always has its detail. A settled run handed here is a reader that skipped the detail read, so it is refused by
+    /// name rather than read as a run with no scenarios.
+    /// </summary>
+    internal IReadOnlyCollection<ScenarioProjection> DetailScenarios => ResidentScenarios
+        ?? throw new InvalidOperationException(
+            $"Run {RunId} has settled and keeps only its outcomes; read its scenarios with MonitorRunRegistry.ReadDetailAsync.");
+
+    /// <summary>The scenarios held in memory: empty once the run has settled.</summary>
+    private IReadOnlyCollection<ScenarioProjection> residentScenarios
     {
         get
         {
@@ -118,7 +135,7 @@ public class RunProjection
     }
 
     /// <summary>
-    /// The number of scenarios <see cref="Scenarios"/> holds while the run's detail is resident, and still the number it
+    /// The number of scenarios <see cref="ResidentScenarios"/> holds while the run's detail is resident, and still the number it
     /// held once the run has settled (bobcat#886).
     /// </summary>
     public int ScenarioCount => Outcomes.Counts.Scenarios;
@@ -126,7 +143,7 @@ public class RunProjection
     /// <summary>
     /// What every board-wide reader needs from this run (bobcat#886): counts, a row per specification, the failures
     /// and the retried scenarios. Present on every run, live or settled, so a reader never branches on state: a live
-    /// run computes it from <see cref="Scenarios"/> once per change, and a settled run keeps nothing else.
+    /// run computes it from <see cref="ResidentScenarios"/> once per change, and a settled run keeps nothing else.
     /// </summary>
     public RunOutcomes Outcomes
     {
@@ -137,7 +154,7 @@ public class RunProjection
             var version = Volatile.Read(ref _outcomeVersion);
             if (Volatile.Read(ref _outcomes) is { } cached && cached.Version == version) return cached.Outcomes;
 
-            var computed = new CachedOutcomes(version, RunOutcomes.From(Scenarios));
+            var computed = new CachedOutcomes(version, RunOutcomes.From(residentScenarios));
             Volatile.Write(ref _outcomes, computed);
             return computed.Outcomes;
         }
@@ -145,7 +162,7 @@ public class RunProjection
 
     /// <summary>
     /// True while the run's scenario detail (steps, cells, exceptions, prior attempts, lanes' uids) is held in memory.
-    /// False once the run has settled (bobcat#886): <see cref="Scenarios"/> is then empty, <see cref="Outcomes"/> still
+    /// False once the run has settled (bobcat#886): <see cref="ResidentScenarios"/> is then null, <see cref="Outcomes"/> still
     /// says everything a board-wide reader needs, and the detail is read from the run's archive with
     /// <see cref="MonitorRunRegistry.ReadDetailAsync{T}"/>.
     /// </summary>
