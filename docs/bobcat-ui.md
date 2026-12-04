@@ -127,6 +127,18 @@ whose suite has not run yet still has a row, so there is something to press befo
 The page states what the UI keeps (`keeps 5 runs per suite · 14 days of archive`, read from
 `GET /api/retention`, so it says what *this* UI is configured with).
 
+**A gate is one row** ([bobcat#915](https://github.com/JasperFx/bobcat/issues/915)). A gate publishes each
+unit as its own run, tagged `{RunTagPrefix}/{project}.{framework}` (or the progress id in place of the prefix
+when none is set), so a push gate of 18 suites used to be 18 unrelated rows. The runs that share such a prefix
+are now gathered into one row above the suites, marked `gate`. It shows the prefix, the units done and failed
+out of the units seen so far (`12 of 18 units done · 2 failed`), the worst verdict (a failure already in wins
+while other units still run), and the time from the first unit's start to the last one's finish. Expanding it
+lists the unit runs as cards, each under its unit name. The grouping reads only the run tags, so it works the
+same in a plain `bobcat ui` as in a console another application hosts. A tag that doesn't end in
+`.{framework}` (a ticket, or a `{plan}/{node}` with no framework) stays with its suite. If the same prefix is
+run again, a unit that comes round a second time starts a new gate row. A gate's total is the units that have
+published so far, because a unit that hasn't started yet hasn't told the UI it exists.
+
 A repository with a resolved `owner/name` is a chip that filters the board to it; a checkout with no
 git remote shows its **folder name**, with the whole path in its tooltip.
 

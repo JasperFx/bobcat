@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
@@ -100,7 +100,15 @@ async function mountAt(path: string) {
   return wrapper
 }
 
-beforeEach(() => setActivePinia(createPinia()))
+beforeEach(() => {
+  setActivePinia(createPinia())
+  // These cases seed the stores directly, so the console never answers: a fetch that never settles, as in
+  // EventModelPage.test.ts. Unstubbed, the pages' fetches went to localhost:3000 for real, and the refused
+  // connections were logged after the file had finished, which vitest reports as an unhandled teardown error
+  // ("Closing rpc while onUserConsoleLog was pending") against whichever file ran next.
+  vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+})
+afterEach(() => vi.unstubAllGlobals())
 
 describe('specification → its page and its slice', () => {
   it('a spec identity with a slash survives the route as one param', async () => {
