@@ -189,7 +189,10 @@ the next report says the build is fixed.
   never folded into a clean pass.
 - **A supervised run shows its topology**: the lanes and what each was handed, what is running in
   each right now, recycled resources, worker faults with their exit code and standard error, stalled
-  tests, and peak worker memory when sampling is on.
+  tests, and peak worker memory when sampling is on. Once the run finishes, its Workers block says
+  how they ended instead: how long the run took, its final counts, the lanes and how many crashed,
+  with nothing left "in flight" or "running now". An orphaned run keeps its last progress line, as
+  what was last heard.
 - **Foreign suites count too.** A supervised run of a plain xUnit or TUnit suite that publishes no
   scenarios of its own still gets per-test progress, forwarded by the supervisor in the framework's
   own words -- Passed, Failed, Skipped and so on.
