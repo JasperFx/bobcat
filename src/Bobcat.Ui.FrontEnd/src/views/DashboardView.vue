@@ -7,7 +7,9 @@ import { useConnectionStore } from '@/stores/connection-store'
 import { useBoardStore, UNATTRIBUTED } from '@/stores/board-store'
 import { useRunners } from '@/composables/useRunners'
 import SuiteRow from '@/components/SuiteRow.vue'
+import GateRow from '@/components/GateRow.vue'
 import { describeRetention, groupBySuite, loadExpandedSuites, saveExpandedSuites } from '@/lib/runBoard'
+import { groupGates } from '@/lib/gateRuns'
 
 /**
  * The run board (bobcat#786): one row per suite — repository plus suite name — expanding to the
@@ -59,9 +61,21 @@ function matchesRepository(run: RunState): boolean {
   return repositoryFilter.value === UNATTRIBUTED ? slug === null : slug === repositoryFilter.value
 }
 
+/**
+ * bobcat#915: a gate's unit runs, one row per gate, ahead of the suites. They share a tag prefix, which is
+ * all the grouping reads; a run whose tag is not a gate unit's stays in its suite's row.
+ */
+const gateGrouping = computed(() => groupGates(runs.runsNewestFirst))
+const gates = computed(() => {
+  const all = gateGrouping.value.gates
+  return repositoryFilter.value ? all.filter((gate) => gate.units.some(({ run }) => matchesRepository(run))) : all
+})
+
 /** Every suite, grouped; then the filter, which keeps a runner-only suite when its slug matches. */
 const suites = computed(() => {
-  const groups = groupBySuite(runs.runsNewestFirst, runners.value, (run) => runs.repositoryOf(run), isLive)
+  const grouped = gateGrouping.value.grouped
+  const ungated = grouped.size === 0 ? runs.runsNewestFirst : runs.runsNewestFirst.filter((run) => !grouped.has(run.runId))
+  const groups = groupBySuite(ungated, runners.value, (run) => runs.repositoryOf(run), isLive)
   const filter = repositoryFilter.value
   if (!filter) return groups
   return groups.filter((group) =>
@@ -266,7 +280,17 @@ const ejectableCount = computed(() => runs.allRuns.filter((run) => ejectable(run
     <div v-if="loading" class="bm-board-loading" data-testid="board-loading" aria-busy="true">
       <el-skeleton :rows="3" animated />
     </div>
-    <el-empty v-else-if="suites.length === 0" description="No runs yet — waiting for a publisher" />
+    <el-empty v-else-if="suites.length === 0 && gates.length === 0" description="No runs yet — waiting for a publisher" />
+    <GateRow
+      v-for="gate in loading ? [] : gates"
+      :key="gate.key"
+      :gate="gate"
+      :expanded="expanded.has(gate.key)"
+      @toggle="toggle(gate.key)"
+      @eject="eject"
+      @eject-older="ejectMany(olderThanScope($event))"
+      @eject-others="ejectMany(allButScope($event))"
+    />
     <SuiteRow
       v-for="group in loading ? [] : suites"
       :key="group.key"
