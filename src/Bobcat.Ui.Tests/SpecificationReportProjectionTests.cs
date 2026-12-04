@@ -141,7 +141,7 @@ public class SpecificationReportProjectionTests : IDisposable
         scenario.Steps.Select(s => s.PlannedStepNumber).ShouldBe([1, 2, 3]);
         scenario.Steps[0].Values.ShouldHaveSingleItem().ShouldBe(new StepValueSpan(11, 1));
 
-        registry.Read(run, r => r.Scenarios.Single().UnreachedPlannedSteps()).ShouldBe([4]);
+        registry.Read(run, r => r.ResidentScenarios!.Single().UnreachedPlannedSteps()).ShouldBe([4]);
     }
 
     [Fact]

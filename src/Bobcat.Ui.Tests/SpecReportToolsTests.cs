@@ -74,9 +74,9 @@ public class SpecReportToolsTests : IDisposable
     private static JsonElement parse(string json) => JsonDocument.Parse(json).RootElement;
 
     [Fact]
-    public void failing_tests_names_the_cells_that_disagreed_and_only_those()
+    public async Task failing_tests_names_the_cells_that_disagreed_and_only_those()
     {
-        var steps = parse(AgentQueries.FailingTests(_registry, run.ToString()))
+        var steps = parse(await AgentQueries.FailingTests(_registry, run.ToString()))
             .GetProperty("failing")[0].GetProperty("failedSteps").EnumerateArray().ToArray();
 
         var check = steps.Single(s => s.GetProperty("name").GetString() == "Then the Sum should be 6");
@@ -88,9 +88,9 @@ public class SpecReportToolsTests : IDisposable
     }
 
     [Fact]
-    public void failing_tests_carries_an_exception_as_its_type_and_filtered_frames()
+    public async Task failing_tests_carries_an_exception_as_its_type_and_filtered_frames()
     {
-        var steps = parse(AgentQueries.FailingTests(_registry, run.ToString()))
+        var steps = parse(await AgentQueries.FailingTests(_registry, run.ToString()))
             .GetProperty("failing")[0].GetProperty("failedSteps").EnumerateArray().ToArray();
 
         var divide = steps.Single(s => s.GetProperty("name").GetString() == "Divide by zero");
@@ -103,9 +103,9 @@ public class SpecReportToolsTests : IDisposable
     }
 
     [Fact]
-    public void failing_tests_says_which_row_a_set_verification_is_missing()
+    public async Task failing_tests_says_which_row_a_set_verification_is_missing()
     {
-        var steps = parse(AgentQueries.FailingTests(_registry, run.ToString()))
+        var steps = parse(await AgentQueries.FailingTests(_registry, run.ToString()))
             .GetProperty("failing")[0].GetProperty("failedSteps").EnumerateArray().ToArray();
 
         var customers = steps.Single(s => s.GetProperty("name").GetString() == "Then the customers should be");
@@ -118,9 +118,9 @@ public class SpecReportToolsTests : IDisposable
     }
 
     [Fact]
-    public void failing_spec_shows_every_cell_green_ones_included()
+    public async Task failing_spec_shows_every_cell_green_ones_included()
     {
-        var steps = parse(AgentQueries.FailingSpec(_registry, _store, run.ToString(), uid))
+        var steps = parse(await AgentQueries.FailingSpec(_registry, _store, run.ToString(), uid))
             .GetProperty("steps").EnumerateArray().ToArray();
 
         var check = steps[0];

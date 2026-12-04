@@ -45,7 +45,7 @@ public class SupervisedRetryProjectionTests
             new ScenarioFinished(runId, uid, "PassOnRetry", 1, 900, null)
         ]);
 
-        var scenario = run.Scenarios.Single();
+        var scenario = run.ResidentScenarios!.Single();
 
         scenario.Attempt.ShouldBe(2);
 
@@ -68,7 +68,7 @@ public class SupervisedRetryProjectionTests
             new ScenarioFinished(runId, uid, "PassOnRetry", 1, 900, null)
         ]);
 
-        var scenario = run.Scenarios.Single();
+        var scenario = run.ResidentScenarios!.Single();
 
         scenario.Attempt.ShouldBe(3);
         scenario.PriorAttempts.Select(a => a.Attempt).ShouldBe([1, 2]);
@@ -96,7 +96,7 @@ public class SupervisedRetryProjectionTests
             new ScenarioFinished(runId, uid, "PassOnRetry", 2, 900, null)
         ]);
 
-        var scenario = run.Scenarios.Single();
+        var scenario = run.ResidentScenarios!.Single();
         scenario.Attempt.ShouldBe(2);
         scenario.Attempts.ShouldBe(2);
         scenario.PriorAttempts.Select(a => a.Attempt).ShouldBe([1]);
@@ -112,8 +112,8 @@ public class SupervisedRetryProjectionTests
             new ScenarioStarted(runId, "Calc/adds", "Calc", "adds", 1, DateTimeOffset.UtcNow)
         ]);
 
-        run.Scenarios.Single(s => s.Uid == "Calc/adds").Attempt.ShouldBe(1);
-        run.Scenarios.Single(s => s.Uid == uid).Attempt.ShouldBe(2);
+        run.ResidentScenarios!.Single(s => s.Uid == "Calc/adds").Attempt.ShouldBe(1);
+        run.ResidentScenarios!.Single(s => s.Uid == uid).Attempt.ShouldBe(2);
     }
 
     [Fact]
@@ -129,6 +129,6 @@ public class SupervisedRetryProjectionTests
             .. attempt(1, "s2", "success", null)
         ]);
 
-        run.Scenarios.Single().Attempt.ShouldBe(2);
+        run.ResidentScenarios!.Single().Attempt.ShouldBe(2);
     }
 }

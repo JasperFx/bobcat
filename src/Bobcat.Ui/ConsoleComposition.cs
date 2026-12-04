@@ -140,8 +140,13 @@ public static class ConsoleComposition
         var orphanSeconds = configuration.GetValue<double?>("Monitor:OrphanSeconds");
 
         // Monitor:SettleSeconds (bobcat#886) is how long a finished run stays quiet before only its summary is kept in
-        // memory; unset and with no BOBCAT_MONITOR_SETTLE_SECONDS, a composing host keeps every run's detail.
+        // memory, then BOBCAT_MONITOR_SETTLE_SECONDS, then 30 seconds (bobcat#911, 1.3); zero or less never settles.
         var settleSeconds = configuration.GetValue<double?>("Monitor:SettleSeconds");
+        var settleAfter = settleSeconds is { } settle
+            ? TimeSpan.FromSeconds(settle)
+            : Environment.GetEnvironmentVariable(MonitorRunRegistry.SettleSecondsVariable) is null
+                ? MonitorRunRegistry.DefaultSettleAfter
+                : (TimeSpan?)null; // the registry reads the variable itself
 
         services.AddSingleton(new MonitorRunRegistry(
             configuration["Monitor:DataPath"],
@@ -149,7 +154,7 @@ public static class ConsoleComposition
             configuration.GetValue<int?>("Monitor:RetentionRuns"),
             identity,
             orphanSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null,
-            settleAfter: settleSeconds is { } settle ? TimeSpan.FromSeconds(settle) : null));
+            settleAfter: settleAfter));
 
         // The current Event Model descriptor (issue #108) — one document per source beside the run
         // archives, pushed over PUT /api/event-model/{source}, merged on GET.

@@ -14,7 +14,8 @@ namespace Bobcat.Ui.Agent;
 /// All reads go through the registry's locked Read/ReadAll so a projection mutating under
 /// live ingestion can never hand a query a torn scenario collection. A query over every run reads each run's
 /// <see cref="RunProjection.Outcomes"/>, and one that needs a run's steps reads its detail with
-/// <see cref="MonitorRunRegistry.ReadDetail{T}"/>, which folds a settled run from its archive (bobcat#886).
+/// <see cref="MonitorRunRegistry.ReadDetailAsync{T}"/>, which folds a settled run from its archive off the calling
+/// thread (bobcat#886, and bobcat#911 for the four queries becoming asynchronous in 1.3).
 /// </summary>
 public static class AgentQueries
 {
@@ -47,17 +48,18 @@ public static class AgentQueries
     }
 
     /// <summary>Progress detail for one run (the most recent when <paramref name="runId"/> is null): per-scenario outcomes, the running scenario's live steps, and for a supervised run its lanes, recycles, worker faults, stalls and latest progress heartbeat.</summary>
-    public static string RunStatus(
+    public static async Task<string> RunStatus(
         MonitorRunRegistry registry,
-        string? runId = null)
+        string? runId = null,
+        CancellationToken cancellation = default)
     {
         var resolved = resolve(registry, runId, out var problem);
         if (resolved == null) return problem!;
 
-        return detail(registry.ReadDetail(resolved.Value, run => toJson(new
+        return detail(await registry.ReadDetailAsync(resolved.Value, run => toJson(new
         {
             run = summarize(run),
-            scenarios = run.Scenarios
+            scenarios = run.DetailScenarios
                 .OrderBy(s => s.Feature).ThenBy(s => s.Scenario)
                 .Select(s => new
                 {
@@ -134,26 +136,27 @@ public static class AgentQueries
                     at = p.At
                 }
                 : null
-        })));
+        }), cancellation));
     }
 
     /// <summary>A detail read as the query's answer (bobcat#886): its JSON, or an <c>error</c> saying why there is none.</summary>
     private static string detail(RunDetailRead<string> read) => read.Value ?? error(read.Problem ?? "the run could not be read");
 
     /// <summary>Every failed or aborted scenario in a run, with its error and failing steps. Empty means nothing has failed so far.</summary>
-    public static string FailingTests(
+    public static async Task<string> FailingTests(
         MonitorRunRegistry registry,
-        string? runId = null)
+        string? runId = null,
+        CancellationToken cancellation = default)
     {
         var resolved = resolve(registry, runId, out var problem);
         if (resolved == null) return problem!;
 
-        return detail(registry.ReadDetail(resolved.Value, run => toJson(new
+        return detail(await registry.ReadDetailAsync(resolved.Value, run => toJson(new
         {
             runId = run.RunId,
             suite = run.Suite,
             finished = run.Finished,
-            failing = run.Scenarios
+            failing = run.DetailScenarios
                 .Where(s => s.Outcome is "Failed" or "Aborted")
                 .OrderBy(s => s.Uid)
                 .Select(s => new
@@ -181,7 +184,7 @@ public static class AgentQueries
                         .ToArray()
                 })
                 .ToArray()
-        })));
+        }), cancellation));
     }
 
     /// <summary>Scenarios that passed only after retrying, across every known run unless <paramref name="runId"/> narrows it.</summary>
@@ -294,26 +297,27 @@ public static class AgentQueries
     /// A run's results as <c>ctrf</c> (rich JSON), <c>junit</c> (lossy XML for CI) or
     /// <c>cucumber-messages</c> (the NDJSON envelope stream Cucumber-family reporters read, bobcat#848).
     /// </summary>
-    public static string ExportRun(
+    public static async Task<string> ExportRun(
         MonitorRunRegistry registry,
         string? runId = null,
-        string format = "ctrf")
+        string format = "ctrf",
+        CancellationToken cancellation = default)
     {
         var resolved = resolve(registry, runId, out var problem);
         if (resolved == null) return problem!;
 
-        var rendered = format.ToLowerInvariant() switch
+        Func<RunProjection, string>? render = format.ToLowerInvariant() switch
         {
-            "ctrf" => registry.ReadDetail(resolved.Value, CtrfExport.Render),
-            "junit" => registry.ReadDetail(resolved.Value, JUnitExport.Render),
-            "cucumber-messages" => registry.ReadDetail(resolved.Value, CucumberMessagesExport.Render),
+            "ctrf" => CtrfExport.Render,
+            "junit" => JUnitExport.Render,
+            "cucumber-messages" => CucumberMessagesExport.Render,
             _ => null
         };
 
-        if (rendered == null)
+        if (render == null)
             return error($"unknown format '{format}' — expected {string.Join(", ", ExportFormats.Keys)}");
 
-        return detail(rendered);
+        return detail(await registry.ReadDetailAsync(resolved.Value, render, cancellation));
     }
 
     // ----- Spec Driven Development reads (issue #167): the Event Model and its join to run
@@ -416,26 +420,27 @@ public static class AgentQueries
     }
 
     /// <summary>Full detail for one scenario — every step, cells, logs, exception frames, prior attempts, touched types and the slices it is bound to. The run's first failing scenario when <paramref name="uid"/> is null.</summary>
-    public static string FailingSpec(
+    public static async Task<string> FailingSpec(
         MonitorRunRegistry registry,
         EventModelStore store,
         string? runId = null,
-        string? uid = null)
+        string? uid = null,
+        CancellationToken cancellation = default)
     {
         var resolved = resolve(registry, runId, out var problem);
         if (resolved == null) return problem!;
 
-        return detail(registry.ReadDetail(resolved.Value, run =>
+        return detail(await registry.ReadDetailAsync(resolved.Value, run =>
         {
             ScenarioProjection? scenario;
             if (uid != null)
             {
-                scenario = run.Scenarios.FirstOrDefault(s => s.Uid == uid);
+                scenario = run.DetailScenarios.FirstOrDefault(s => s.Uid == uid);
                 if (scenario == null) return error($"run {run.RunId} has no scenario '{uid}'");
             }
             else
             {
-                scenario = run.Scenarios
+                scenario = run.DetailScenarios
                     .Where(s => s.Outcome is "Failed" or "Aborted")
                     .OrderBy(s => s.Uid)
                     .FirstOrDefault();
@@ -484,7 +489,7 @@ public static class AgentQueries
                 }).ToArray(),
                 slices = slicesBoundTo(store, scenario.Uid)
             });
-        }));
+        }, cancellation));
     }
 
     private static object renderStep(StepProjection step) => new

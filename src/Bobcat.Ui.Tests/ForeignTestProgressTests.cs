@@ -29,7 +29,7 @@ public class ForeignTestProgressTests
     }
 
     private static int finished(RunProjection projection)
-        => projection.Scenarios.Count(s => s.Outcome != null);
+        => projection.ResidentScenarios!.Count(s => s.Outcome != null);
 
     [Fact]
     public void a_forwarded_verdict_makes_a_foreign_test_count_as_finished()
@@ -40,7 +40,7 @@ public class ForeignTestProgressTests
             new TestFinished(run, "Acme.OrderTests.pays", "Acme.OrderTests.pays", "Passed", 120, 0,
                 at("2026-09-01T10:00:03Z")));
 
-        var scenario = projection.Scenarios.ShouldHaveSingleItem();
+        var scenario = projection.ResidentScenarios!.ShouldHaveSingleItem();
         scenario.Uid.ShouldBe("Acme.OrderTests.pays");
         scenario.Scenario.ShouldBe("Acme.OrderTests.pays");
         scenario.Outcome.ShouldBe("CleanPass");
@@ -55,7 +55,7 @@ public class ForeignTestProgressTests
         var projection = fold(
             new TestStarted(run, "Acme.OrderTests.pays", "Acme.OrderTests.pays", 0, at("2026-09-01T10:00:01Z")));
 
-        projection.Scenarios.ShouldHaveSingleItem().Outcome.ShouldBeNull();
+        projection.ResidentScenarios!.ShouldHaveSingleItem().Outcome.ShouldBeNull();
         finished(projection).ShouldBe(0);
     }
 
@@ -66,7 +66,7 @@ public class ForeignTestProgressTests
         // guessing a feature out of it would put a name on the board nothing else agrees with.
         fold(new TestFinished(run, "Acme.OrderTests.pays", "Acme.OrderTests.pays", "Passed", 1, 0,
                 at("2026-09-01T10:00:03Z")))
-            .Scenarios.ShouldHaveSingleItem().Feature.ShouldBe("");
+            .ResidentScenarios!.ShouldHaveSingleItem().Feature.ShouldBe("");
     }
 
     [Theory]
@@ -84,7 +84,7 @@ public class ForeignTestProgressTests
         ForeignTestOutcome.From(state).ShouldBe(outcome);
 
         var scenario = fold(new TestFinished(run, "t", "t", state, null, 0, at("2026-09-01T10:00:03Z")))
-            .Scenarios.ShouldHaveSingleItem();
+            .ResidentScenarios!.ShouldHaveSingleItem();
 
         scenario.Outcome.ShouldBe(outcome);
         // The framework's own word survives beside the mapping — "skipped" is a fact the
@@ -95,7 +95,7 @@ public class ForeignTestProgressTests
     [Fact]
     public void a_duration_the_supervisor_could_not_measure_is_null_not_zero()
         => fold(new TestFinished(run, "t", "t", "Passed", null, 0, at("2026-09-01T10:00:03Z")))
-            .Scenarios.ShouldHaveSingleItem().DurationMs.ShouldBeNull();
+            .ResidentScenarios!.ShouldHaveSingleItem().DurationMs.ShouldBeNull();
 
     // A supervised Bobcat suite puts BOTH streams on the wire — the supervisor forwards every
     // worker's per-test updates, including workers that publish their own scenarios. The fold is
@@ -109,7 +109,7 @@ public class ForeignTestProgressTests
             new ScenarioFinished(run, "Calc/adds", "PassOnRetry", 2, 500, "flaked once"),
             new TestFinished(run, "Calc/adds", "Calc/adds", "Passed", 480, 0, at("2026-09-01T10:00:03Z")));
 
-        var scenario = projection.Scenarios.ShouldHaveSingleItem();
+        var scenario = projection.ResidentScenarios!.ShouldHaveSingleItem();
         scenario.Outcome.ShouldBe("PassOnRetry");
         scenario.Attempts.ShouldBe(2);
         scenario.DurationMs.ShouldBe(500);
@@ -126,7 +126,7 @@ public class ForeignTestProgressTests
             new ScenarioStarted(run, "Calc/adds", "Calc", "adds", 1, at("2026-09-01T10:00:01Z")),
             new ScenarioFinished(run, "Calc/adds", "PassOnRetry", 2, 500, "flaked once"));
 
-        var scenario = projection.Scenarios.ShouldHaveSingleItem();
+        var scenario = projection.ResidentScenarios!.ShouldHaveSingleItem();
         scenario.Feature.ShouldBe("Calc");
         scenario.Scenario.ShouldBe("adds");
         scenario.Outcome.ShouldBe("PassOnRetry");
@@ -168,7 +168,7 @@ public class ForeignTestProgressTests
             new RetryScheduled(run, "t", 2, "RetryInFreshProcess", "flaky broker"),
             new TestStarted(run, "t", "t", null, at("2026-09-01T10:00:09Z")));
 
-        projection.Scenarios.ShouldHaveSingleItem().Outcome.ShouldBeNull();
+        projection.ResidentScenarios!.ShouldHaveSingleItem().Outcome.ShouldBeNull();
         finished(projection).ShouldBe(0);
     }
 
@@ -184,7 +184,7 @@ public class ForeignTestProgressTests
                 "Shouldly.ShouldAssertException : total should be 6 but was 8",
                 "   at Acme.OrderTests.pays() in OrderTests.cs:line 42\n… (truncated)"));
 
-        var scenario = projection.Scenarios.ShouldHaveSingleItem();
+        var scenario = projection.ResidentScenarios!.ShouldHaveSingleItem();
         scenario.Outcome.ShouldBe("Failed");
         scenario.ErrorMessage.ShouldBe("Shouldly.ShouldAssertException : total should be 6 but was 8");
         scenario.StackTrace.ShouldBe("   at Acme.OrderTests.pays() in OrderTests.cs:line 42\n… (truncated)");
@@ -196,7 +196,7 @@ public class ForeignTestProgressTests
         var projection = fold(
             new TestFinished(run, "t", "t", "Passed", 10, 0, at("2026-09-01T10:00:03Z")));
 
-        var scenario = projection.Scenarios.ShouldHaveSingleItem();
+        var scenario = projection.ResidentScenarios!.ShouldHaveSingleItem();
         scenario.ErrorMessage.ShouldBeNull();
         scenario.StackTrace.ShouldBeNull();
     }
@@ -208,7 +208,7 @@ public class ForeignTestProgressTests
             new TestFinished(run, "t", "t", "Failed", 10, 0, at("2026-09-01T10:00:03Z"), null, "the broker refused", "   at T.t()"),
             new TestStarted(run, "t", "t", null, at("2026-09-01T10:00:09Z")));
 
-        var scenario = projection.Scenarios.ShouldHaveSingleItem();
+        var scenario = projection.ResidentScenarios!.ShouldHaveSingleItem();
         scenario.Outcome.ShouldBeNull();
         scenario.ErrorMessage.ShouldBeNull();
         scenario.StackTrace.ShouldBeNull();

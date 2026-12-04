@@ -22,16 +22,17 @@ public static class AgentEndpoints
         => answer(AgentQueries.ListRuns(registry, session));
 
     [WolverineGet("/api/agent/run-status")]
-    public static IResult RunStatus(MonitorRunRegistry registry, string? runId = null)
-        => answer(AgentQueries.RunStatus(registry, runId));
+    public static async Task<IResult> RunStatus(MonitorRunRegistry registry, CancellationToken cancellation, string? runId = null)
+        => answer(await AgentQueries.RunStatus(registry, runId, cancellation));
 
     [WolverineGet("/api/agent/failing-tests")]
-    public static IResult FailingTests(MonitorRunRegistry registry, string? runId = null)
-        => answer(AgentQueries.FailingTests(registry, runId));
+    public static async Task<IResult> FailingTests(MonitorRunRegistry registry, CancellationToken cancellation, string? runId = null)
+        => answer(await AgentQueries.FailingTests(registry, runId, cancellation));
 
     [WolverineGet("/api/agent/failing-spec")]
-    public static IResult FailingSpec(MonitorRunRegistry registry, EventModelStore store, string? runId = null, string? uid = null)
-        => answer(AgentQueries.FailingSpec(registry, store, runId, uid));
+    public static async Task<IResult> FailingSpec(
+        MonitorRunRegistry registry, EventModelStore store, CancellationToken cancellation, string? runId = null, string? uid = null)
+        => answer(await AgentQueries.FailingSpec(registry, store, runId, uid, cancellation));
 
     [WolverineGet("/api/agent/flaky-ledger")]
     public static IResult FlakyLedger(MonitorRunRegistry registry, string? runId = null)
@@ -47,9 +48,9 @@ public static class AgentEndpoints
 
     /// <summary><c>ctrf</c> (the default), <c>junit</c> or <c>cucumber-messages</c>, for the most recent run unless one is named.</summary>
     [WolverineGet("/api/agent/export")]
-    public static IResult Export(MonitorRunRegistry registry, string? runId = null, string? format = null)
+    public static async Task<IResult> Export(MonitorRunRegistry registry, CancellationToken cancellation, string? runId = null, string? format = null)
     {
-        var rendered = AgentQueries.ExportRun(registry, runId, format ?? "ctrf");
+        var rendered = await AgentQueries.ExportRun(registry, runId, format ?? "ctrf", cancellation);
         if (IsError(rendered)) return Results.Content(rendered, "application/json", statusCode: StatusCodes.Status400BadRequest);
 
         return Results.Content(rendered, AgentQueries.ExportFormats.GetValueOrDefault(format ?? "ctrf", "application/json"));

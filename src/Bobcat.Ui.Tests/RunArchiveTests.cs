@@ -71,9 +71,9 @@ public class RunArchiveTests : IDisposable
         run.Suite.ShouldBe("Demo");
         run.Finished.ShouldBeTrue();
         run.ExitCode.ShouldBe(1);
-        run.Scenarios.Count.ShouldBe(4);
+        run.ResidentScenarios!.Count.ShouldBe(4);
 
-        var flaky = run.Scenarios.Single(s => s.Uid == "Orders/broker");
+        var flaky = run.ResidentScenarios!.Single(s => s.Uid == "Orders/broker");
         flaky.Outcome.ShouldBe("PassOnRetry");
         flaky.Attempts.ShouldBe(2);
         flaky.RetryReasons.ShouldBe(["broker warms up slowly"]);
@@ -88,15 +88,15 @@ public class RunArchiveTests : IDisposable
         prior.Disposition.ShouldBe("RetryInProcess");
         prior.Reason.ShouldBe("broker warms up slowly");
 
-        run.Scenarios.Single(s => s.Uid == "Calc/adds").PriorAttempts.ShouldBeEmpty();
-        run.Scenarios.Single(s => s.Uid == "Calc/lost").Outcome.ShouldBeNull();
+        run.ResidentScenarios!.Single(s => s.Uid == "Calc/adds").PriorAttempts.ShouldBeEmpty();
+        run.ResidentScenarios!.Single(s => s.Uid == "Calc/lost").Outcome.ShouldBeNull();
 
         // Run evidence (issue #107) folds onto the scenario; a publisher that sends none
         // leaves the ledger empty rather than erasing anything.
-        var evidenced = run.Scenarios.Single(s => s.Uid == "Calc/adds");
+        var evidenced = run.ResidentScenarios!.Single(s => s.Uid == "Calc/adds");
         evidenced.TouchedTypes.ShouldHaveSingleItem().FullName.ShouldBe("Calc.AddNumbers");
         evidenced.FinishedAt.ShouldNotBeNull();
-        run.Scenarios.Single(s => s.Uid == "Calc/bad").TouchedTypes.ShouldBeEmpty();
+        run.ResidentScenarios!.Single(s => s.Uid == "Calc/bad").TouchedTypes.ShouldBeEmpty();
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class RunArchiveTests : IDisposable
 
         var reprojected = new RunProjection(runId);
         foreach (var @event in replayed) reprojected.Apply(@event);
-        reprojected.Scenarios.Count.ShouldBe(4);
+        reprojected.ResidentScenarios!.Count.ShouldBe(4);
     }
 
     [Fact]
@@ -156,12 +156,12 @@ public class RunArchiveTests : IDisposable
         run.Suite.ShouldBe("Demo");
         run.Finished.ShouldBeTrue();
         run.Orphaned.ShouldBeFalse();
-        run.Scenarios.Count.ShouldBe(4);
-        run.Scenarios.Single(s => s.Uid == "Orders/broker").Outcome.ShouldBe("PassOnRetry");
+        run.ResidentScenarios!.Count.ShouldBe(4);
+        run.ResidentScenarios!.Single(s => s.Uid == "Orders/broker").Outcome.ShouldBe("PassOnRetry");
 
         // Touched-type evidence survives the archive round trip — and the replay does not
         // double it, because the fold assigns rather than appends.
-        run.Scenarios.Single(s => s.Uid == "Calc/adds")
+        run.ResidentScenarios!.Single(s => s.Uid == "Calc/adds")
             .TouchedTypes.ShouldHaveSingleItem().FullName.ShouldBe("Calc.AddNumbers");
     }
 
@@ -213,7 +213,7 @@ public class RunArchiveTests : IDisposable
         File.AppendAllText(Path.Combine(_dataPath, $"{runId}.ndjson"), "{\"type\":\"run_hea");
 
         using var restarted = new MonitorRunRegistry(_dataPath);
-        restarted.Find(runId).ShouldNotBeNull().Scenarios.Count.ShouldBe(4);
+        restarted.Find(runId).ShouldNotBeNull().ResidentScenarios!.Count.ShouldBe(4);
     }
 
     [Fact]

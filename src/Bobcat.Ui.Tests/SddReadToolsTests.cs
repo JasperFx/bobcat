@@ -182,11 +182,11 @@ public class SddReadToolsTests : IDisposable
     }
 
     [Fact]
-    public void failing_spec_defaults_to_the_first_failing_scenario_with_full_detail()
+    public async Task failing_spec_defaults_to_the_first_failing_scenario_with_full_detail()
     {
         _store.TryStore(wallets).ShouldBeNull();
 
-        var spec = parse(AgentQueries.FailingSpec(_registry, _store));
+        var spec = parse(await AgentQueries.FailingSpec(_registry, _store));
 
         spec.GetProperty("uid").GetString().ShouldBe("Wallet/Crediting a wallet");
         spec.GetProperty("status").GetString().ShouldBe("Failed");
@@ -211,9 +211,9 @@ public class SddReadToolsTests : IDisposable
     }
 
     [Fact]
-    public void failing_spec_returns_a_named_scenario_even_when_it_passed()
+    public async Task failing_spec_returns_a_named_scenario_even_when_it_passed()
     {
-        var spec = parse(AgentQueries.FailingSpec(_registry, _store, uid: "Wallet/Opening is idempotent"));
+        var spec = parse(await AgentQueries.FailingSpec(_registry, _store, uid: "Wallet/Opening is idempotent"));
 
         spec.GetProperty("status").GetString().ShouldBe("CleanPass");
         // No model pushed: the join degrades to no slices rather than an error.
@@ -221,7 +221,7 @@ public class SddReadToolsTests : IDisposable
     }
 
     [Fact]
-    public void failing_spec_says_so_when_nothing_failed()
+    public async Task failing_spec_says_so_when_nothing_failed()
     {
         var green = Guid.NewGuid();
         var t0 = new DateTimeOffset(2026, 8, 27, 9, 0, 0, TimeSpan.Zero);
@@ -233,14 +233,14 @@ public class SddReadToolsTests : IDisposable
             new RunFinished(green, 0, 1, 0, 0, 0, t0.AddSeconds(10))
         ]);
 
-        var result = parse(AgentQueries.FailingSpec(_registry, _store, runId: green.ToString()));
+        var result = parse(await AgentQueries.FailingSpec(_registry, _store, runId: green.ToString()));
         result.GetProperty("message").GetString().ShouldBe("nothing failed in this run");
     }
 
     [Fact]
-    public void failing_spec_reports_an_unknown_uid()
+    public async Task failing_spec_reports_an_unknown_uid()
     {
-        parse(AgentQueries.FailingSpec(_registry, _store, uid: "No/Such"))
+        parse(await AgentQueries.FailingSpec(_registry, _store, uid: "No/Such"))
             .GetProperty("error").GetString().ShouldContain("No/Such");
     }
 }

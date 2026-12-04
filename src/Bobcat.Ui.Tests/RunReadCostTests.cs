@@ -27,8 +27,8 @@ public class RunReadCostTests : IDisposable
         var run = new RunProjection(Guid.NewGuid());
         run.Apply(new ScenarioStarted(run.RunId, "Calc/adds", "Calc", "adds", 1, at));
 
-        var first = run.Scenarios;
-        run.Scenarios.ShouldBeSameAs(first);
+        var first = run.ResidentScenarios!;
+        run.ResidentScenarios!.ShouldBeSameAs(first);
         run.ScenarioCount.ShouldBe(1);
     }
 
@@ -37,16 +37,16 @@ public class RunReadCostTests : IDisposable
     {
         var run = new RunProjection(Guid.NewGuid());
         run.Apply(new ScenarioStarted(run.RunId, "Calc/adds", "Calc", "adds", 1, at));
-        var before = run.Scenarios;
+        var before = run.ResidentScenarios!;
 
         run.Apply(new StepStarted(run.RunId, "Calc/adds", "s1", "Given", "a calculator"));
         run.Apply(new StepFinished(run.RunId, "Calc/adds", "s1", "ok", 3, null));
         run.Apply(new RunHeartbeat(run.RunId, at));
-        run.Scenarios.ShouldBeSameAs(before);
+        run.ResidentScenarios!.ShouldBeSameAs(before);
 
         run.Apply(new ScenarioStarted(run.RunId, "Calc/subtracts", "Calc", "subtracts", 1, at));
-        run.Scenarios.ShouldNotBeSameAs(before);
-        run.Scenarios.Select(x => x.Uid).ShouldBe(["Calc/adds", "Calc/subtracts"]);
+        run.ResidentScenarios!.ShouldNotBeSameAs(before);
+        run.ResidentScenarios!.Select(x => x.Uid).ShouldBe(["Calc/adds", "Calc/subtracts"]);
     }
 
     [Fact]
@@ -56,11 +56,11 @@ public class RunReadCostTests : IDisposable
         // arrives, the cached set must be recomputed, or the board counts the test twice
         var run = new RunProjection(Guid.NewGuid());
         run.Apply(new TestFinished(run.RunId, "a1", "Specs.Calc.adds", "Passed", 5, 0, at));
-        run.Scenarios.Select(x => x.Uid).ShouldBe(["a1"]);
+        run.ResidentScenarios!.Select(x => x.Uid).ShouldBe(["a1"]);
 
         run.Apply(new ScenarioFinished(run.RunId, "Calc/adds", "CleanPass", 1, 5, null));
 
-        run.Scenarios.Select(x => x.Uid).ShouldBe(["Calc/adds"]);
+        run.ResidentScenarios!.Select(x => x.Uid).ShouldBe(["Calc/adds"]);
         run.ScenarioCount.ShouldBe(1);
     }
 
@@ -71,11 +71,11 @@ public class RunReadCostTests : IDisposable
         var run = new RunProjection(Guid.NewGuid());
         run.Apply(new TestStarted(run.RunId, "Calc/adds", "Specs.Calc.adds", 0, at));
         run.Apply(new ScenarioStarted(run.RunId, "Calc/other", "Calc", "adds", 1, at));
-        var before = run.Scenarios;
+        var before = run.ResidentScenarios!;
 
         run.Apply(new ScenarioStarted(run.RunId, "Calc/adds", "Calc", "adds", 1, at));
 
-        run.Scenarios.ShouldNotBeSameAs(before);
+        run.ResidentScenarios!.ShouldNotBeSameAs(before);
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class RunReadCostTests : IDisposable
         var run = new RunProjection(Guid.NewGuid());
         run.Apply(new ScenarioStarted(run.RunId, "Calc/adds", "Calc", "adds", 1, at));
 
-        (run.Scenarios as IList<ScenarioProjection>)?.IsReadOnly.ShouldBeTrue();
+        (run.ResidentScenarios! as IList<ScenarioProjection>)?.IsReadOnly.ShouldBeTrue();
     }
 
     // ---------------------------------------------------------------- bobcat#887

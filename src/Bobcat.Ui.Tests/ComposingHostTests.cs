@@ -206,6 +206,40 @@ public class ComposingHostTests
     }
 
     /// <summary>
+    /// bobcat#911: a composing host settles finished runs after 30 seconds unless it says otherwise, as
+    /// <c>bobcat ui</c> does; zero or less still never settles.
+    /// </summary>
+    [Theory]
+    [InlineData(null, 30.0)]
+    [InlineData("12", 12.0)]
+    [InlineData("0", 0.0)]
+    [InlineData("-1", -1.0)]
+    public void a_composing_host_settles_finished_runs_by_default(string? configured, double seconds)
+    {
+        Environment.GetEnvironmentVariable(MonitorRunRegistry.SettleSecondsVariable).ShouldBeNull(
+            "this test reads the default, which the variable would override");
+
+        var data = Directory.CreateTempSubdirectory("bobcat-ui-settle-default-").FullName;
+        try
+        {
+            var settings = new Dictionary<string, string?> { ["Monitor:DataPath"] = data };
+            if (configured != null) settings["Monitor:SettleSeconds"] = configured;
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+            var services = new ServiceCollection();
+            services.AddBobcatUi(configuration, idleShutdown: false);
+            var registry = services.BuildServiceProvider().GetRequiredService<MonitorRunRegistry>();
+
+            registry.SettleAfter.ShouldBe(TimeSpan.FromSeconds(seconds));
+            registry.SettlingEnabled.ShouldBe(seconds > 0);
+        }
+        finally
+        {
+            Directory.Delete(data, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// The members a composing host is written against. A signature here that no longer exists is a
     /// break for a host in another repository, which nothing else in this build would notice;
     /// adding to the surface never fails this.
@@ -255,6 +289,25 @@ public class ComposingHostTests
             "Bobcat.Ui.Runs.RunProjection: System.Nullable<System.Int32> DroppedEvents { get; }",
             "Bobcat.Ui.Runs.ScenarioProjection: System.String ParentSpecId { get; }",
             "Bobcat.Ui.Runs.ScenarioProjection: System.String Lifecycle { get; }",
+
+            // Settled runs (bobcat#886, #911): the outcomes on every run, the detail read, and the live-only scenarios
+            "Bobcat.Ui.Runs.RunProjection: Bobcat.Ui.Runs.RunOutcomes Outcomes { get; }",
+            "Bobcat.Ui.Runs.RunProjection: System.Boolean HasDetail { get; }",
+            "Bobcat.Ui.Runs.RunProjection: System.Int32 ScenarioCount { get; }",
+            "Bobcat.Ui.Runs.RunProjection: System.Collections.Generic.IReadOnlyCollection<Bobcat.Ui.Runs.ScenarioProjection> ResidentScenarios { get; }",
+            "Bobcat.Ui.Runs.MonitorRunRegistry: System.Threading.Tasks.Task<Bobcat.Ui.Runs.RunDetailRead<T>> ReadDetailAsync(System.Guid, System.Func<Bobcat.Ui.Runs.RunProjection, T>, System.Threading.CancellationToken)",
+            "Bobcat.Ui.Runs.MonitorRunRegistry: const System.String SettleSecondsVariable",
+            "Bobcat.Ui.Runs.RunDetailRead`1: Bobcat.Ui.Runs.RunDetailState State { get; }",
+            "Bobcat.Ui.Runs.RunDetailRead`1: T Value { get; }",
+            "Bobcat.Ui.Runs.RunDetailRead`1: System.String Problem { get; }",
+            "Bobcat.Ui.Runs.RunOutcomes: Bobcat.Ui.Runs.RunCounts Counts { get; }",
+            "Bobcat.Ui.Runs.RunOutcomes: System.Collections.Generic.IReadOnlyList<Bobcat.Ui.Runs.ScenarioOutcome> Specifications { get; }",
+            "Bobcat.Ui.Runs.RunOutcomes: System.Collections.Generic.IReadOnlyList<Bobcat.Ui.Runs.ScenarioFailure> Failures { get; }",
+            "Bobcat.Ui.Runs.RunOutcomes: System.Collections.Generic.IReadOnlyList<Bobcat.Ui.Runs.RetriedScenario> Retried { get; }",
+            "Bobcat.Ui.Agent.AgentQueries: static System.Threading.Tasks.Task<System.String> RunStatus(Bobcat.Ui.Runs.MonitorRunRegistry, System.String, System.Threading.CancellationToken)",
+            "Bobcat.Ui.Agent.AgentQueries: static System.Threading.Tasks.Task<System.String> FailingTests(Bobcat.Ui.Runs.MonitorRunRegistry, System.String, System.Threading.CancellationToken)",
+            "Bobcat.Ui.Agent.AgentQueries: static System.Threading.Tasks.Task<System.String> FailingSpec(Bobcat.Ui.Runs.MonitorRunRegistry, Bobcat.Ui.EventModel.EventModelStore, System.String, System.String, System.Threading.CancellationToken)",
+            "Bobcat.Ui.Agent.AgentQueries: static System.Threading.Tasks.Task<System.String> ExportRun(Bobcat.Ui.Runs.MonitorRunRegistry, System.String, System.String, System.Threading.CancellationToken)",
 
             // The agent session a run was started by (bobcat#389, #881), and the run lists it narrows
             "Bobcat.Ui.Runs.RunProjection: System.String Session { get; }",
