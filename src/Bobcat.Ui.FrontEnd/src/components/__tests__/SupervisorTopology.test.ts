@@ -94,6 +94,72 @@ describe('SupervisorTopology', () => {
     expect(stalls.text()).toContain('94s in flight on lane 0')
   })
 
+  it('says how the workers ended once the run has finished, from its final counts (bobcat#918)', () => {
+    const store = useRunsStore()
+    const run = seed()
+    store.handleRunProgress({
+      runId: RUN,
+      elapsedMs: 52_000,
+      completed: 369,
+      total: 399,
+      inFlight: 1,
+      longestRunningUid: 'Orders/places an order',
+      longestRunningDisplayName: 'Orders: places an order',
+      longestRunningMs: 0,
+      peakWorkerRssBytes: 512 * 1024 * 1024,
+      at: '2026-08-21T10:00:52Z',
+    })
+    store.handleLaneFinished({ runId: RUN, lane: 0, outcomes: 397, crashed: false, at: '2026-08-21T10:00:53Z' })
+    store.handleRunFinished({
+      runId: RUN,
+      exitCode: 1,
+      passed: 397,
+      failed: 2,
+      passedOnRetry: 0,
+      indeterminate: 0,
+      skipped: null,
+      finishedAt: '2026-08-21T10:00:53.600Z',
+    } as Parameters<typeof store.handleRunFinished>[0])
+
+    const wrapper = mount(SupervisorTopology, { props: { run } })
+
+    const progress = wrapper.find('[data-testid="run-progress"]')
+    expect(progress.attributes('data-state')).toBe('finished')
+    expect(progress.text()).toBe(
+      'Finished — took 53.6s · 399 tests: 397 passed, 2 failed · 2 lanes, 1 crashed · peak worker RSS 512 MB',
+    )
+    expect(progress.text()).not.toContain('in flight')
+    expect(progress.text()).not.toContain('longest running')
+
+    // The lane table stays, without the column that only means something while the run runs
+    expect(wrapper.findAll('thead th').map((th) => th.text())).not.toContain('Running now')
+    expect(wrapper.find('.bm-lane-running').exists()).toBe(false)
+    expect(wrapper.find('tr[data-lane="0"]').text()).toContain('397')
+  })
+
+  it('keeps an orphaned run\'s last sample, said as what was last heard', () => {
+    const store = useRunsStore()
+    const run = seed()
+    store.handleRunProgress({
+      runId: RUN,
+      elapsedMs: 12_000,
+      completed: 1,
+      total: 2,
+      inFlight: 1,
+      longestRunningUid: null,
+      longestRunningDisplayName: null,
+      longestRunningMs: null,
+      peakWorkerRssBytes: null,
+      at: '2026-08-21T10:00:12Z',
+    } as Parameters<typeof store.handleRunProgress>[0])
+    run.orphaned = true
+
+    const wrapper = mount(SupervisorTopology, { props: { run } })
+    const progress = wrapper.find('[data-testid="run-progress"]')
+    expect(progress.attributes('data-state')).toBe('orphaned')
+    expect(progress.text()).toBe('Last heard from: 12s — 1/2 done, 1 in flight')
+  })
+
   it('renders nothing for a run with no topology', () => {
     const store = useRunsStore()
     store.handleRunStarted({

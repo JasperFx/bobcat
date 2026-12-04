@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { formatDuration } from '@/composables/time'
 import { useRunsStore, type LaneState, type RunProgressState, type RunState } from '@/stores/runs-store'
 
 /**
@@ -7,6 +9,11 @@ import { useRunsStore, type LaneState, type RunProgressState, type RunState } fr
  * code and last standard error the supervisor captured — plus the observability cluster
  * (issues #145/#146/#148/#149): the live progress heartbeat, per-lane worker pids, and the
  * stalled-test list. Renders nothing for an in-process run.
+ *
+ * Once the run has finished (bobcat#918) the heartbeat is history: the block says how the workers
+ * ended, from the run's final counts rather than the last progress sample, and drops the "in
+ * flight", "longest running" and "Running now" that only mean something while it runs. An orphaned
+ * run keeps its last sample, said as what was last heard, since that is the last thing known.
  */
 const props = defineProps<{ run: RunState }>()
 
@@ -35,6 +42,47 @@ function megabytes(bytes: number): string {
   return `${Math.round(bytes / (1024 * 1024))} MB`
 }
 
+/**
+ * How the workers ended (bobcat#918): how long the run took, its final counts, the lanes and how
+ * many of them crashed, and the peak worker RSS when it was sampled.
+ */
+function finishedLine(run: RunState): string {
+  const took =
+    formatDuration(run.startedAt, run.finishedAt) ?? (run.progress ? elapsed(run.progress.elapsedMs) : null)
+  const parts: string[] = []
+  if (took) parts.push(`took ${took}`)
+
+  const counts = run.counts
+  if (counts) {
+    const total =
+      counts.passed + counts.failed + counts.passedOnRetry + counts.indeterminate + (counts.skipped ?? 0)
+    const outcomes = [
+      [counts.passed, 'passed'],
+      [counts.passedOnRetry, 'passed on retry'],
+      [counts.failed, 'failed'],
+      [counts.indeterminate, 'indeterminate'],
+      [counts.skipped ?? 0, 'skipped'],
+    ]
+      .filter(([count]) => (count as number) > 0)
+      .map(([count, word]) => `${count} ${word}`)
+    parts.push(`${total} ${total === 1 ? 'test' : 'tests'}${outcomes.length ? `: ${outcomes.join(', ')}` : ''}`)
+  }
+
+  const lanes = run.lanes.length
+  if (lanes > 0) {
+    const crashed = run.lanes.filter((lane) => lane.status === 'crashed').length
+    parts.push(`${lanes} ${lanes === 1 ? 'lane' : 'lanes'}${crashed ? `, ${crashed} crashed` : ''}`)
+  }
+
+  if (run.progress?.peakWorkerRssBytes != null) {
+    parts.push(`peak worker RSS ${megabytes(run.progress.peakWorkerRssBytes)}`)
+  }
+
+  return `Finished — ${parts.join(' · ')}`
+}
+
+const finished = computed(() => props.run.finished)
+
 /** The supervisor's own heartbeat line, one line however many lanes are running. */
 function progressLine(progress: RunProgressState): string {
   let line = `${elapsed(progress.elapsedMs)} — ${progress.completed}/${progress.total} done, ${progress.inFlight} in flight`
@@ -52,8 +100,11 @@ function progressLine(progress: RunProgressState): string {
   <section v-if="runs.hasTopology(run)" class="bm-topology" data-testid="supervisor-topology">
     <h3>Workers</h3>
 
-    <div v-if="run.progress" class="bm-progress" data-testid="run-progress">
-      {{ progressLine(run.progress) }}
+    <div v-if="finished" class="bm-progress" data-testid="run-progress" data-state="finished">
+      {{ finishedLine(run) }}
+    </div>
+    <div v-else-if="run.progress" class="bm-progress" data-testid="run-progress" :data-state="run.orphaned ? 'orphaned' : 'running'">
+      {{ run.orphaned ? `Last heard from: ${progressLine(run.progress)}` : progressLine(run.progress) }}
     </div>
 
     <table v-if="run.lanes.length > 0" class="bm-lanes">
@@ -64,7 +115,7 @@ function progressLine(progress: RunProgressState): string {
           <th>Pid</th>
           <th>Pass</th>
           <th>Handed</th>
-          <th>Running now</th>
+          <th v-if="!finished">Running now</th>
           <th>Outcomes</th>
         </tr>
       </thead>
@@ -75,7 +126,7 @@ function progressLine(progress: RunProgressState): string {
           <td class="bm-lane-pid">{{ lane.processId ?? '—' }}</td>
           <td>{{ lane.passes }}</td>
           <td :title="lane.uids.join('\n')">{{ lane.uids.length }}</td>
-          <td class="bm-lane-running">{{ runningNames(lane) || '—' }}</td>
+          <td v-if="!finished" class="bm-lane-running">{{ runningNames(lane) || '—' }}</td>
           <td>{{ lane.outcomes ?? '—' }}</td>
         </tr>
       </tbody>
