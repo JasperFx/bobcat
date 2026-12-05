@@ -116,7 +116,8 @@ public sealed record SpecManifest(
                 + string.Join(", ", duplicate.Claims.Select(x => x.QualifiedTestMethod ?? x.Identity))
                 + ". Identity filtering, the resident runner, the flake/duration ledger and the Event Model treat "
                 + "them as one specification, so running it by identity is refused. Rename one of the test "
-                + "methods, or give one an explicit scenario name with [BobcatSpec(Name = \"...\")].")
+                + "methods, or give one an explicit scenario name with [BobcatSpec(Name = \"...\")] (BOBCAT036). "
+                + DiagnosticLinks.SeeLine("BOBCAT036"))
             .ToList();
 
     /// <summary>Every identity in the manifest — what a resident runner registers as its specs.</summary>

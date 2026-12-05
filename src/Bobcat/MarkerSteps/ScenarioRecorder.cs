@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Bobcat.Engine;
 using Bobcat.Engine.Verification;
 using Bobcat.Monitoring;
+using Bobcat.Runtime;
 
 namespace Bobcat;
 
@@ -978,8 +979,9 @@ public static class ScenarioRecorder
 
             return heading + Environment.NewLine + string.Join(Environment.NewLine, lines) + Environment.NewLine
                    + "  If these came from a [Given]/[When]/[Then] helper, it was not intercepted: the project needs "
-                   + "Bobcat.Generators as an analyzer and Bobcat.Generated in InterceptorsNamespaces (see BOBCAT037). "
-                   + "A SpecAssert called outside every step helper lands here too.";
+                   + "Bobcat.Generators as an analyzer and Bobcat.Generated in InterceptorsNamespaces (BOBCAT037). "
+                   + "A SpecAssert called outside every step helper lands here too." + Environment.NewLine
+                   + "  " + DiagnosticLinks.SeeLine("BOBCAT037");
         }
 
         /// <summary>

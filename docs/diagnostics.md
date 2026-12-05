@@ -37,6 +37,8 @@ the usual way:
 
 Ids that are not listed were [retired](#retired).
 
+Every diagnostic's help link, the id in the IDE's error list, opens its section on this page.
+
 ## BOBCAT023 — `SliceName` and `SliceType` name different slices {#bobcat023}
 
 **Error.** `SliceName = "X" and SliceType = typeof(Y) name different slices. SliceType means exactly
@@ -54,6 +56,8 @@ without a word. Setting both to the *same* slice is redundant but allowed.
 
 See [Two spellings, and why `SliceType` is preferred](marker-steps.md#two-spellings-and-why-slicetype-is-preferred).
 
+<AiSkillCallout covers="BOBCAT023" />
+
 ## BOBCAT024 — prefer `SliceType` over a literal `SliceName` {#bobcat024}
 
 **Warning.** `[BobcatSpec(SliceName = "X")] names a slice that IS a type in this compilation. Prefer
@@ -66,6 +70,8 @@ the model.
 
 **Fix:** `[BobcatSpec(typeof(X))]` or `SliceType = typeof(X)`. Where no type bears the slice's name
 (an Automation slice usually has none) there is no warning, and `SliceName` is the right spelling.
+
+<AiSkillCallout covers="BOBCAT024" />
 
 ## BOBCAT027 — step template names no parameter {#bobcat027}
 
@@ -86,6 +92,8 @@ names one of its method's parameters:
 
 See [A placeholder binds from the value, not from the syntax](marker-steps.md#a-placeholder-binds-from-the-value-not-from-the-syntax-issue-339).
 
+<AiSkillCallout covers="BOBCAT027" />
+
 ## BOBCAT028 — a slice is bound but nothing records {#bobcat028}
 
 **Warning.** `'C' binds a slice with [BobcatSlice] but nothing opens a scenario, so none of its steps
@@ -104,6 +112,8 @@ record, so the compiler is the only place to catch it.
 `Bobcat.NUnit` or `Bobcat.MSTest`), or on xUnit replace `[Fact]` + `[BobcatSlice]` with one
 `[BobcatSpec(typeof(TheSlice))]` per test, which can't come apart. See
 [`[BobcatSpec]`](marker-steps.md#bobcatspec).
+
+<AiSkillCallout covers="BOBCAT028" />
 
 ## BOBCAT029 — a comment read as prose, not a step {#bobcat029}
 
@@ -124,6 +134,8 @@ with `*`, as the sample corpus's sentence specification does:
 
 Inside a test that is already narrating, `And …` is taken as a step. See
 [Marker comments](marker-steps.md#marker-comments).
+
+<AiSkillCallout covers="BOBCAT029" />
 
 ## BOBCAT032 — table column names no member {#bobcat032}
 
@@ -168,6 +180,8 @@ becomes an `invalid` cell that lists what the type does have. See
 [One object against one row](tutorials/data-intensive-specifications.md#one-object-against-one-row)
 and [Expected Objects](expected-objects.md).
 
+<AiSkillCallout covers="BOBCAT032" />
+
 ## BOBCAT033 — no `Microsoft.NET.Test.Sdk` in an xUnit v3 project {#bobcat033}
 
 **Warning (MSBuild).** `This xUnit v3 project references no Microsoft.NET.Test.Sdk, so Rider and Visual
@@ -183,6 +197,8 @@ in the test explorer.
 **Fix:** add both package references, or set `<BobcatSuppressTestSdkWarning>true</BobcatSuppressTestSdkWarning>`
 if the suite only ever runs from the command line. See [Getting Started](getting-started.md)
 and [IDE integration](tutorials/ide-integration.md#specifications-in-the-test-explorer).
+
+<AiSkillCallout covers="BOBCAT033" />
 
 ## BOBCAT034 — an Event Model role names no parameter {#bobcat034}
 
@@ -207,6 +223,8 @@ public Task WhenPosted(object command, string route, Action<Scenario>? configure
 
 See [Binding, not roles](marker-steps.md#event-model-roles).
 
+<AiSkillCallout covers="BOBCAT034" />
+
 ## BOBCAT036 — two specifications share one spec identity {#bobcat036}
 
 **Error.** `The spec identity 'Orders/order is placed' is also claimed by …. Identity filtering, the
@@ -225,6 +243,8 @@ or remove the repeated row, or label it with `[BobcatExample("label", …)]`. Du
 see together (two assemblies) are reported when the spec manifest is written, and running by such an
 identity is refused. See [Two specs, one identity](spec-identities.md#two-specs-one-identity) and
 [An explicit scenario name](marker-steps.md#explicit-name).
+
+<AiSkillCallout covers="BOBCAT036" />
 
 ## BOBCAT037 — interceptors aren't enabled {#bobcat037}
 
@@ -248,6 +268,8 @@ Without it the helpers would run as plain method calls and a failing `SpecAssert
 or import the generator's `buildTransitive/Bobcat.Generators.props`. See
 [Referencing Bobcat by ProjectReference](getting-started.md#referencing-bobcat-by-projectreference).
 
+<AiSkillCallout covers="BOBCAT037" />
+
 ## BOBCAT038 — an HTTP act's route can't be known {#bobcat038}
 
 **Info.** `'WhenPosted' is this specification's HTTP act, but its 'route' argument is neither a constant
@@ -266,6 +288,8 @@ API's `MapPost`), several do with different templates, or none of the act's verb
 after it), an interpolated string, or a route name an endpoint attribute declares. Or leave it. See
 [The act's route](marker-steps.md#act-route).
 
+<AiSkillCallout covers="BOBCAT038" />
+
 ## BOBCAT039 — step helper isn't accessible to the interceptor {#bobcat039}
 
 **Error.** `Step helper 'M' is protected, so Bobcat's generated interceptor cannot call it and its calls
@@ -279,6 +303,8 @@ see. Left unintercepted, the helper would open no step.
 
 **Fix:** make the helper `public` or `internal` (`protected internal` works too). Marker comments have no
 such constraint. See [A decorated helper cannot be `protected`](marker-steps.md#a-decorated-helper-cannot-be-protected).
+
+<AiSkillCallout covers="BOBCAT039" />
 
 ## BOBCAT040 — an override of an inherited `[BobcatSpec]` carries another test attribute {#bobcat040}
 
@@ -298,6 +324,8 @@ this way:
 
 See [A test inherited from a shared base](spec-identities.md#inherited-specs).
 
+<AiSkillCallout covers="BOBCAT040" />
+
 ## BOBCAT041 — a specification reaches no Event Model slice {#bobcat041}
 
 **Info.** `The specification 'Orders/X' is on no Event Model slice: it names no slice and calls no
@@ -316,6 +344,8 @@ role-stamped vocabulary, so nothing says which slice it describes. Bind it to th
 **Fix:** bind it: `[BobcatSpec(typeof(PlaceOrder))]` or `[BobcatSpec(SliceName = "…")]`. A spec on no
 slice also has no coordinates for `bobcat run --slice`/`--chapter`/`--domain`/`--pattern`. See
 [An act that names no command](marker-steps.md#unstamped-act).
+
+<AiSkillCallout covers="BOBCAT041" />
 
 ## BOBCAT045 — an act goes through a helper that declares no Event Model role {#bobcat045}
 
@@ -346,6 +376,8 @@ protected Task WhenPosted(object command, string url) => WhenActing(…);
 It is *not* reported for a helper whose own body names its command (`OpenTheAccount() =>
 WhenReceived(new OpenAccount(…))`): that command and its trigger are read through it. See
 [An act that names no command](marker-steps.md#unstamped-act), and the paragraph before it on helpers.
+
+<AiSkillCallout covers="BOBCAT045" />
 
 ## BOBCAT042 — a constant table doesn't fit what reads it {#bobcat042}
 
@@ -403,6 +435,8 @@ type. The withdrawals tutorial's theory is the shape:
 A test that writes an unreadable cell on purpose, to pin what the run does with one, suppresses it
 around the call with `#pragma warning disable BOBCAT042`.
 
+<AiSkillCallout covers="BOBCAT042" />
+
 ## BOBCAT043 — a Task-returning step is not awaited {#bobcat043}
 
 **Warning.** `'ThenDocument' returns Task and is not awaited, so its step runs unobserved: it may finish
@@ -420,6 +454,8 @@ called as a statement, or discarded with `_ =`, and never awaited: `ThenDocument
 (`ThenEvents`), and `await` on one of those is CS4008.
 
 **Fix:** add `await` to the call that was reported, and make the test `async` if it isn't.
+
+<AiSkillCallout covers="BOBCAT043" />
 
 ## BOBCAT044 — a member check is not one assertion on one member {#bobcat044}
 
@@ -443,6 +479,8 @@ to show the EXTRA and MISSING rows):
 <<< ../src/Bobcat.Xunit.Samples/Specs/ExpectedObjectSpecs.cs#collection-extra-and-missing{cs}
 
 See [member checks](expected-objects.md#member-checks-and-the-c-version-they-need).
+
+<AiSkillCallout covers="BOBCAT044" />
 
 ## BOBCAT046 — a step helper is declared and never called {#bobcat046}
 
@@ -478,6 +516,8 @@ It is *not* reported for:
   the project's own code makes.
 - **a helper called only from another assembly.** That one *is* reported, because the compiler sees one project at
   a time: a public helper in a spec project that only a second spec project calls is the case to silence.
+
+<AiSkillCallout covers="BOBCAT046" />
 
 ## Retired
 

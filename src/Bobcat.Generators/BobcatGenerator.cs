@@ -515,6 +515,16 @@ public class BobcatGenerator : IIncrementalGenerator
 
 internal static class Diagnostics
 {
+    /// <summary>
+    /// bobcat#928: the public page every BOBCAT diagnostic links to. Each id has its own section, anchored by the
+    /// lower-cased id, which ends with the callout naming the AI skill that covers it. A diagnostic links only to
+    /// this page, never to the skill itself. <c>DiagnosticHelpLinkTests</c> checks every descriptor against it.
+    /// </summary>
+    public const string DocsPage = "https://bobcat.jasperfx.net/diagnostics";
+
+    /// <summary>The help link for <paramref name="id"/>: its section on <see cref="DocsPage"/>.</summary>
+    public static string HelpLink(string id) => DocsPage + "#" + id.ToLowerInvariant();
+
     // Ids are never renumbered or reused; the next new one is BOBCAT047 (040 is bobcat#610's, 041 bobcat#615's, 042 bobcat#570's, 043 bobcat#623's, 044 bobcat#624's, 045 bobcat#681's, 046 bobcat#552's). BOBCAT001-022, 030, 031 and 035 belonged to the Gherkin
     // lane and were retired with it (bobcat#471); 025/026 went with the spec-ownership manifest
     // (issue #406); 033 is an MSBuild warning (buildTransitive/Bobcat.Generators.targets). A
@@ -541,7 +551,8 @@ internal static class Diagnostics
         "'{1}'{2}. Nothing can fill it, so the step renders as '{{{1}}}'.",
         "Bobcat",
         DiagnosticSeverity.Warning,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT027"));
 
     /// <summary>
     /// A <c>[BobcatFeature]</c> class that never opens a recording (issue #379).
@@ -574,7 +585,8 @@ internal static class Diagnostics
         "{0}",
         "Bobcat",
         DiagnosticSeverity.Warning,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT028"));
 
     /// <summary>
     /// A comment that opens with <c>And</c> or <c>But</c> where no narrative is open: ordinary prose,
@@ -599,7 +611,8 @@ internal static class Diagnostics
         "{0}",
         "Bobcat",
         DiagnosticSeverity.Info,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT029"));
 
     /// <summary>
     /// A table column, or a partial object's member path, that names no member of the type it is about
@@ -614,7 +627,8 @@ internal static class Diagnostics
         "{0}",
         "Bobcat",
         DiagnosticSeverity.Error,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT032"));
 
     /// <summary>
     /// bobcat#500: a projected specification's HTTP act passes a <c>Route</c> / <c>RouteName</c> argument the
@@ -632,7 +646,8 @@ internal static class Diagnostics
         "{0}",
         "Bobcat",
         DiagnosticSeverity.Info,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT038"));
 
     /// <summary>
     /// bobcat#462: an <c>[EventModelRole]</c>'s <c>From</c>, or an <c>[EventModelTrigger]</c>'s <c>Route</c> or
@@ -645,7 +660,8 @@ internal static class Diagnostics
         "{0}",
         "Bobcat",
         DiagnosticSeverity.Error,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT034"));
 
     /// <summary>
     /// bobcat#489: two projected tests in one compilation resolve to the same <c>{Feature}/{Scenario}</c>
@@ -677,7 +693,8 @@ internal static class Diagnostics
         "[BobcatExample(\"...\", ...)].",
         "Bobcat",
         DiagnosticSeverity.Error,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT036"));
 
     /// <summary>
     /// bobcat#484: the compilation has step-helper calls (or projected assertions) to intercept, but the
@@ -710,7 +727,8 @@ internal static class Diagnostics
         "does not, so import its buildTransitive/Bobcat.Generators.props instead.",
         "Bobcat",
         DiagnosticSeverity.Error,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT037"));
 
     /// <summary>
     /// bobcat#535: a step helper the generated interceptor cannot call — <c>protected</c>, <c>private</c>, or
@@ -724,7 +742,8 @@ internal static class Diagnostics
         "step. Make it public or internal.",
         "Bobcat",
         DiagnosticSeverity.Error,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT039"));
 
     /// <summary>
     /// bobcat#600: an override of an inherited <c>[BobcatSpec]</c>/<c>[BobcatTheory]</c> test carries a
@@ -744,7 +763,8 @@ internal static class Diagnostics
         "Use [BobcatSpec(Skip = \"...\")] (or [BobcatTheory(...)]) on the override instead.",
         "Bobcat",
         DiagnosticSeverity.Error,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT040"));
 
     /// <summary>
     /// bobcat#615: a projected specification in a suite that models slices reaches none of them — a
@@ -763,7 +783,8 @@ internal static class Diagnostics
         "[BobcatSpec(typeof(TheCommandOrReadModel))] or [BobcatSpec(SliceName = \"...\")].",
         "Bobcat",
         DiagnosticSeverity.Info,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT041"));
 
     /// <summary>
     /// A constant table the runtime would refuse. bobcat#570: a <c>[BobcatExamples]</c> table — a parameter with
@@ -780,7 +801,8 @@ internal static class Diagnostics
         "{0}",
         "Bobcat",
         DiagnosticSeverity.Error,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT042"));
 
     /// <summary>
     /// bobcat#623: a step (or Event Model vocabulary method) returning a <c>Task</c>, called as a statement and
@@ -800,7 +822,8 @@ internal static class Diagnostics
         "closed, and a failure in it never fails the test. Add 'await' (and make the test async).",
         "Bobcat",
         DiagnosticSeverity.Warning,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT043"));
 
     /// <summary>
     /// bobcat#624: a member check (<c>Specify&lt;T&gt;(x =&gt; ...)</c>, <c>.Check(x =&gt; ...)</c>) that is not one
@@ -815,7 +838,8 @@ internal static class Diagnostics
         "{0}",
         "Bobcat",
         DiagnosticSeverity.Error,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT044"));
 
     /// <summary>
     /// bobcat#681: a projected specification's act is a project's own helper — <c>WhenPosted(object command, string
@@ -833,7 +857,8 @@ internal static class Diagnostics
         "{0}",
         "Bobcat",
         DiagnosticSeverity.Info,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT045"));
 
     /// <summary>
     /// bobcat#552 (design/bdd-tools-comparison.md, C9): a step helper declared in this compilation that nothing
@@ -861,7 +886,8 @@ internal static class Diagnostics
         "helper with its calls.",
         "Bobcat",
         DiagnosticSeverity.Info,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT046"));
 
     public static readonly DiagnosticDescriptor SliceBindingConflict = new(
         "BOBCAT023",
@@ -869,7 +895,8 @@ internal static class Diagnostics
         "{0}",
         "Bobcat",
         DiagnosticSeverity.Error,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT023"));
 
     public static readonly DiagnosticDescriptor PreferSliceType = new(
         "BOBCAT024",
@@ -877,5 +904,6 @@ internal static class Diagnostics
         "{0}",
         "Bobcat",
         DiagnosticSeverity.Warning,
-        true);
+        true,
+        helpLinkUri: HelpLink("BOBCAT024"));
 }

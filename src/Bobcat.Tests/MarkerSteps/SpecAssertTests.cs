@@ -221,6 +221,9 @@ public class SpecAssertTests
         var failure = recording.GatheredFailures().ShouldNotBeNull();
         failure.ShouldContain("3 SpecAssert wrongs were reported with no step open");
         failure.ShouldContain("BOBCAT037");
+
+        // bobcat#928: the message ends with the link to BOBCAT037's section of the diagnostics page
+        failure.TrimEnd().ShouldEndWith("See https://bobcat.jasperfx.net/diagnostics#bobcat037");
     }
 
     [Fact]
