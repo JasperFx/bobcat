@@ -155,6 +155,47 @@ test('the run page’s rail jumps to a failed scenario, and the breadcrumbs lead
   expect(errors).toEqual([])
 })
 
+// bobcat#927: a supervised test arrives as its whole dotted name. The results panel shows the part after its
+// class under the namespace-and-class heading, keeps the whole name as the tooltip, and wraps a long one
+// inside the panel at its separators rather than pushing the page sideways.
+const SUPERVISED_RUN = '00000000-0000-4000-8000-000000009270'
+const LONG_TEST = 'Tests.Integration.explorer_all_stores_1231.query_events_across_stores_pages_the_stores_end_to_end'
+
+test('the run page shows a supervised test by its own name, wrapped inside the panel', async ({ page, request }) => {
+  const errors = collectErrors(page)
+  const at = (s: number) => `2026-12-05T10:42:${String(s).padStart(2, '0')}+00:00`
+  const events = [
+    {
+      type: 'run_started', runId: SUPERVISED_RUN, suite: 'EventStoreExplorerTests', repository: '/code/explorer', branch: 'main',
+      mode: 'supervised', startedAt: at(0), totalScenarios: 1, tag: 'smoke-927', session: null, command: null,
+    },
+    { type: 'test_started', runId: SUPERVISED_RUN, uid: 'smoke-927-1', displayName: LONG_TEST, lane: 0, at: at(1) },
+    { type: 'test_finished', runId: SUPERVISED_RUN, uid: 'smoke-927-1', displayName: LONG_TEST, state: 'Passed', durationMs: 120, lane: 0, at: at(2) },
+    { type: 'run_finished', runId: SUPERVISED_RUN, exitCode: 0, passed: 1, failed: 0, passedOnRetry: 0, indeterminate: 0, finishedAt: at(3) },
+  ]
+  expect((await request.post('/api/ingest', { data: { events } })).status()).toBe(202)
+  await expect
+    .poll(async () => ((await (await request.get('/api/runs')).json()) as { runId: string }[]).some((r) => r.runId === SUPERVISED_RUN))
+    .toBe(true)
+
+  // Narrow enough that the name cannot fit on one line.
+  await page.setViewportSize({ width: 760, height: 800 })
+  await page.goto(`/runs/${SUPERVISED_RUN}`)
+  const link = page.getByTestId('spec-link')
+  await expect(link).toHaveText('query_events_across_stores_pages_the_stores_end_to_end')
+  await expect(link).toHaveAttribute('title', LONG_TEST)
+  await expect(page.getByTestId('feature-name')).toHaveText('Tests.Integration.explorer_all_stores_1231')
+
+  // Smaller than the 15px heading it sits under, wrapped onto more than one line, and the page does not
+  // scroll sideways.
+  const box = await link.evaluate((a) => ({ fontSize: parseFloat(getComputedStyle(a).fontSize), height: a.getBoundingClientRect().height }))
+  expect(box.fontSize).toBeLessThan(15)
+  expect(box.height).toBeGreaterThan(box.fontSize * 2)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+  expect(errors).toEqual([])
+})
+
 test('the Event Model canvas renders the published model', async ({ page }) => {
   const errors = collectErrors(page)
 

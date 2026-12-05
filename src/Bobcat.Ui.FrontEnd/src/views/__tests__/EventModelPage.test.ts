@@ -201,6 +201,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -516,7 +517,34 @@ describe('EventModelPage — which model, and where it came from (#799)', () => 
     expect(wrapper.find('[data-testid="model-not-on-board"]').exists()).toBe(true)
   })
 
+  /** Holds the console's answer for `name` until the returned function is called, so a case can act while it loads. */
+  function holdModel(name: string) {
+    let release!: () => void
+    const answered = new Promise<void>((resolve) => (release = resolve))
+    const answer = stubConsole()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === `/api/event-model?name=${name}`) await answered
+        return answer(url)
+      })
+    )
+    return release
+  }
+
+  // bobcat#925: the page holds URL writes for 100ms and writes the last one from a timer (see the #296 cases).
+  // The switching cases run that timer themselves: asserting before it fires was a race, which a loaded
+  // machine lost, and what a switch does to a write the timer is holding is the behaviour they pin.
+  async function runOutUrlCooldown() {
+    vi.advanceTimersByTime(1_000)
+    await flushPromises()
+  }
+
+  /** The new canvas's own starting place, as it reports it: no focus, no selection, unzoomed. */
+  const freshViewport = { z: '1.00', x: '0', y: '0' }
+
   it('switching models puts the choice in the URL, drops the old viewport, and draws the other one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const fetch = stubConsole()
     const wrapper = await mountPage({ focus: 'slice:BankAccountSlice', z: '0.5' })
     await flushPromises()
@@ -525,12 +553,60 @@ describe('EventModelPage — which model, and where it came from (#799)', () => 
     expect(switcher).toBeDefined()
     switcher!.vm.$emit('update:modelValue', 'CritterCrush')
     await flushPromises()
+    await runOutUrlCooldown()
 
-    expect(router.currentRoute.value.query.model).toBe('CritterCrush')
-    expect(router.currentRoute.value.query.focus).toBeUndefined()
-    expect(router.currentRoute.value.query.z).toBeUndefined()
+    expect(router.currentRoute.value.query).toEqual({ model: 'CritterCrush', ...freshViewport })
     expect(fetch).toHaveBeenCalledWith('/api/event-model?name=CritterCrush')
     expect(wrapper.find('[data-slice="CritterCrushSlice"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="event-model-crumbs"]').exists()).toBe(false)
+  })
+
+  it('a URL write held from the model being left never lands on the next one (#925)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const release = holdModel('CritterCrush')
+    // The canvas reports twice on mount: where it starts, then the URL's focus. The second is held.
+    const wrapper = await mountPage({ focus: 'slice:BankAccountSlice', z: '0.5' })
+    await flushPromises()
+
+    modelSwitcher(wrapper)!.vm.$emit('update:modelValue', 'CritterCrush')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ model: 'CritterCrush' })
+
+    // The held write's time comes while the next model is still loading. Written then, it put
+    // BankAccount's focus into CritterCrush's URL, and the CritterCrush canvas drew it.
+    await runOutUrlCooldown()
+    expect(router.currentRoute.value.query).toEqual({ model: 'CritterCrush' })
+
+    release()
+    await flushPromises()
+    await runOutUrlCooldown()
+
+    expect(router.currentRoute.value.query).toEqual({ model: 'CritterCrush', ...freshViewport })
+    expect(wrapper.find('[data-slice="CritterCrushSlice"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="event-model-crumbs"]').exists()).toBe(false)
+  })
+
+  it('the canvas being left is not heard while the next model loads (#925)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const release = holdModel('CritterCrush')
+    const wrapper = await mountPage()
+    await flushPromises()
+    await runOutUrlCooldown()
+
+    modelSwitcher(wrapper)!.vm.$emit('update:modelValue', 'CritterCrush')
+    await flushPromises()
+
+    // BankAccount's canvas is still on screen until CritterCrush arrives, and the reader zooms it.
+    await wrapper.find('.em-zoom-out').trigger('click')
+    await runOutUrlCooldown()
+    expect(router.currentRoute.value.query).toEqual({ model: 'CritterCrush' })
+
+    release()
+    await flushPromises()
+    await runOutUrlCooldown()
+
+    expect(router.currentRoute.value.query).toEqual({ model: 'CritterCrush', ...freshViewport })
+    expect(wrapper.find('.em-zoom-level').text()).toBe('100%')
   })
 
   it('offers no switcher when the console holds one model', async () => {

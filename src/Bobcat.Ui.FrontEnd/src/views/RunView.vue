@@ -29,6 +29,7 @@ import {
   filterTree,
   findNode,
   flattenTree,
+  fullNameOf,
   pathToScenario,
   runningScenario,
   scenarioAnchor,
@@ -37,6 +38,7 @@ import {
   summarize,
   TOC_STATUSES,
   uidsUnder,
+  wrapPiecesOf,
   zoomTree,
   type SuiteNode,
   type TocStatus,
@@ -598,7 +600,9 @@ function durationOf(scenario: ScenarioState): string | null {
             >
               {{ feature.folded ? '▸' : '▾' }}
             </button>
-            <span class="bm-feature-name" :title="feature.anchor">{{ feature.name || '(no feature)' }}</span>
+            <span class="bm-feature-name" :title="feature.anchor" data-testid="feature-name"
+              ><template v-for="(piece, i) in wrapPiecesOf(feature.name || '(no feature)')" :key="i">{{ piece }}<wbr /></template
+            ></span>
             <button
               v-if="feature.zoomable"
               type="button"
@@ -620,7 +624,11 @@ function durationOf(scenario: ScenarioState): string | null {
           <template v-for="{ node, scenario } in feature.items" :key="node.uid">
             <!-- A specification the command named that the run has not reached (bobcat#787). -->
             <div v-if="!scenario" :id="scenarioAnchor(node.uid)" class="bm-scenario bm-scenario-pending" data-status="pending" data-testid="pending-scenario">
-              <span class="bm-scenario-glyph">○</span> {{ node.title }} <span class="bm-scenario-muted">no result yet</span>
+              <span class="bm-scenario-glyph">○</span>
+              <span class="bm-scenario-name" :title="node.uid" data-testid="scenario-name"
+                ><template v-for="(piece, i) in wrapPiecesOf(node.title)" :key="i">{{ piece }}<wbr /></template
+              ></span>
+              <span class="bm-scenario-muted">no result yet</span>
             </div>
             <details
               v-else
@@ -635,10 +643,17 @@ function durationOf(scenario: ScenarioState): string | null {
               <summary class="bm-scenario-title">
                 <span class="bm-scenario-glyph" aria-hidden="true">{{ glyphOf(scenario.status) }}</span>
                 <!-- A supervised foreign test (issue #195) has no feature — it is a test name, not a
-                     spec — so nothing invents one for it. -->
-                <router-link :to="specHref(run.runId, node.uid)" class="bm-spec-link" data-testid="spec-link" @click.stop>
-                  {{ scenario.scenario }}
-                </router-link>
+                     spec — so nothing invents one for it. bobcat#927: its own name, the part after its
+                     class, since the group heading above and the rail already say the rest; the whole
+                     name is the tooltip. A long one wraps after a `.` or `_` rather than mid-word. -->
+                <router-link
+                  :to="specHref(run.runId, node.uid)"
+                  :title="fullNameOf(scenario)"
+                  class="bm-spec-link"
+                  data-testid="spec-link"
+                  @click.stop
+                  ><template v-for="(piece, i) in wrapPiecesOf(node.title)" :key="i">{{ piece }}<wbr /></template
+                ></router-link>
                 <el-tag v-if="scenario.state" size="small">{{ scenario.state }}</el-tag>
                 <!-- A press on the button must not fold the scenario: the summary's own toggle is its
                      default action, cancelled here; the button's handler has already run. -->
@@ -889,12 +904,14 @@ button.bm-tile:hover,
   font-size: 13px;
 }
 
+/* bobcat#927: body size, below the 15px group heading the test sits under, not above it. */
 .bm-scenario-title {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
   list-style: none;
 }
@@ -936,6 +953,20 @@ button.bm-tile:hover,
 .bm-spec-link {
   color: inherit;
   text-decoration: none;
+}
+
+/* The <wbr> after each separator is where a long name wraps; `anywhere` is only for a piece longer than
+   the line, and lets the name shrink inside the summary's flex row rather than push the page sideways. */
+.bm-spec-link,
+.bm-scenario-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* At most the row less the glyph and its gap, so a long name wraps beside its glyph rather than leaving
+   the glyph alone on a line above it. */
+.bm-spec-link {
+  max-width: calc(100% - 1em - 8px);
 }
 
 .bm-spec-link:hover {

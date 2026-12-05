@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   buildRunTree,
   filterTree,
+  fullNameOf,
   rollup,
   runningScenario,
   startsExpanded,
   summarize,
   tocStatusOf,
+  wrapPiecesOf,
 } from '../runTree'
 import type { ScenarioState, ScenarioStatus } from '@/stores/runs-store'
 
@@ -200,5 +202,19 @@ describe('startsExpanded', () => {
     expect(startsExpanded('running')).toBe(true)
     expect(startsExpanded('retry-scheduled')).toBe(true)
     expect(startsExpanded('acceptance-failing')).toBe(true)
+  })
+})
+
+describe('a test name on the results panel (bobcat#927)', () => {
+  it('is cut after each dot and underscore, so it wraps there, and joins back to the name', () => {
+    const name = 'Tests.Integration.query_events(store: "a.b")'
+    expect(wrapPiecesOf(name)).toEqual(['Tests.', 'Integration.', 'query_', 'events(store: "a.', 'b")'])
+    expect(wrapPiecesOf(name).join('')).toBe(name)
+    expect(wrapPiecesOf('plain')).toEqual(['plain'])
+  })
+
+  it("is shown whole in the tooltip: a test's dotted name, a specification's feature and scenario", () => {
+    expect(fullNameOf({ feature: '', scenario: 'Tests.Integration.ExplorerTests.pages' })).toBe('Tests.Integration.ExplorerTests.pages')
+    expect(fullNameOf({ feature: 'Wallet', scenario: 'crediting a wallet' })).toBe('Wallet/crediting a wallet')
   })
 })
