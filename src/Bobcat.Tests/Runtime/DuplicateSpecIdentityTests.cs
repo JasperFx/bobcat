@@ -104,6 +104,7 @@ public class DuplicateSpecIdentityTests : IDisposable
         reported.ShouldContain($"the spec identity '{_shared}' in Shop.Specs is claimed by 2 tests: "
                                + "Shop.OrderingSpecs.an_order_is_accepted, Shop.Other.OrderingSpecs.an_order_is_accepted");
         reported.ShouldContain("[BobcatSpec(Name = \"...\")]");
+        reported.TrimEnd().ShouldEndWith("See https://bobcat.jasperfx.net/diagnostics#bobcat036");
         reported.ShouldNotContain(_single);
 
         // Written anyway: every other specification keeps its listing

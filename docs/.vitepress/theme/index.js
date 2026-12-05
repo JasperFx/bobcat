@@ -1,5 +1,6 @@
 import { h } from 'vue'
 import DefaultTheme from 'vitepress/theme'
+import AiSkillCallout from './AiSkillCallout.vue'
 import './style.css'
 
 // The Critter Stack .NET server invite — the same one Marten's and Wolverine's nav bars use.
@@ -42,6 +43,10 @@ const community = () =>
 
 export default {
   extends: DefaultTheme,
+  enhanceApp({ app }) {
+    // The "an AI skill covers this" callout on the diagnostics page (bobcat#928)
+    app.component('AiSkillCallout', AiSkillCallout)
+  },
   Layout: () =>
     h(DefaultTheme.Layout, null, {
       'home-hero-before': banner,
