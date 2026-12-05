@@ -11,6 +11,15 @@ namespace Bobcat.Generators.Tests;
 /// assembly's Event Model half itself and registers it with <c>Bobcat.Monitoring.SpecEventModels</c>. The JSON is
 /// pinned against what core's publisher sent before the change.
 /// </summary>
+/// <remarks>
+/// bobcat#920: <c>SpecEventModels</c> is one process-wide registry keyed by assembly name, and every test here that
+/// loads a generated assembly and touches one of its types runs its module initializer, which registers a
+/// "SpecProject" half and replaces whatever was registered under that name. Run in parallel with those tests, the
+/// bridge test could read another test's half (or find its own already replaced). This class runs in a collection
+/// of its own with parallelization off, so nothing registers between its module initializer and its read, and the
+/// read picks its half out by the assembly the registration's delegate lives in, not by name alone.
+/// </remarks>
+[Collection(nameof(SpecEventModelRegistry))]
 public class EventModelBridgeTests
 {
     internal const string Fixture =
@@ -149,7 +158,10 @@ public class EventModelBridgeTests
         var assembly = compiled();
         System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
 
-        var registration = Bobcat.Monitoring.SpecEventModels.All.Last(x => x.Source == "SpecProject");
+        var registration = Bobcat.Monitoring.SpecEventModels.All
+            .Where(x => x.Json.Method.Module.Assembly == assembly)
+            .ShouldHaveSingleItem();
+        registration.Source.ShouldBe("SpecProject");
         registration.ModelName.ShouldBe("BankAccountES");
         registration.Json().ShouldBe(File.ReadAllText(fixtureFile()));
     }
@@ -189,3 +201,10 @@ public class EventModelBridgeTests
             .ShouldNotContain(x => x.HintName.Contains("BobcatEventModelSource"));
     }
 }
+
+/// <summary>
+/// bobcat#920: the tests that read the process-wide <c>SpecEventModels</c> registry. Parallelization is off, so
+/// xUnit runs this collection after the parallel ones, when no other test is loading generated assemblies.
+/// </summary>
+[CollectionDefinition(nameof(SpecEventModelRegistry), DisableParallelization = true)]
+public sealed class SpecEventModelRegistry;

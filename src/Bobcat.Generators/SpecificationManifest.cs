@@ -161,7 +161,7 @@ internal static class SpecificationManifest
             // found through a helper declaring no role (bobcat#681) keeps the name-based inference it always had
             var command = roles.ReadAct is not null || (roles.UnstampedAct is not null && roles.WrappedAct is null)
                 ? null
-                : unqualified(roles.Act) ?? inferCommand(method, ctx.SemanticModel, ct);
+                : roles.Act ?? inferCommand(method, ctx.SemanticModel, ct);
             var resolved = roles.ResolvedTypes().ToImmutableArray();
             // bobcat#861: the body, read after the bound command was adopted so the act is the fold's act
             var body = SpecificationBodies.Read(method, ctx.SemanticModel, roles, MarkerCommentSpecs.IsPending(method), ct);
@@ -217,7 +217,7 @@ internal static class SpecificationManifest
         {
             var init = new List<string>();
             if (binding.CommandType is not null)
-                init.Add($"CommandType = global::JasperFx.Descriptors.TypeDescriptor.For(typeof(global::{binding.CommandType}))");
+                init.Add($"CommandType = global::JasperFx.Descriptors.TypeDescriptor.For(typeof({binding.CommandType}))");
             if (binding.SliceName is not null) init.Add($"SliceName = {literal(binding.SliceName)}");
             if (binding.Domain is not null) init.Add($"Domain = {literal(binding.Domain)}");
             if (binding.Namespace is not null) init.Add($"Namespace = {literal(binding.Namespace)}");
@@ -295,10 +295,6 @@ internal static class SpecificationManifest
         => data.ConstructorArguments.Length == 0
            && data.NamedArguments.Length > 0 && data.NamedArguments.All(x => x.Key is "TriggeredBy" or "Rule");
 
-    // The manifest's CommandType is written without global:: and emitted with it
-    private static string? unqualified(string? type)
-        => type is not null && type.StartsWith("global::", StringComparison.Ordinal) ? type.Substring("global::".Length) : type;
-
     // The LAST When…(Specify<T>()…) or When…(new T(…)) in the test names the command it sends (bobcat#464).
     // A spec may arrange state by sending earlier commands -- an HTTP slice that has to WhenPosted a create
     // before the act it is about has no GivenEvents shortcut -- so "first wins" would bind it to the arrange.
@@ -355,8 +351,10 @@ internal static class SpecificationManifest
     private static AttributeData? attribute(ISymbol symbol, string fullName)
         => symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == fullName);
 
+    // The manifest's CommandType is global::-qualified all the way down, type arguments included (bobcat#923):
+    // stripping only the outer global:: left a generic command's arguments to bind inside the generated namespace
     private static string qualified(INamedTypeSymbol type)
-        => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "");
+        => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
     private static string literal(string text)
         => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n") + "\"";

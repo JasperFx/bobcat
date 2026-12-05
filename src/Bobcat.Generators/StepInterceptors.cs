@@ -32,7 +32,15 @@ internal static class StepInterceptors
     internal sealed class InterceptedCall
     {
         public string InterceptsLocation = "";
+        /// <summary>The declaring type as display text (diagnostics, the planned step's name). Never emitted as a type.</summary>
         public string DeclaringType = "";
+
+        /// <summary>
+        /// The declaring type as the interceptor writes it: <c>global::</c>-qualified all the way down, type
+        /// arguments included (bobcat#923). Generated code lives in the <c>Bobcat</c> namespace, so an unqualified
+        /// <c>CritterStack.X</c> binds to <c>Bobcat.CritterStack</c>.
+        /// </summary>
+        public string DeclaringTypeSyntax = "";
         public string MethodName = "";
 
         /// <summary>
@@ -236,6 +244,7 @@ internal static class StepInterceptors
             InterceptsLocation = location.GetInterceptsLocationAttributeSyntax(),
 #pragma warning restore RSEXPERIMENTAL002
             DeclaringType = signature.ContainingType.ToDisplayString(),
+            DeclaringTypeSyntax = signature.ContainingType.ToDisplayString(interceptorFormat),
             MethodName = method.Name,
             // Always explicit: a type parameter that appears in no parameter cannot be inferred from the
             // interceptor's own arguments (CS0411, bobcat#534). A generic interceptor (bobcat#601) passes the
@@ -248,7 +257,8 @@ internal static class StepInterceptors
                 : method.TypeArguments.Length == 0
                     ? ""
                     : "<" + string.Join(", ", method.TypeArguments.Select(t => t.ToDisplayString(interceptorFormat))) + ">",
-            ReturnType = signature.ReturnType.ToDisplayString(),
+            // bobcat#923: global::-qualified, type arguments included, like every other type an interceptor writes
+            ReturnType = signature.ReturnsVoid ? "void" : signature.ReturnType.ToDisplayString(interceptorFormat),
             ReturnsTask = signature.ReturnType.Name is "Task" or "ValueTask",
             ReturnsVoid = signature.ReturnsVoid,
             ReturnsBool = returnsBool(signature.ReturnType),
@@ -268,7 +278,7 @@ internal static class StepInterceptors
 
         foreach (var parameter in signature.Parameters)
         {
-            call.ParameterTypes.Add(parameter.Type.ToDisplayString());
+            call.ParameterTypes.Add(parameter.Type.ToDisplayString(interceptorFormat));
             call.ParameterNames.Add(parameter.Name);
             call.ParameterIdentifiers.Add(Identifier(parameter.Name));
         }
@@ -483,8 +493,9 @@ internal static class StepInterceptors
             InterceptsLocation = location.GetInterceptsLocationAttributeSyntax(),
 #pragma warning restore RSEXPERIMENTAL002
             DeclaringType = definition.ContainingType.ToDisplayString(),
+            DeclaringTypeSyntax = definition.ContainingType.ToDisplayString(interceptorFormat),
             MethodName = definition.Name,
-            ReturnType = definition.ReturnType.ToDisplayString(),
+            ReturnType = definition.ReturnsVoid ? "void" : definition.ReturnType.ToDisplayString(interceptorFormat),
             ReturnsVoid = definition.ReturnsVoid,
             Keyword = "Then",
             IsProjectedAssertion = true,
@@ -722,7 +733,7 @@ internal static class StepInterceptors
             .Select(x => Identifier(x.p.Name))
             .FirstOrDefault() ?? "null";
 
-        var original = $"global::{call.DeclaringType}.{call.MethodName}{typeParameters}"
+        var original = $"{call.DeclaringTypeSyntax}.{call.MethodName}{typeParameters}"
                        + $"({string.Join(", ", arguments)})";
 
         // A value-returning assertion's result is captured and handed back, so the interceptor's
@@ -926,7 +937,7 @@ internal static class StepInterceptors
 
             sb.AppendLine($"        {call.InterceptsLocation}");
             sb.AppendLine($"        internal static {call.ReturnType} __BobcatStep{index}{typeParameters}(");
-            sb.AppendLine($"            this global::{call.DeclaringType} __bobcatReceiver{parameters})");
+            sb.AppendLine($"            this {call.DeclaringTypeSyntax} __bobcatReceiver{parameters})");
 
             foreach (var clause in constraintsOf(call.TypeParameters))
             {
