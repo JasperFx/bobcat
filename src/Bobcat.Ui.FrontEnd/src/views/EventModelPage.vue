@@ -93,7 +93,7 @@ function pushedLabel(source: EventModelSourceSummary): string {
   return `${source.pushedAtIsFileTime ? 'last written' : 'last pushed'} ${ago}`
 }
 
-function switchModel(name: string) {
+async function switchModel(name: string) {
   if (name === shownName.value) return
 
   // The viewport, the selection and an arrived-for spec all belong to the model being left.
@@ -102,8 +102,21 @@ function switchModel(name: string) {
   drilled.value = null
   arrivedFor.value = null
 
-  void router.replace({ query: query as typeof route.query }).catch(() => {})
-  void model.select(name)
+  // bobcat#925: a URL write the throttle is holding belongs to the canvas being left. Written after the
+  // switch, it put that model's focus and zoom into the next one's URL, and the next canvas, which takes
+  // its starting viewport from the URL, then drew the old model's focus. So the held write is dropped, and
+  // the old canvas is not heard while the next model loads.
+  dropHeldViewport()
+  switchingTo = name
+
+  try {
+    // The URL first, then the model: the next canvas writes its viewport over the route's query, and a
+    // canvas drawn before this navigation lands would write over the query without the model in it.
+    await router.replace({ query: query as typeof route.query }).catch(() => {})
+    await model.select(name)
+  } finally {
+    if (switchingTo === name) switchingTo = null
+  }
 }
 
 // Evidence source: newest run first, user-switchable. The join is by spec identity, so any
@@ -341,6 +354,19 @@ const URL_COOLDOWN_MS = 100
 let cooling: ReturnType<typeof setTimeout> | null = null
 let pending: ViewportState | null = null
 
+/**
+ * The model a switch is waiting for (bobcat#925). Until its canvas is drawn, the canvas on screen is the
+ * one being left, and what it reports is not where the reader is going.
+ */
+let switchingTo: string | null = null
+
+/** Cancel the trailing write and forget what it held, so the next report is written at once. */
+function dropHeldViewport() {
+  if (cooling) clearTimeout(cooling)
+  cooling = null
+  pending = null
+}
+
 function writeViewport(viewport: ViewportState) {
   const query = { ...route.query, ...viewportToQuery(viewport) }
   // The package omits an absent focus/selection rather than writing empty keys, so they are cleared
@@ -357,6 +383,7 @@ function writeViewport(viewport: ViewportState) {
 
 function onViewportChange(viewport: ViewportState) {
   if (!router || !route) return
+  if (switchingTo && model.descriptor?.name !== switchingTo) return
 
   if (cooling) {
     pending = viewport
@@ -372,9 +399,7 @@ function onViewportChange(viewport: ViewportState) {
   }, URL_COOLDOWN_MS)
 }
 
-onBeforeUnmount(() => {
-  if (cooling) clearTimeout(cooling)
-})
+onBeforeUnmount(dropHeldViewport)
 </script>
 
 <template>
