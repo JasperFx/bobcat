@@ -136,6 +136,22 @@ export function placementOf(feature: string, title: string): Placement {
   return { kind: 'namespace', path: head.slice(0, dot).split('.'), title: title.slice(dot + 1) }
 }
 
+/**
+ * bobcat#927: a scenario's whole name, for the tooltip over the own name the results panel shows. A
+ * supervised test's is its dotted `Namespace.Class.method`; a Bobcat specification's, its `Feature/Scenario`.
+ */
+export function fullNameOf(scenario: Pick<ScenarioState, 'feature' | 'scenario'>): string {
+  return scenario.feature ? `${scenario.feature}/${scenario.scenario}` : scenario.scenario
+}
+
+/**
+ * bobcat#927: a name cut after each `.` and `_`, so the page can put a `<wbr>` after each piece and let a
+ * long test name wrap at its separators rather than mid-word. Joined, the pieces are the name again.
+ */
+export function wrapPiecesOf(name: string): string[] {
+  return name.split(/(?<=[._])/)
+}
+
 /** `Feature/Scenario` split the way the store splits a uid; a bare name has no feature. */
 function splitIdentity(identity: string): { feature: string; title: string } {
   const slash = identity.indexOf('/')

@@ -313,6 +313,9 @@ describe('what starts open', () => {
 
     // Every scenario still links to its page, and a failed one offers its re-run.
     expect(byUid['Wallet/credit']!.find('[data-testid="spec-link"]').attributes('href')).toContain('/specs/Wallet%2Fcredit')
+    // bobcat#927: a specification's line is its scenario's title, its feature the heading above; the tooltip has both.
+    expect(byUid['Wallet/credit']!.find('[data-testid="spec-link"]').text()).toBe('credit')
+    expect(byUid['Wallet/credit']!.find('[data-testid="spec-link"]').attributes('title')).toBe('Wallet/credit')
     expect(byUid['Wallet/debit']!.find('[data-testid="run-button"]').exists()).toBe(true)
     expect(byUid['Wallet/credit']!.find('[data-testid="run-button"]').exists()).toBe(false)
     wrapper.unmount()
@@ -325,6 +328,8 @@ describe('what starts open', () => {
     const wrapper = await mountRun()
 
     expect(wrapper.find('[data-testid="pending-scenario"]').text()).toContain('cancel')
+    expect(wrapper.find('[data-testid="pending-scenario"] [data-testid="scenario-name"]').text()).toBe('cancel')
+    expect(wrapper.find('[data-testid="pending-scenario"] [data-testid="scenario-name"]').attributes('title')).toBe('Orders/cancel')
     expect(wrapper.findAll('[data-testid="toc-scenario"]').map((s) => s.attributes('data-status'))).toEqual(['passed', 'failed', 'running', 'pending'])
     wrapper.unmount()
   })

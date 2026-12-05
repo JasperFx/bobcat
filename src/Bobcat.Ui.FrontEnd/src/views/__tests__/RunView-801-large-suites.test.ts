@@ -120,6 +120,46 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+type DomNode = { nodeName: string; nodeType: number; textContent: string | null }
+
+describe('a test on the results panel is its own name, not its whole path (bobcat#927)', () => {
+  const LONG = 'Tests.Integration.explorer_all_stores_1231.query_events_across_stores_pages_the_stores_end_to_end'
+
+  it('shows the part after its class, with the whole name in the tooltip', async () => {
+    startRun(1)
+    finished(LONG, 'Failed')
+    const wrapper = await mountAt()
+
+    // The group heading above it is the namespace and class, so the line is the method alone.
+    expect(wrapper.find('[data-testid="feature-name"]').text()).toBe('Tests.Integration.explorer_all_stores_1231')
+    const link = wrapper.find('[data-testid="spec-link"]')
+    expect(link.text()).toBe('query_events_across_stores_pages_the_stores_end_to_end')
+    expect(link.attributes('title')).toBe(LONG)
+    wrapper.unmount()
+  })
+
+  it('wraps a long name after a dot or an underscore rather than mid-word', async () => {
+    startRun(1)
+    finished(LONG, 'Passed')
+    const wrapper = await mountAt()
+
+    // A <wbr> after every piece: the browser may break there, and (overflow-wrap aside) nowhere else.
+    const link = wrapper.find('[data-testid="spec-link"]')
+    const pieces: string[] = []
+    let piece = ''
+    for (const node of Array.from((link.element as unknown as { childNodes: ArrayLike<DomNode> }).childNodes)) {
+      if (node.nodeName === 'WBR') {
+        pieces.push(piece)
+        piece = ''
+      } else if (node.nodeType === 3) piece += node.textContent ?? ''
+    }
+    expect(pieces).toEqual(['query_', 'events_', 'across_', 'stores_', 'pages_', 'the_', 'stores_', 'end_', 'to_', 'end'])
+    // The group heading wraps the same way: Tests. / Integration. / explorer_ / all_ / stores_ / 1231.
+    expect(wrapper.find('[data-testid="feature-name"]').findAll('wbr')).toHaveLength(6)
+    wrapper.unmount()
+  })
+})
+
 describe('a supervised suite nests by namespace and class', () => {
   it('draws the levels on the rail and the page, with rollups at every level', async () => {
     small()
