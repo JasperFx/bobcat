@@ -60,7 +60,8 @@ public class EnvironmentLossTests
         run.Published.ShouldNotContainKey("needs the app", run.Console);
 
         run.Published["a later scenario"]
-            .ShouldBe("Environment lost: the app did not start (this scenario did not run)", run.Console);
+            .ShouldBe("Environment lost: the app did not start (this scenario did not run) "
+            + "See https://bobcat.jasperfx.net/errors/spec-environment-lost-exception", run.Console);
         run.Console.ShouldContain("failed a_later_scenario");
     }
 
@@ -72,7 +73,8 @@ public class EnvironmentLossTests
         run.Published["loses the database"]
             .ShouldBe("Bobcat.Engine.SpecCatastrophicException: the database is gone", run.Console);
         run.Published["a later scenario"].ShouldBe(
-            "Environment lost in Halt after a scenario/loses the database: the database is gone (this scenario did not run)",
+            "Environment lost in Halt after a scenario/loses the database: the database is gone (this scenario did not run) "
+            + "See https://bobcat.jasperfx.net/errors/spec-environment-lost-exception",
             run.Console);
         run.Console.ShouldContain("failed a_later_scenario");
     }

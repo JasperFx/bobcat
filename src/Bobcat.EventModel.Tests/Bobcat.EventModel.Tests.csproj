@@ -45,4 +45,10 @@
     <Compile Include="..\Bobcat.Generators\MarkerSpecNaming.cs" Link="Generators\MarkerSpecNaming.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- bobcat#931: the error-reference page checks, shared with Bobcat.Tests by link -->
+    <Compile Include="..\Bobcat.Tests\ErrorReference\ErrorReferencePages.cs"
+             Link="ErrorReference\ErrorReferencePages.cs" />
+  </ItemGroup>
+
 </Project>

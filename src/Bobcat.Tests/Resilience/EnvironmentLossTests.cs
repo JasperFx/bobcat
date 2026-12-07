@@ -27,7 +27,8 @@ public class EnvironmentLossTests
         var halted = new SpecEnvironmentLostException(
             new EnvironmentLoss(null, typeof(SpecCatastrophicException).FullName!, "the app did not start"));
 
-        halted.Message.ShouldBe("Environment lost: the app did not start (this scenario did not run)");
+        halted.Message.ShouldBe("Environment lost: the app did not start (this scenario did not run)"
+            + Environment.NewLine + "See https://bobcat.jasperfx.net/errors/spec-environment-lost-exception");
 
         // One startup stack trace, on the test that met it, rather than one per halted test.
         halted.InnerException.ShouldBeNull();

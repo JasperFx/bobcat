@@ -201,7 +201,8 @@ public class AcceptanceLifecycleTests : IDisposable
 
         var failure = MarkerStepRun.FailPendingInStrictMode(method(nameof(LifecycleSpecs.undeclared)), "xunit");
 
-        failure.Message.ShouldBe("pending specification in strict mode: Acceptance lifecycle/undeclared");
+        failure.Message.ShouldBe("pending specification in strict mode: Acceptance lifecycle/undeclared"
+                                 + Environment.NewLine + "See https://bobcat.jasperfx.net/errors/pending-specification-exception");
         ScenarioRecorder.Current.ShouldBeNull("the scenario is opened and closed in one go");
 
         var published = finished();

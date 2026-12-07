@@ -61,6 +61,7 @@ export default defineConfig({
           { text: 'Spec Identities', link: '/spec-identities' },
           { text: 'The Resident Runner', link: '/resident-runner' },
           { text: 'Diagnostics', link: '/diagnostics' },
+          { text: 'Error Reference', link: '/errors/' },
           { text: 'Version Compatibility', link: '/compatibility' }
         ]
       },

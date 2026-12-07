@@ -1,4 +1,5 @@
 using Bobcat.Resilience;
+using Bobcat.Runtime;
 
 namespace Bobcat.Supervisor;
 
@@ -418,8 +419,18 @@ public sealed class SupervisorResults
 /// Carries a worker's failure into the policy layer. The wire has no exception type, so this is
 /// reconstructed and best-effort — see <see cref="MtpWorkerClient"/>.
 /// </summary>
-public sealed class WorkerFailureException(string? type, string message) : Exception(message)
+/// <remarks>
+/// Links to its page in the error reference through <see cref="Exception.HelpLink"/> only (bobcat#931). Its message is
+/// the worker's own failure text, which a failure policy may match on, so it carries no <c>See</c> line.
+/// </remarks>
+public sealed class WorkerFailureException : Exception
 {
+    public WorkerFailureException(string? type, string message) : base(message)
+    {
+        ReportedType = type;
+        HelpLink = BobcatErrorReference.For("worker-failure-exception");
+    }
+
     /// <summary>The exception type name, when the worker's framework happened to include one.</summary>
-    public string? ReportedType { get; } = type;
+    public string? ReportedType { get; }
 }

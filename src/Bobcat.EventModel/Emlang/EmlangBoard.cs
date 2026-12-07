@@ -449,4 +449,36 @@ public static class EmlangReader
     }
 }
 
-public sealed class EmlangFormatException(string message) : Exception(message);
+/// <summary>
+/// A board, Playground model or ESDM document that cannot be read: not parseable, or not the shape the reader expects.
+/// The message says what was wrong and ends with a line linking to its page in the Bobcat error reference
+/// (bobcat#931).
+/// </summary>
+public sealed class EmlangFormatException : Exception
+{
+    /// <summary>
+    /// This exception's page in the Bobcat error reference. Written out rather than taken from core's
+    /// <c>Bobcat.Runtime.BobcatErrorReference</c>, which this package does not reference; the line it appends is the same.
+    /// </summary>
+    internal const string Page = "https://bobcat.jasperfx.net/errors/emlang-format-exception";
+
+    public EmlangFormatException(string message) : base(message)
+    {
+        HelpLink = Page;
+    }
+
+    /// <summary>The message, with a last line linking to this exception's page in the error reference (bobcat#931).</summary>
+    public override string Message
+    {
+        get
+        {
+            var message = base.Message;
+            if (string.IsNullOrEmpty(HelpLink)) return message;
+
+            var line = "See " + HelpLink;
+            if (message.EndsWith(line, StringComparison.Ordinal)) return message;
+
+            return message.Length == 0 ? line : message.TrimEnd() + Environment.NewLine + line;
+        }
+    }
+}
