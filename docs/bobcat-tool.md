@@ -1172,6 +1172,52 @@ the board's own spelling would bind to a scenario no run ever reports, and every
 unproven with all of its specs green. An example that the board attaches to no slice is linked under a
 feature named for its chapter, and the report flags that it binds to nothing.
 
+### A board in the domain's language {#domain-language}
+
+<!-- Jeremy to review -->
+
+The domain experts drew the board in their own words, but the code is written in English. If the code already
+carries those words as [Event Model labels](https://shared-libs.jasperfx.net/event-modeling/declaring#labels-in-the-domain-language)
+(`[EventModelLabel("Schaden gemeldet")] public record ClaimReported(...)`), the import lands each card on the type that
+carries its title instead of inventing a `SchadenGemeldet` stub (bobcat#935):
+
+```csharp
+[EventModelLabel("Schaden gemeldet")]
+public record ClaimReported(Guid ClaimId, [property: EventModelLabel("Schadennummer")] string ClaimNumber, ClaimStatus Status);
+
+public enum ClaimStatus { [EventModelLabel("Offen")] Open, [EventModelLabel("Abgeschlossen")] Closed }
+```
+
+Before it infers a single name, the import reads every `[EventModelLabel]` in the C# already under `--out`, on types,
+properties, fields, positional record parameters and enum members, and resolves the board's titles through JasperFx's
+`EventModelLabelLookup`. That holds for every format it reads: an emlang board, an eventmodelers.ai export, a
+dcb.events Playground model and ESDM documents.
+
+| On the board | Becomes |
+|---|---|
+| A command, event or read model card titled with a type's label, or spelled like its name | That type: its slice, its role in the definition and its examples all use the code's name, and no stub is written for it |
+| An aggregate (an event's stream, an ESDM scope) | The type labelled with it |
+| A field of a type the code declares | The member labelled with the field's title |
+| An example value of a field whose type is a labelled enum | The enum member labelled with it |
+
+Matching ignores case, spacing and punctuation, so the dcb.events identifier `KursDefiniert` finds the label
+`Kurs definiert`. An attribute of your own named `EventModelLabel` counts too, as long as the import can tell which
+argument is the label: one named `label`, a `Label = "..."` property, or its only string argument.
+
+A title the code doesn't label is imported exactly as before, with its name inferred from the title. When the code
+carries labels, the import says so, under the lookup's own callout codes:
+
+| Code | When |
+|---|---|
+| `title-matches-no-label` | The code carries labels, and none of them, nor any type or member name, is this title. The name was inferred. If the type exists under another name, label it and import again |
+| `title-label-ambiguous` | Two types, or two members of one type, carry the title as their label. The import doesn't guess: the name was inferred. Give each its own label |
+
+Code without a single label changes nothing: the import reads and writes exactly what it did before labels existed.
+A tool that runs the import through `Bobcat.EventModel` and holds an assembled model can add that model's labels with
+`EventModelImportOptions.Labels` (`ImportLabels.Scan(directory).With(model)`).
+
+<!-- Jeremy to review -->
+
 ### Nothing regenerates these files
 
 **The segmentation is a set of reported guesses** -- which is why it writes files rather than acting

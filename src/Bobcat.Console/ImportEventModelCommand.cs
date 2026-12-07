@@ -269,7 +269,9 @@ public class ImportEventModelCommand : JasperFxAsyncCommand<ImportEventModelInpu
         EmlangImportResult curated;
         try
         {
-            curated = Bobcat.EventModel.Dcb.DcbPlaygroundReader.ToCurated(json, input.ModelFlag, input.NamespaceFlag);
+            // bobcat#935: the names the code already labels resolve to its types before the lowering infers any
+            curated = Bobcat.EventModel.Dcb.DcbPlaygroundReader.ToCurated(json, input.ModelFlag, input.NamespaceFlag,
+                ImportLabels.Scan(outDirectoryOf(input)));
         }
         catch (EmlangFormatException e)
         {
@@ -289,7 +291,8 @@ public class ImportEventModelCommand : JasperFxAsyncCommand<ImportEventModelInpu
         EmlangImportResult curated;
         try
         {
-            curated = Bobcat.EventModel.Esdm.EsdmReader.ToCurated(esdmFiles(input.FilePath).Select(File.ReadAllText), input.ModelFlag, input.NamespaceFlag);
+            curated = Bobcat.EventModel.Esdm.EsdmReader.ToCurated(esdmFiles(input.FilePath).Select(File.ReadAllText), input.ModelFlag,
+                input.NamespaceFlag, ImportLabels.Scan(outDirectoryOf(input)));
         }
         catch (EmlangFormatException e)
         {

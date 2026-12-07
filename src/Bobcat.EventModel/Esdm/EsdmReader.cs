@@ -45,7 +45,16 @@ public static class EsdmReader
 
     /// <summary>Lower the documents of several files (a model split one kind per file) as one model.</summary>
     public static EmlangImportResult ToCurated(IEnumerable<string> files, string? modelName = null, string? @namespace = null)
+        => ToCurated(files, modelName, @namespace, ImportLabels.None);
+
+    /// <summary>
+    /// Lower the documents of several files as one model, resolving every name against what the code already calls it
+    /// (bobcat#935): an ESDM name that is a type's <c>[EventModelLabel]</c> becomes that type, and a property name a
+    /// labelled member of it, before a name is inferred. <see cref="ImportLabels.None"/> lowers exactly as before.
+    /// </summary>
+    public static EmlangImportResult ToCurated(IEnumerable<string> files, string? modelName, string? @namespace, ImportLabels labels)
     {
+        ArgumentNullException.ThrowIfNull(labels);
         var documents = new List<Dictionary<object, object>>();
         foreach (var yaml in files)
         {
@@ -62,7 +71,7 @@ public static class EsdmReader
         var esdm = documents.Where(IsEsdm).ToList();
         if (esdm.Count == 0) throw new EmlangFormatException("no ESDM document: every document has an apiVersion under schema.esdm.io/");
 
-        return new Lowering(esdm, modelName, @namespace).Run();
+        return new Lowering(esdm, modelName, @namespace, labels).Run();
     }
 
     private sealed class Lowering
@@ -76,10 +85,13 @@ public static class EsdmReader
         private readonly Dictionary<string, Dictionary<object, object>> _boundaries = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Dictionary<object, object>> _events = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _actorKinds = new(StringComparer.Ordinal);
+        private readonly ImportLabels _labels;
+        private readonly List<ImportCallout> _titles = [];
 
-        public Lowering(List<Dictionary<object, object>> documents, string? modelName, string? @namespace)
+        public Lowering(List<Dictionary<object, object>> documents, string? modelName, string? @namespace, ImportLabels labels)
         {
             _documents = documents;
+            _labels = labels;
             var domain = documents.FirstOrDefault(x => kind(x) == "domain") is { } d ? str(d, "name") : documents.Select(x => str(map(x, "scope"), "domain")).FirstOrDefault(x => x.Length > 0) ?? "";
             var name = modelName ?? EmlangImport.PascalName(domain);
             if (name.Length == 0) name = "EsdmModel";
@@ -131,7 +143,8 @@ public static class EsdmReader
                         + $"{_model.Slices.Sum(x => x.Specifications?.Scenarios.Count ?? 0)} scenario(s)."
                         + (ignored.Count > 0 ? $" Not lowered (no Event Model element for them): {string.Join(", ", ignored)}." : ""));
 
-            return new EmlangImportResult(_model, _report) { Callouts = _callouts };
+            // bobcat#935: what the name resolution called out, first
+            return new EmlangImportResult(_model, [.. _titles.Select(ImportLabels.ReportLine), .. _report]) { Callouts = [.. _titles, .. _callouts] };
         }
 
         // ---- slices -------------------------------------------------------------------------------
@@ -208,10 +221,11 @@ public static class EsdmReader
                 refuses(slice, _aggregates.GetValueOrDefault(aggregate), "invariants");
 
                 // The command's and its events' member named like the aggregate's identity IS the identity, so no Id is invented
-                if (str(map(_aggregates.GetValueOrDefault(aggregate), "identifiedBy"), "field") is { Length: > 0 } identity)
+                if (str(map(_aggregates.GetValueOrDefault(aggregate), "identifiedBy"), "field") is { Length: > 0 } identifiedBy)
                 {
                     foreach (var typeName in slice.Events.Prepend(slice.Name))
                     {
+                        var identity = Field(typeName, identifiedBy);
                         if (!slice.Elements.TryGetValue(typeName, out var element) || !element.DeclaredFields.TryGetValue(identity, out var field)) continue;
                         field.Identity = true;
                         if (!element.Identities.Contains(identity)) element.Identities.Add(identity);
@@ -234,7 +248,9 @@ public static class EsdmReader
                     var tag = Tag(str(identifier, "name"));
                     if (tag.Length == 0) continue;
 
-                    var member = str(identifier, "source") == "command-payload" ? str(identifier, "field") : null;
+                    var member = str(identifier, "source") == "command-payload" && str(identifier, "field") is { Length: > 0 } payload
+                        ? Field(slice.Name, payload)
+                        : null;
                     slice.Reads.Add(new CuratedRead { Kind = "Projection", Type = boundaryType, Tag = tag, Member = member is { Length: > 0 } ? member : null });
 
                     // The command member that supplies the tag knows it, and the tag's type is that member's
@@ -268,8 +284,9 @@ public static class EsdmReader
 
             describe(slice, type, map(aggregate, "state"), str(aggregate, "description"));
             var identified = map(aggregate, "identifiedBy");
-            if (str(identified, "source") == "state" && str(identified, "field") is { Length: > 0 } field)
+            if (str(identified, "source") == "state" && str(identified, "field") is { Length: > 0 } stateField)
             {
+                var field = Field(type, stateField);
                 var element = elementOf(slice, type);
                 if (!element.Identities.Contains(field)) element.Identities.Add(field);
                 if (element.DeclaredFields.TryGetValue(field, out var declared)) declared.Identity = true;
@@ -406,7 +423,7 @@ public static class EsdmReader
             {
                 var name = key.ToString() ?? "";
                 if (name.Length == 0) continue;
-                declare(element, field(name, value as Dictionary<object, object>, optional: !required.Contains(name)));
+                declare(element, field(Field(typeName, name), value as Dictionary<object, object>, optional: !required.Contains(name)));
             }
         }
 
@@ -479,13 +496,13 @@ public static class EsdmReader
                     slice = _slices.GetValueOrDefault(Type(pm));
                     ScenarioAct? act = str(when, "timer") is { Length: > 0 } timer
                         ? new TimeAdvances(timer)
-                        : str(when, "event") is { Length: > 0 } evt ? new MessageReceived(Type(evt), values(map(when, "data"))) : null;
+                        : str(when, "event") is { Length: > 0 } evt ? new MessageReceived(Type(evt), values(Type(evt), map(when, "data"))) : null;
 
                     var outcomes = new List<ScenarioOutcome>();
                     foreach (var emit in list(then, "emits"))
                     {
                         var command = Type(str(emit, "command"));
-                        if (command.Length > 0) outcomes.Add(new MessageCaused(command, values(map(emit, "data")), Scheduled: false));
+                        if (command.Length > 0) outcomes.Add(new MessageCaused(command, values(command, map(emit, "data")), Scheduled: false));
                     }
 
                     foreach (var set in strings(then, "setTimers").Where(x => x.Length > 0))
@@ -495,7 +512,7 @@ public static class EsdmReader
 
                     if (map(then, "state") is { Count: > 0 } state && slice is not null)
                     {
-                        outcomes.Add(new ReadModelOutcome(slice.Name, ReadModelShape.Partial, MatchMode.Subset, values(state)));
+                        outcomes.Add(new ReadModelOutcome(slice.Name, ReadModelShape.Partial, MatchMode.Subset, values(slice.Name, state)));
                     }
 
                     model = new ScenarioModel(title)
@@ -514,14 +531,14 @@ public static class EsdmReader
                     var outcome = rows is not null
                         ? new ReadModelOutcome(Type(readModel), ReadModelShape.Rows, MatchMode.Exact, ScenarioModel.None)
                         {
-                            Rows = rows.OfType<Dictionary<object, object>>().Select(values).Select(x => (IReadOnlyDictionary<string, string>)x).ToList(),
+                            Rows = rows.OfType<Dictionary<object, object>>().Select(x => values(Type(readModel), x)).Select(x => (IReadOnlyDictionary<string, string>)x).ToList(),
                         }
-                        : new ReadModelOutcome(Type(readModel), ReadModelShape.Partial, MatchMode.Subset, values(result as Dictionary<object, object>));
+                        : new ReadModelOutcome(Type(readModel), ReadModelShape.Partial, MatchMode.Subset, values(Type(readModel), result as Dictionary<object, object>));
 
                     model = new ScenarioModel(title)
                     {
                         GivenEvents = given,
-                        Act = str(when, "query") is { Length: > 0 } query ? new ReadModelQueried(Type(readModel), values(map(when, "parameters"))) : null,
+                        Act = str(when, "query") is { Length: > 0 } query ? new ReadModelQueried(Type(readModel), values("", map(when, "parameters"))) : null,
                         Outcomes = [outcome],
                     };
                     curatedThen.Add(new CuratedThen { ReadModel = Type(readModel), Contains = new Dictionary<string, string>(outcome.Values, StringComparer.Ordinal) });
@@ -531,7 +548,7 @@ public static class EsdmReader
                     // An aggregate's or a DCB's commands: Given events, When a command, Then events or a rejection
                     var command = Type(str(when, "command"));
                     slice = _slices.GetValueOrDefault(command);
-                    var arguments = values(map(when, "data"));
+                    var arguments = values(command, map(when, "data"));
                     var unit = str(scope, "aggregate") is { Length: > 0 } aggregate ? _aggregates.GetValueOrDefault(aggregate)
                         : str(scope, "dynamicConsistencyBoundary") is { Length: > 0 } dcb ? _boundaries.GetValueOrDefault(dcb) : null;
 
@@ -551,7 +568,7 @@ public static class EsdmReader
                         foreach (var emitted in list(then, "events"))
                         {
                             var eventName = Type(str(emitted, "event"));
-                            var data = values(map(emitted, "data"));
+                            var data = values(eventName, map(emitted, "data"));
                             outcomes.Add(new EventEmitted(eventName, data) { Stream = _model.EventStreams.GetValueOrDefault(eventName) });
                             curatedThen.Add(new CuratedThen { Event = eventName, With = new Dictionary<string, string>(data, StringComparer.Ordinal) });
                         }
@@ -593,7 +610,7 @@ public static class EsdmReader
         private GivenEvent givenEvent(Dictionary<object, object> item)
         {
             var name = Type(str(item, "event"));
-            var data = values(map(item, "data"));
+            var data = values(name, map(item, "data"));
             var stream = str(item, "aggregate") is { Length: > 0 } aggregate ? Type(aggregate) : _model.EventStreams.GetValueOrDefault(name);
             return new GivenEvent(name, data) { Stream = stream };
         }
@@ -625,13 +642,21 @@ public static class EsdmReader
 
         // ---- yaml ---------------------------------------------------------------------------------
 
-        /// <summary>An ESDM kebab-case name as a C# type name.</summary>
-        private static string Type(string name) => CSharpModelWriter.Identifiers.Sanitize(EmlangImport.PascalName(name));
+        /// <summary>
+        /// An ESDM kebab-case name as a C# type name: the code's type labelled with it, or spelled like it, when the code
+        /// carries labels (bobcat#935), else the name inferred from it.
+        /// </summary>
+        private string Type(string name) => _labels.Type(name, inferType, _titles) ?? inferType(name);
+
+        private static string inferType(string name) => CSharpModelWriter.Identifiers.Sanitize(EmlangImport.PascalName(name));
+
+        /// <summary>A property name of <paramref name="type"/>: the member labelled with it when the code labels the type's members (bobcat#935).</summary>
+        private string Field(string type, string name) => _labels.Field(type, name, EmlangImport.PascalName, _titles) ?? name;
 
         /// <summary>An ESDM kebab-case identifier name as a tag name: <c>member-id</c> is the tag <c>memberId</c>, as JasperFx names a tag type.</summary>
         private static string Tag(string name)
         {
-            var pascal = Type(name);
+            var pascal = inferType(name);
             return pascal.Length == 0 ? "" : JasperFx.Events.EventModeling.EventTagDescriptor.NameFor(pascal);
         }
 
@@ -653,12 +678,18 @@ public static class EsdmReader
         private static IEnumerable<string> strings(Dictionary<object, object>? map, string key)
             => map is not null && map.TryGetValue(key, out var value) && value is List<object> items ? items.Where(x => x is not null && x is not Dictionary<object, object> && x is not List<object>).Select(x => x.ToString() ?? "") : [];
 
-        private static Dictionary<string, string> values(Dictionary<object, object>? data)
+        /// <summary>
+        /// Example data for <paramref name="type"/>: each key the member it names, and each value the enum member it is
+        /// the label of, where the code labels them (bobcat#935).
+        /// </summary>
+        private Dictionary<string, string> values(string type, Dictionary<object, object>? data)
         {
             var result = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var (key, value) in data ?? [])
             {
-                result[key.ToString() ?? ""] = value is null ? "NULL" : EmlangReader.Text(value);
+                var field = Field(type, key.ToString() ?? "");
+                var text = value is null ? "NULL" : EmlangReader.Text(value);
+                result[field] = _labels.Value(type, field, text, _titles) ?? text;
             }
 
             return result;

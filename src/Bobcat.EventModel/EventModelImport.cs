@@ -25,6 +25,14 @@ public sealed record EventModelImportOptions(
     /// when not set. A re-import recognises its own files whichever command wrote them.
     /// </summary>
     public string CommandName { get; init; } = CSharpModelWriter.DefaultCommandName;
+
+    /// <summary>
+    /// What the code already calls the board's titles (bobcat#935). Null, the default, reads the
+    /// <c>[EventModelLabel]</c> attributes of the C# already under the output directory
+    /// (<see cref="ImportLabels.Scan"/>); a caller holding an assembled model can add its labels with
+    /// <see cref="ImportLabels.With"/>. <see cref="ImportLabels.None"/> resolves nothing.
+    /// </summary>
+    public ImportLabels? Labels { get; init; }
 }
 
 /// <summary>Everything one import decided and wrote, for the command's report and its <c>--json</c>.</summary>
@@ -57,13 +65,16 @@ public static class EventModelImport
     public static EventModelImportResult Run(EmlangBoard board, string outDirectory, EventModelImportOptions options)
     {
         var chapters = options.Chapters ?? [];
-        var result = EmlangImport.ToCurated(board, options.Model, options.Namespace, options.Overrides ?? [], chapters);
+
+        // bobcat#935: a board in the domain's language lands on the types the code already labels with its titles
+        var labels = options.Labels ?? ImportLabels.Scan(outDirectory);
+        var result = EmlangImport.ToCurated(board, options.Model, options.Namespace, options.Overrides ?? [], chapters, labels);
 
         // A slice the board moved to a chapter left out is still on the board, so an import of some chapters
         // compares the definitions against the whole board's slice names (slice-removed-on-board)
         var boardSlices = chapters.Count == 0
             ? null
-            : EmlangImport.ToCurated(board, options.Model, options.Namespace).Model.Slices.Select(ImportMerge.SliceName).ToList();
+            : EmlangImport.ToCurated(board, options.Model, options.Namespace, null, null, labels).Model.Slices.Select(ImportMerge.SliceName).ToList();
 
         return write(result, boardSlices, outDirectory, options);
     }

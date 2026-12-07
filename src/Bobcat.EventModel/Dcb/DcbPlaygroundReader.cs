@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Bobcat.EventModel.Emlang;
 using Bobcat.EventModel.Scenarios;
 using JasperFx.Events.EventModeling;
@@ -50,6 +51,26 @@ public static class DcbPlaygroundReader
     /// </summary>
     /// <exception cref="EmlangFormatException">Not JSON, or not a Playground model.</exception>
     public static EmlangImportResult ToCurated(string json, string? modelName = null, string? @namespace = null)
+        => ToCurated(json, modelName, @namespace, ImportLabels.None);
+
+    /// <summary>
+    /// Lower the envelope to the imported model, resolving its names against what the code already calls them
+    /// (bobcat#935, <see cref="ResolveTitles"/>). <see cref="ImportLabels.None"/> lowers exactly as before.
+    /// </summary>
+    /// <exception cref="EmlangFormatException">Not JSON, or not a Playground model.</exception>
+    public static EmlangImportResult ToCurated(string json, string? modelName, string? @namespace, ImportLabels labels)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        var titles = new List<ImportCallout>();
+        if (labels.HasLabels) json = ResolveTitles(json, labels, titles);
+
+        var result = lower(json, modelName, @namespace);
+        return titles.Count == 0
+            ? result
+            : result with { Report = [.. titles.Select(ImportLabels.ReportLine), .. result.Report], Callouts = [.. titles, .. result.Callouts] };
+    }
+
+    private static EmlangImportResult lower(string json, string? modelName, string? @namespace)
     {
         JsonDocument document;
         try
@@ -72,6 +93,180 @@ public static class DcbPlaygroundReader
             return new Lowering(root, modelName, @namespace).Run();
         }
     }
+
+    // ---- titles in the domain's language (bobcat#935) ------------------------------------------------
+
+    private static readonly string[] definitionLists =
+        ["customTypeDefinitions", "eventDefinitions", "commandDefinitions", "projectionDefinitions", "entityDefinitions"];
+
+    // The properties whose string value names a definition: a projection handler's or a given's event, an emitted
+    // event's type, a scenario's command, a read's projection or entity, and a property's or tag's type
+    private static readonly HashSet<string> referenceKeys = new(StringComparer.Ordinal)
+        { "event", "type", "command", "projection", "entity", "propertyType", "identifierType", "valueType", "tagType" };
+
+    /// <summary>
+    /// The envelope with every definition name the code already labels replaced by the code's name for it, and the
+    /// references to it with it (bobcat#935): an event, command, projection, entity or custom type named with a
+    /// type's <c>[EventModelLabel]</c> (the identifier <c>KursDefiniert</c> matches the label <c>Kurs definiert</c>)
+    /// becomes that type; a property of a resolved type, and the scenario data and command parameters naming it, the
+    /// member labelled with it; and a scenario value an enum member's label, that member. Done on the JSON before it is
+    /// lowered, so the lowering infers nothing from a title the code names. Anything unreadable is returned unchanged
+    /// for the lowering to refuse.
+    /// </summary>
+    public static string ResolveTitles(string json, ImportLabels labels, ICollection<ImportCallout> callouts)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        if (!labels.HasLabels) return json;
+
+        JsonObject envelope;
+        try
+        {
+            if (JsonNode.Parse(json) is not JsonObject parsed) return json;
+            envelope = parsed;
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+
+        static string infer(string name) => CSharpModelWriter.Identifiers.Sanitize(name);
+
+        // Every definition's code name, and its properties' member names, both keyed by what the envelope calls them
+        var types = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var definition in definitionLists.SelectMany(x => nodes(envelope, x)))
+        {
+            if (stringOf(definition, "name") is { Length: > 0 } name && !types.ContainsKey(name))
+            {
+                types[name] = labels.Type(name, infer, callouts) ?? name;
+            }
+        }
+
+        string typeOf(string name) => types.GetValueOrDefault(name) ?? name;
+
+        var members = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        foreach (var definition in definitionLists.SelectMany(x => nodes(envelope, x)))
+        {
+            if (stringOf(definition, "name") is not { Length: > 0 } name) continue;
+            var type = typeOf(name);
+            if (!members.TryGetValue(name, out var renamed)) members[name] = renamed = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            foreach (var property in nodes(definition, "properties"))
+            {
+                if (stringOf(property, "name") is not { Length: > 0 } member) continue;
+                if (labels.Field(type, member, EmlangImport.PascalName, callouts) is { } field && field != member)
+                {
+                    renamed[member] = field;
+                    property["name"] = field;
+                }
+            }
+
+            if (renamed.Count == 0) continue;
+
+            // An event's tags are property paths; an entity names its identity member; a command's operands name its parameters
+            if (definition["tags"] is JsonArray tags)
+            {
+                for (var i = 0; i < tags.Count; i++)
+                {
+                    if (tags[i] is JsonValue tag && tag.TryGetValue<string>(out var path) && renamed.TryGetValue(path, out var field)) tags[i] = field;
+                }
+            }
+
+            if (stringOf(definition, "identifierName") is { Length: > 0 } identity && renamed.TryGetValue(identity, out var identityField))
+            {
+                definition["identifierName"] = identityField;
+            }
+
+            renameParameters(definition, renamed);
+        }
+
+        // Scenario data and arguments name the members of the event or command they are given for
+        void data(JsonObject? owner, string property, string? definition)
+        {
+            if (definition is null || owner?[property] is not JsonObject values) return;
+            var renamed = members.GetValueOrDefault(definition);
+            var type = typeOf(definition);
+
+            var pairs = values.ToList();
+            values.Clear();
+            foreach (var (key, value) in pairs)
+            {
+                var field = renamed?.GetValueOrDefault(key) ?? key;
+                values[field] = value is JsonValue text && text.TryGetValue<string>(out var raw) && labels.Value(type, field, raw, callouts) is { } member
+                    ? JsonValue.Create(member)
+                    : value;
+            }
+        }
+
+        foreach (var scenario in nodes(envelope, "scenarioDefinitions").Concat(nodes(envelope, "projectionScenarioDefinitions")))
+        {
+            foreach (var given in nodes(scenario, "given")) data(given, "data", stringOf(given, "event"));
+            data(scenario["when"] as JsonObject, "arguments", stringOf(scenario, "command"));
+            foreach (var emitted in nodes(scenario["then"] as JsonObject, "events")) data(emitted, "data", stringOf(emitted, "type"));
+        }
+
+        // Last, the names themselves, wherever a definition is named or referred to
+        var renames = types.Where(x => x.Key != x.Value).ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
+        if (renames.Count > 0)
+        {
+            foreach (var definition in definitionLists.SelectMany(x => nodes(envelope, x)))
+            {
+                if (stringOf(definition, "name") is { } name && renames.TryGetValue(name, out var type)) definition["name"] = type;
+                foreach (var emission in nodes(definition, "publishes"))
+                {
+                    if (stringOf(emission, "name") is { } emitted && renames.TryGetValue(emitted, out var emittedType)) emission["name"] = emittedType;
+                }
+            }
+
+            renameReferences(envelope, renames);
+        }
+
+        return envelope.ToJsonString();
+    }
+
+    /// <summary>Every <c>{ parameterName }</c> operand under a command, renamed to the member its parameter became.</summary>
+    private static void renameParameters(JsonNode? node, IReadOnlyDictionary<string, string> renamed)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                if (stringOf(obj, "parameterName") is { } parameter && renamed.TryGetValue(parameter, out var member)) obj["parameterName"] = member;
+                foreach (var (_, child) in obj.ToList()) renameParameters(child, renamed);
+                break;
+            case JsonArray array:
+                foreach (var child in array.ToList()) renameParameters(child, renamed);
+                break;
+        }
+    }
+
+    private static void renameReferences(JsonNode? node, IReadOnlyDictionary<string, string> renames)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                foreach (var (key, child) in obj.ToList())
+                {
+                    if (referenceKeys.Contains(key) && child is JsonValue value && value.TryGetValue<string>(out var name) && renames.TryGetValue(name, out var type))
+                    {
+                        obj[key] = type;
+                    }
+                    else
+                    {
+                        renameReferences(child, renames);
+                    }
+                }
+
+                break;
+            case JsonArray array:
+                foreach (var child in array.ToList()) renameReferences(child, renames);
+                break;
+        }
+    }
+
+    private static IEnumerable<JsonObject> nodes(JsonObject? owner, string property)
+        => owner?[property] is JsonArray array ? array.OfType<JsonObject>() : [];
+
+    private static string? stringOf(JsonObject? owner, string property)
+        => owner?[property] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
     /// <summary>One lowering, holding the envelope's definitions by name while the slices are built.</summary>
     private sealed class Lowering

@@ -1473,6 +1473,12 @@ public sealed class SourceIndex
     /// <summary>Whether a definition already declares the fields of this type with <c>Shape</c> (bobcat#851).</summary>
     public bool DeclaresShape(string type) => _files.Values.Any(x => x.Shapes.Contains(type, StringComparer.Ordinal));
 
+    /// <summary>
+    /// Every top-level type declared, in every file indexed: what <see cref="ImportLabels.From(SourceIndex)"/> reads the
+    /// <c>[EventModelLabel]</c> attributes from (bobcat#935).
+    /// </summary>
+    public IEnumerable<BaseTypeDeclarationSyntax> Types => _files.Values.SelectMany(x => x.Types);
+
     /// <summary>Every declaration of a type of this simple name, and the file it is in.</summary>
     public IReadOnlyList<(string Path, BaseTypeDeclarationSyntax Declaration)> TypesNamed(string name)
         => _files.SelectMany(f => f.Value.Types.Where(t => t.Identifier.ValueText == name).Select(t => (f.Key, t))).ToList();

@@ -66,7 +66,20 @@ public static class EmlangImport
     /// <exception cref="ArgumentException">A chapter the board does not have.</exception>
     public static EmlangImportResult ToCurated(EmlangBoard board, string modelName, string? @namespace,
         IReadOnlyList<AggregateOverride>? aggregates, IReadOnlyCollection<string>? chapters)
+        => ToCurated(board, modelName, @namespace, aggregates, chapters, null);
+
+    /// <inheritdoc cref="ToCurated(EmlangBoard, string, string?, IReadOnlyList{AggregateOverride}?, IReadOnlyCollection{string}?)"/>
+    /// <param name="labels">
+    /// What the code already calls the board's titles (bobcat#935): a card or field titled with a type's or member's
+    /// <c>[EventModelLabel]</c> is read as that type or member before any name is inferred (<see cref="ResolveTitles"/>).
+    /// Null, or labels with nothing labelled, imports exactly as before.
+    /// </param>
+    public static EmlangImportResult ToCurated(EmlangBoard board, string modelName, string? @namespace,
+        IReadOnlyList<AggregateOverride>? aggregates, IReadOnlyCollection<string>? chapters, ImportLabels? labels)
     {
+        var titles = new List<ImportCallout>();
+        if (labels is { HasLabels: true }) board = ResolveTitles(board, labels, titles);
+
         var whole = board;
         board = SelectChapters(board, chapters);
         var unimported = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -79,7 +92,7 @@ public static class EmlangImport
         }
 
         var model = new ImportedEventModel { Schema = 1, Model = modelName, Namespace = @namespace };
-        var report = new List<string>();
+        var report = titles.Select(ImportLabels.ReportLine).ToList();
         var byName = new Dictionary<string, CuratedSlice>(StringComparer.Ordinal);
 
         // bobcat#890: a whole import folds a command or view several chapters repeat into the slice of the first
@@ -120,7 +133,181 @@ public static class EmlangImport
         }
 
         shape.AddRange(boardShape(model, report));
-        return new EmlangImportResult(model, report) { Callouts = [.. callouts, .. shape], Board = board };
+        return new EmlangImportResult(model, report) { Callouts = [.. titles, .. callouts, .. shape], Board = board };
+    }
+
+    // ---- titles in the domain's language (bobcat#935) ------------------------------------------------
+
+    /// <summary>
+    /// The board with every title the code already labels replaced by the code's name for it (bobcat#935): a command,
+    /// event or read model card titled with a type's <c>[EventModelLabel]</c> (or spelled like the type's name) becomes
+    /// that type, an aggregate (an event's stream) likewise, a field of a resolved type the member labelled with its
+    /// title, and an example value of an enum member the member labelled with it. Every reader of an emlang board or an
+    /// eventmodelers.ai export (<see cref="EventModelersJsonReader"/>) produces this same <see cref="EmlangBoard"/>, so
+    /// this is where their titles are resolved, before <see cref="PascalName"/> infers a name from any of them.
+    /// </summary>
+    /// <remarks>
+    /// A title the code does not label stays as the board wrote it, so the import infers its name as before; when the
+    /// code carries labels, it is called out (<c>title-matches-no-label</c>, or <c>title-label-ambiguous</c> when two
+    /// types share the label) in <paramref name="callouts"/>. Screens, exceptions and chapters are no types and are
+    /// left alone.
+    /// </remarks>
+    public static EmlangBoard ResolveTitles(EmlangBoard board, ImportLabels labels, ICollection<ImportCallout> callouts)
+    {
+        ArgumentNullException.ThrowIfNull(board);
+        ArgumentNullException.ThrowIfNull(labels);
+        if (!labels.HasLabels) return board;
+
+        var titles = new BoardTitles(labels, callouts);
+        return new EmlangBoard(board.Chapters.Select(chapter => chapter with
+        {
+            Steps = chapter.Steps.Select(titles.Step).ToList(),
+            Tests = chapter.Tests.Select(titles.Test).ToList(),
+        }).ToList());
+    }
+
+    /// <summary>One board's title resolution: every rewrite asks <see cref="ImportLabels"/>, and collects what it calls out.</summary>
+    private sealed class BoardTitles(ImportLabels labels, ICollection<ImportCallout> callouts)
+    {
+        private static bool isType(EmlangElementKind kind) => kind is EmlangElementKind.Command or EmlangElementKind.Event or EmlangElementKind.View;
+
+        /// <summary>The code type a title stands for, or null when it is to be inferred as before.</summary>
+        private string? typeOf(string title) => labels.Type(title, PascalName, callouts);
+
+        private string name(string title) => typeOf(title) ?? title;
+
+        public EmlangStep Step(EmlangStep step)
+        {
+            var stream = step.Stream is { Length: > 0 } s ? name(s) : step.Stream;
+            if (!isType(step.Kind)) return stream == step.Stream ? step : step with { Stream = stream };
+
+            var type = typeOf(step.Label);
+            return step with
+            {
+                Label = type ?? step.Label,
+                Stream = stream,
+                Props = Props(type, step.Props),
+                Values = values(type, step.Values),
+                Identities = members(type, step.Identities),
+                Generated = members(type, step.Generated),
+                TagFields = members(type, step.TagFields),
+                Fields = step.Fields.Select(x => field(type, x)).ToList(),
+            };
+        }
+
+        public EmlangTest Test(EmlangTest test)
+        {
+            // The scenario as the reader stated it, resolved the same way, so the specification body and the
+            // element-naming shape agree
+            var model = Scenario(test.Model);
+            return new EmlangTest(test.Name, test.Given.Select(reference).ToList(), test.When.Select(reference).ToList(),
+                test.Then.Select(reference).ToList()) { Model = model };
+        }
+
+        private EmlangRef reference(EmlangRef reference)
+        {
+            if (!isType(reference.Kind)) return reference;
+
+            var type = typeOf(reference.Label);
+            return reference with
+            {
+                Label = type ?? reference.Label,
+                Props = Props(type, reference.Props),
+                Values = values(type, reference.Values),
+            };
+        }
+
+        public Scenarios.ScenarioModel Scenario(Scenarios.ScenarioModel model) => model with
+        {
+            GivenEvents = model.GivenEvents.Select(x => x with
+            {
+                Event = name(x.Event),
+                Values = Props(typeOf(x.Event), x.Values),
+                Stream = x.Stream is { Length: > 0 } stream ? name(stream) : x.Stream,
+            }).ToList(),
+            Context = model.Context.Select(x => x with
+            {
+                ReadModel = name(x.ReadModel),
+                Values = Props(typeOf(x.ReadModel), x.Values),
+                Rows = x.Rows?.Select(row => Props(typeOf(x.ReadModel), row)).ToList(),
+            }).ToList(),
+            Act = model.Act switch
+            {
+                Scenarios.MessageReceived m => m with { Message = name(m.Message), Values = Props(typeOf(m.Message), m.Values) },
+                Scenarios.MessagePublished m => m with { Message = name(m.Message), Values = Props(typeOf(m.Message), m.Values) },
+                Scenarios.HttpRequest { Body: { } body } h => h with { Body = name(body), Values = Props(typeOf(body), h.Values) },
+                Scenarios.ReadModelQueried q => q with { ReadModel = name(q.ReadModel) },
+                Scenarios.ForeignEventReceived f => f with { Event = name(f.Event), Values = Props(typeOf(f.Event), f.Values) },
+                var other => other,
+            },
+            Outcomes = model.Outcomes.Select(outcome).ToList(),
+        };
+
+        private Scenarios.ScenarioOutcome outcome(Scenarios.ScenarioOutcome outcome) => outcome switch
+        {
+            Scenarios.EventEmitted e => e with
+            {
+                Event = name(e.Event),
+                Values = Props(typeOf(e.Event), e.Values),
+                Stream = e.Stream is { Length: > 0 } stream ? name(stream) : e.Stream,
+                IgnoredMembers = members(typeOf(e.Event), e.IgnoredMembers),
+            },
+            Scenarios.ReadModelOutcome r => r with
+            {
+                ReadModel = name(r.ReadModel),
+                Values = Props(typeOf(r.ReadModel), r.Values),
+                Rows = r.Rows.Select(row => Props(typeOf(r.ReadModel), row)).ToList(),
+            },
+            Scenarios.MessageCaused m => m with { Message = name(m.Message), Values = Props(typeOf(m.Message), m.Values) },
+            _ => outcome,
+        };
+
+        /// <summary>The member of <paramref name="type"/> a field title stands for, else the title.</summary>
+        private string member(string? type, string title)
+            => type is null ? title : labels.Field(type, title, PascalName, callouts) ?? title;
+
+        private IReadOnlyList<string> members(string? type, IReadOnlyList<string> titles)
+            => type is null || titles.Count == 0 ? titles : titles.Select(x => member(type, x)).ToList();
+
+        /// <summary>Field titles to members, and each value an enum member's label to that member.</summary>
+        public IReadOnlyDictionary<string, string> Props(string? type, IReadOnlyDictionary<string, string> props)
+        {
+            if (type is null || props.Count == 0) return props;
+
+            var resolved = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (key, value) in props)
+            {
+                var field = member(type, key);
+                resolved[field] = labels.Value(type, field, value, callouts) ?? value;
+            }
+
+            return resolved;
+        }
+
+        private IReadOnlyDictionary<string, object?> values(string? type, IReadOnlyDictionary<string, object?> values)
+        {
+            if (type is null || values.Count == 0) return values;
+
+            var resolved = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (var (key, value) in values)
+            {
+                var field = member(type, key);
+                resolved[field] = value is string text ? labels.Value(type, field, text, callouts) ?? text : value;
+            }
+
+            return resolved;
+        }
+
+        private EmlangField field(string? type, EmlangField field)
+        {
+            var schema = field.Schema is { Length: > 0 } s ? typeOf(s) : null;
+            return field with
+            {
+                Name = member(type, field.Name),
+                Schema = schema ?? field.Schema,
+                Subfields = field.Subfields.Select(x => this.field(schema, x)).ToList(),
+            };
+        }
     }
 
     /// <summary>
