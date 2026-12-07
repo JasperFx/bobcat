@@ -7,7 +7,7 @@ import MissingRun from '@/components/MissingRun.vue'
 import Breadcrumbs from '@/components/Breadcrumbs.vue'
 import { ensureRunEvents } from '@/messages/hydrate'
 import { useRunsStore } from '@/stores/runs-store'
-import { sliceFor, useEventModelStore } from '@/stores/event-model-store'
+import { sliceFor, sliceLinkTooltip, sliceTitleOf, useEventModelStore } from '@/stores/event-model-store'
 import { sliceHref } from '@/lib/specLinks'
 import { placeCrumb, runCrumb, runsCrumb, scenarioCrumb, suiteCrumb, type Crumb } from '@/lib/crumbs'
 import { parentAnchorOf, parentLabelOf } from '@/lib/runTree'
@@ -70,8 +70,14 @@ const verdictType = computed<'success' | 'danger' | 'warning' | 'info'>(() => {
           {{ scenario.outcome ?? scenario.status }}
         </el-tag>
         <el-tag v-if="scenario.attempt > 1" size="small" type="warning">attempt {{ scenario.attempt }}</el-tag>
-        <router-link v-if="slice" :to="sliceHref(slice.name, uid, runId)" class="bm-slice-link" data-testid="slice-link">
-          slice {{ slice.name }}
+        <router-link
+          v-if="slice"
+          :to="sliceHref(slice.name, uid, runId)"
+          :title="sliceLinkTooltip(slice)"
+          class="bm-slice-link"
+          data-testid="slice-link"
+        >
+          slice {{ sliceTitleOf(slice) }}
         </router-link>
       </h2>
       <!-- stoat#78: run it again, or its whole feature, on a resident runner. -->

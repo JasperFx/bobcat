@@ -22,12 +22,15 @@ import {
   exampleMapOf,
   inferredHintsOf,
   isSplitCandidate,
+  labelsOf,
   openQuestionsOf,
   questionsFor,
   ruleHotspotsOf,
   ruleVerdictOf,
   scheduleLabel,
+  sliceLabelOf,
   stepsOf,
+  typeLabel,
   viewportFromQuery,
   viewportToQuery,
   type EventModelElement,
@@ -220,6 +223,32 @@ interface BoundSpec {
   rule: string | null
 }
 
+// ---------------------------------------------------------------- labels (event-model labels, 0.22.0)
+//
+// `[EventModelLabel]` in JasperFx: the code in English, the model in the domain's own language. The canvas draws the
+// labels itself; the drawer shows them where it showed a name, with the code name within reach. Joins, links and keys
+// stay on names.
+
+/** The model's labels by the short names a specification body writes, for the drawer's example lines. */
+const modelLabels = computed(() => labelsOf(model.descriptor))
+
+/** The drawer's title: the slice's label, else its name. */
+const drilledTitle = computed(() => (drilled.value ? sliceLabelOf(drilled.value) : undefined))
+
+/** The slice's code name, shown under a title that is a label; null when the title is the name. */
+const drilledCodeName = computed(() =>
+  drilled.value && drilledTitle.value !== drilled.value.name ? drilled.value.name : null
+)
+
+/**
+ * A type a specification touched, as the drawer names it: the label of the same type on one of the slice's cards,
+ * else its name. Matched by full name, so a touched type the model does not declare is never given another's label.
+ */
+function touchedLabel(touched: { name: string; fullName: string }): string {
+  const card = (drilled.value?.elements ?? []).find((e) => e.type?.fullName === touched.fullName)
+  return card?.type ? typeLabel(card.type) : touched.name
+}
+
 const boundSpecs = computed<BoundSpec[]>(() =>
   (drilled.value?.specifications ?? []).map((spec) => {
     const scenario = evidenceRun.value?.scenarios[spec.identity]
@@ -227,7 +256,8 @@ const boundSpecs = computed<BoundSpec[]>(() =>
       identity: spec.identity,
       scenario,
       undeclared: drilled.value ? undeclaredTouches(drilled.value, scenario) : [],
-      example: stepsOf(spec.body),
+      // The canvas's examples strip writes the same lines through the same labels
+      example: stepsOf(spec.body, modelLabels.value),
       rule: claimedRuleOf(spec)
     }
   })
@@ -495,8 +525,8 @@ onBeforeUnmount(dropHeldViewport)
     />
 
     <!-- Keyed by name, so switching models starts the canvas afresh rather than at the last one's viewport.
-         No `slice-label` (0.17.0): this canvas draws one application's model at a time, so a slice's name is
-         already what its header should say. -->
+         No `slice-label` (0.17.0): this canvas draws one application's model at a time, so the header the renderer
+         chooses (the producer's label, else the slice's name, 0.22.0) is already what it should say. -->
     <EventModelView
       v-else-if="model.descriptor"
       :key="model.descriptor.name"
@@ -523,11 +553,15 @@ onBeforeUnmount(dropHeldViewport)
 
     <el-drawer
       :model-value="drilled !== null"
-      :title="drilled?.name"
+      :title="drilledTitle"
       size="40%"
       @close="closeDrill"
     >
       <div v-if="drilled" data-testid="slice-drilldown">
+        <!-- Event model labels: under a title in the domain's language, the name the code and the links use. -->
+        <p v-if="drilledCodeName" class="bm-em-code-name">
+          <code data-testid="slice-code-name">{{ drilledCodeName }}</code>
+        </p>
         <!-- jasperfx#1003: a Query slice is a read in its own right, and says what it may not do. -->
         <div class="bm-em-pattern">
           <el-tag size="small" type="info" :data-pattern="drilled.pattern ?? undefined" data-testid="slice-pattern">
@@ -571,13 +605,14 @@ onBeforeUnmount(dropHeldViewport)
               :data-kind="read.kind"
               data-testid="boundary-read"
             >
-              reads {{ read.kind === 'Model' ? 'model' : 'projection' }} <strong>{{ read.type.name }}</strong> by
+              reads {{ read.kind === 'Model' ? 'model' : 'projection' }}
+              <strong :title="read.type.fullName ?? undefined">{{ typeLabel(read.type) }}</strong> by
               <code>{{ read.tag }}</code>
               <template v-if="read.member"> from <code>{{ read.member }}</code></template>
             </li>
           </ul>
           <p v-if="boundary.untagged.length > 0" class="bm-em-untagged" data-testid="boundary-untagged">
-            outside the boundary: {{ boundary.untagged.map((t) => t.name).join(', ') }}
+            outside the boundary: {{ boundary.untagged.map((t) => typeLabel(t)).join(', ') }}
           </p>
         </div>
 
@@ -724,7 +759,7 @@ onBeforeUnmount(dropHeldViewport)
               :title="touched.fullName"
               class="bm-em-touched-tag"
             >
-              {{ touched.name }}
+              {{ touchedLabel(touched) }}
             </el-tag>
             <span
               v-if="bound.undeclared.length > 0"
@@ -758,6 +793,13 @@ onBeforeUnmount(dropHeldViewport)
   margin: 0 0 12px;
   font-size: 13px;
   opacity: 0.85;
+}
+
+/* Event model labels: the slice's code name under a title in the domain's language. */
+.bm-em-code-name {
+  margin: -4px 0 10px;
+  font-size: 12px;
+  opacity: 0.7;
 }
 
 .bm-em-structure {

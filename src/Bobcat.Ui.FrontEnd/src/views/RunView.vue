@@ -20,7 +20,7 @@ import { formatAbsolute, formatDuration, formatRelative, useNow } from '@/compos
 import { ensureRunEvents } from '@/messages/hydrate'
 import { commandForRun, describeCommand, rebuiltSince } from '@/lib/runners'
 import { commandLineOf, plannedHintOf } from '@/lib/liveProgress'
-import { sliceFor, useEventModelStore } from '@/stores/event-model-store'
+import { sliceFor, sliceLinkTooltip, sliceTitleOf, useEventModelStore } from '@/stores/event-model-store'
 import { sliceHref, specHref } from '@/lib/specLinks'
 import { runCrumb, runsCrumb, suiteCrumb, unzoomedRunCrumb, zoomCrumb } from '@/lib/crumbs'
 import {
@@ -667,11 +667,12 @@ function durationOf(scenario: ScenarioState): string | null {
                 <router-link
                   v-if="sliceOf(node.uid)"
                   :to="sliceHref(sliceOf(node.uid)!.name, node.uid, run.runId)"
+                  :title="sliceLinkTooltip(sliceOf(node.uid)!)"
                   class="bm-slice-link"
                   data-testid="slice-link"
                   @click.stop
                 >
-                  slice {{ sliceOf(node.uid)!.name }}
+                  slice {{ sliceTitleOf(sliceOf(node.uid)!) }}
                 </router-link>
                 <span v-if="durationOf(scenario)" class="bm-scenario-duration">{{ durationOf(scenario) }}</span>
               </summary>
