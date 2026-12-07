@@ -399,6 +399,8 @@ public sealed class EventModelStore
     /// Event Model labels count newest push first. Both halves read a type's <c>[EventModelLabel]</c> from the
     /// same code, so two different labels mean one half was built before the label changed. The slices still
     /// fold in the order the sources first arrived, so the canvas keeps its layout whichever half pushed last.
+    /// For halves stored before push times were recorded, <c>PushedAt</c> is the file time, so the order is
+    /// approximate after a restart.
     /// </para>
     /// </remarks>
     public string? Read(string? name)
