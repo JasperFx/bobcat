@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Bobcat.Runtime;
 
 namespace Bobcat.Supervisor;
 
@@ -227,6 +228,17 @@ internal sealed class ServerModeListener : IDisposable
     public void Dispose() => _listener.Stop();
 }
 
-/// <summary>The worker answered, but not with something the supervisor can act on.</summary>
-public sealed class WorkerProtocolException(string message)
-    : Exception($"The worker returned a protocol error: {message}");
+/// <summary>
+/// The worker answered, but not with something the supervisor can act on. The message ends with a line linking to
+/// its page in the error reference (bobcat#931).
+/// </summary>
+public sealed class WorkerProtocolException : Exception
+{
+    public WorkerProtocolException(string message) : base($"The worker returned a protocol error: {message}")
+    {
+        HelpLink = BobcatErrorReference.For("worker-protocol-exception");
+    }
+
+    /// <summary>The message, with a last line linking to this exception's page in the error reference (bobcat#931).</summary>
+    public override string Message => BobcatErrorReference.AppendTo(base.Message, HelpLink);
+}

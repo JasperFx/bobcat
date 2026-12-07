@@ -18,7 +18,8 @@ public class TUnitHaltTests
 
         run.Console.ShouldContain("the app did not start");
         run.Published["Halt after a fixture/a later scenario"]
-            .ShouldBe("Environment lost: the app did not start (this scenario did not run)", run.Console);
+            .ShouldBe("Environment lost: the app did not start (this scenario did not run) "
+            + "See https://bobcat.jasperfx.net/errors/spec-environment-lost-exception", run.Console);
     }
 
     [TUnitHostedFact]
@@ -29,7 +30,8 @@ public class TUnitHaltTests
         run.Published["Halt after a scenario/loses the database"]
             .ShouldBe("Bobcat.Engine.SpecCatastrophicException: the database is gone", run.Console);
         run.Published["Halt after a scenario/a later scenario"].ShouldBe(
-            "Environment lost in Halt after a scenario/loses the database: the database is gone (this scenario did not run)",
+            "Environment lost in Halt after a scenario/loses the database: the database is gone (this scenario did not run) "
+            + "See https://bobcat.jasperfx.net/errors/spec-environment-lost-exception",
             run.Console);
         run.ExitCode.ShouldNotBe(0, run.Console);
     }

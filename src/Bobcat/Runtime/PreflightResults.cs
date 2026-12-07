@@ -47,11 +47,21 @@ public sealed record PreflightFailure(string Description, Exception Exception);
 
 /// <summary>
 /// Thrown by <see cref="PreflightResults.Assert"/>: one exception for the whole preflight, listing every
-/// failed check in its message and carrying each one's exception as an inner exception.
+/// failed check in its message and carrying each one's exception as an inner exception. The message ends with
+/// a line linking to its page in the error reference (bobcat#931).
 /// </summary>
-public sealed class PreflightException(PreflightResults results)
-    : AggregateException(results.ToString(), results.Failures.Select(x => x.Exception))
+public sealed class PreflightException : AggregateException
 {
+    public PreflightException(PreflightResults results)
+        : base(results.ToString(), results.Failures.Select(x => x.Exception))
+    {
+        Results = results;
+        HelpLink = BobcatErrorReference.For("preflight-exception");
+    }
+
     /// <summary>The results that failed.</summary>
-    public PreflightResults Results { get; } = results;
+    public PreflightResults Results { get; }
+
+    /// <summary>The message, with a last line linking to this exception's page in the error reference (bobcat#931).</summary>
+    public override string Message => BobcatErrorReference.AppendTo(base.Message, HelpLink);
 }

@@ -17,16 +17,10 @@ internal static class DiagnosticLinks
     public static string For(string id) => DocsPage + "#" + id.ToLowerInvariant();
 
     /// <summary><c>See {link}</c> for <paramref name="id"/>.</summary>
-    public static string SeeLine(string id) => "See " + For(id);
+    public static string SeeLine(string id) => BobcatErrorReference.SeeLine(For(id));
 
     /// <summary>
     /// <paramref name="message"/> with <see cref="SeeLine"/> as its last line, unless it already ends with it.
     /// </summary>
-    public static string AppendTo(string message, string id)
-    {
-        var line = SeeLine(id);
-        if (message.EndsWith(line, StringComparison.Ordinal)) return message;
-
-        return message.Length == 0 ? line : message.TrimEnd() + Environment.NewLine + line;
-    }
+    public static string AppendTo(string message, string id) => BobcatErrorReference.AppendTo(message, For(id));
 }

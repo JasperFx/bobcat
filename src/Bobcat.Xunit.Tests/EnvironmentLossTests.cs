@@ -223,7 +223,8 @@ public class EnvironmentLossTests
 
         // Everything after it fails without running, naming the startup failure.
         run.Published["a later scenario"]
-            .ShouldBe("Environment lost: the app did not start (this scenario did not run)", run.Console);
+            .ShouldBe("Environment lost: the app did not start (this scenario did not run) "
+            + "See https://bobcat.jasperfx.net/errors/spec-environment-lost-exception", run.Console);
         run.Published["another later scenario"].ShouldStartWith("Environment lost: the app did not start");
         run.Console.ShouldContain($"failed {typeof(FixtureLoss2_RunsAfterwards).FullName}.a_later_scenario");
         run.Console.ShouldContain($"failed {typeof(FixtureLoss2_RunsAfterwards).FullName}.another_later_scenario");
@@ -236,7 +237,8 @@ public class EnvironmentLossTests
 
         run.Console.ShouldContain("the host did not start");
         run.Published["a later scenario"]
-            .ShouldBe("Environment lost: the host did not start (this scenario did not run)", run.Console);
+            .ShouldBe("Environment lost: the host did not start (this scenario did not run) "
+            + "See https://bobcat.jasperfx.net/errors/spec-environment-lost-exception", run.Console);
         run.Console.ShouldContain($"failed {typeof(LifetimeLoss2_RunsAfterwards).FullName}.a_later_scenario");
     }
 
@@ -250,7 +252,8 @@ public class EnvironmentLossTests
             .ShouldBe("Bobcat.Engine.SpecCatastrophicException: the database is gone", run.Console);
 
         run.Published["a later scenario"].ShouldBe(
-            "Environment lost in Halt after a scenario/loses the database: the database is gone (this scenario did not run)",
+            "Environment lost in Halt after a scenario/loses the database: the database is gone (this scenario did not run) "
+            + "See https://bobcat.jasperfx.net/errors/spec-environment-lost-exception",
             run.Console);
         run.Console.ShouldContain($"failed {typeof(ScenarioLoss2_RunsAfterwards).FullName}.a_later_scenario");
     }
@@ -268,7 +271,8 @@ public class EnvironmentLossTests
         run.Console.ShouldContain($"failed {typeof(AcceptanceLoss1_LosesTheDatabase).FullName}.loses_the_database");
 
         run.Published["a later scenario"].ShouldBe(
-            "Environment lost in Halt in acceptance/loses the database: the database is gone (this scenario did not run)",
+            "Environment lost in Halt in acceptance/loses the database: the database is gone (this scenario did not run) "
+            + "See https://bobcat.jasperfx.net/errors/spec-environment-lost-exception",
             run.Console);
         run.Console.ShouldContain($"failed {typeof(AcceptanceLoss2_RunsAfterwards).FullName}.a_later_scenario");
         run.Console.ShouldNotContain(SpecLifecycle.SkipReasonPrefix);
