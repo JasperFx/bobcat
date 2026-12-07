@@ -8,7 +8,7 @@
     that ships as a NuGet opts in with <IsPackable>true</IsPackable>.
   -->
   <PropertyGroup>
-    <Version>1.3.4</Version>
+    <Version>1.3.5</Version>
 
     <Authors>Jeremy D. Miller</Authors>
     <Company>JasperFx Software</Company>
