@@ -243,6 +243,20 @@ export function sliceFor(
 }
 
 /**
+ * A slice as a link to it reads (event-model labels): its label in the domain's language, else its name. The link
+ * itself still goes by the name. The renderer's `sliceLabelOf` says the same; it is not imported because the run and
+ * spec pages would then load the renderer, which only the lazily loaded canvas page should.
+ */
+export function sliceTitleOf(slice: EventModelSliceDescriptor): string {
+  return slice.label && slice.label.trim().length > 0 ? slice.label : slice.name
+}
+
+/** A slice link's tooltip: the slice's name when the link reads its label, else nothing. */
+export function sliceLinkTooltip(slice: EventModelSliceDescriptor): string | undefined {
+  return sliceTitleOf(slice) === slice.name ? undefined : slice.name
+}
+
+/**
  * What each slice pattern means, for the drill-down's pattern tag. A `Record` over the package's own
  * `SlicePattern` union, so the next pattern the renderer learns fails the type check here until it
  * has a label, rather than rendering blank. `Query` (jasperfx#1003) is the Critter Stack's addition:

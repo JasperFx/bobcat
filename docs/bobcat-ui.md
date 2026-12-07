@@ -388,6 +388,17 @@ it; an application declares the rest with JasperFx 3.17's fluent verbs (`Tag`, `
   producers write them too: a projected specification [claims a rule](marker-steps.md#rule) with `Rule = "…"`,
   `import-event-model` carries the rules a dcb.events or ESDM model states, and it marks every hint it guessed
   [`.Inferred()`](bobcat-tool.md#reimport-inferred).
+- **Labels in the domain language.** An application written in English for people who read another
+  language puts `[EventModelLabel("…")]` on its types, members and record parameters (see
+  [Labels in the Domain Language](https://shared-libs.jasperfx.net/event-modeling/declaring#labels-in-the-domain-language)).
+  The canvas then shows the labels on the cards, in the header of a slice named after a labelled type, in
+  the Fields panel, on the stream rows and in the Consistency boundary panel, and the example lines name
+  events, read models and values by them. A card's tooltip gives the code name. Slice names, links and run
+  outcomes still join on the code's names, so a label changes only what people read. The application's push
+  and the specifications' push read the labels from the same attributes, so they differ only when one of them
+  was built before a label changed. Then the newest push decides the label, the slices keep their places, and
+  every slice holding the type wears a ≠ on its header with both labels on the tooltip until the other half is
+  pushed again.
 
 Click a slice and the drawer lists the specifications bound to it, each with its example in the same
 given / when / then lines the canvas draws, its outcome in the selected run and the types it touched,
@@ -398,6 +409,9 @@ specification names the rule it claims.
 A specification that refused the command for a reason the slice does not declare says so under that
 specification. On the canvas, a card whose type a bound specification touched in the selected run wears
 a small ✓, with the specifications that touched it on its tooltip.
+For a labelled slice the drawer's title is the label, with the slice's code name under it, and the reads,
+the examples and the touched types go by their labels as on the canvas. A link to the slice from a run or a
+specification page shows the label too, with the code name on its tooltip.
 
 A model from a producer below JasperFx.Events 3.17 carries none of these members and draws exactly as it
 did before.

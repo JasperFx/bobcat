@@ -395,6 +395,11 @@ public sealed class EventModelStore
     /// ⚠️ Only sources whose descriptor carries the model's name are merged. Two producers pushing
     /// DIFFERENT model names are two models, not two halves of one, and folding them would invent a
     /// model nobody wrote.
+    /// <para>
+    /// Event Model labels count newest push first. Both halves read a type's <c>[EventModelLabel]</c> from the
+    /// same code, so two different labels mean one half was built before the label changed. The slices still
+    /// fold in the order the sources first arrived, so the canvas keeps its layout whichever half pushed last.
+    /// </para>
     /// </remarks>
     public string? Read(string? name)
     {
@@ -404,7 +409,10 @@ public sealed class EventModelStore
             if (name is null || !_models.TryGetValue(name, out var sources) || sources.Count == 0) return null;
 
             var parts = sources.Values.Select(c => c.Descriptor).ToArray();
-            var merged = parts.Length == 1 ? parts[0] : EventModelDescriptor.Merge(name, parts);
+            var merged = parts.Length == 1
+                ? parts[0]
+                : EventModelDescriptor.MergeWithLabelOrder(name, parts,
+                    sources.Values.OrderByDescending(c => c.PushedAt).Select(c => c.Descriptor));
             return JsonSerializer.Serialize(merged, Wire);
         }
     }
