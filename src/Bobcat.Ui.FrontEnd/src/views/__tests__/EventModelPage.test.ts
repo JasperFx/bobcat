@@ -378,6 +378,35 @@ describe('EventModelPage — viewport in the URL (#296)', () => {
     expect(router.currentRoute.value.query.focus).toBeUndefined()
   })
 
+  it('keeps the behaviour view in the URL, and takes it out again for the implementation view', async () => {
+    seedStores()
+    const wrapper = await mountPage()
+    const toggle = () => wrapper.find('[data-testid="implementation-toggle"]')
+
+    // The page starts in the implementation view, the canvas as it always was, and says nothing about it.
+    expect(toggle().text()).toBe('Hide implementation')
+    await settleUrl()
+    expect(router.currentRoute.value.query.view).toBeUndefined()
+
+    await toggle().trigger('click')
+    await settleUrl()
+    expect(toggle().text()).toBe('Show implementation')
+    expect(router.currentRoute.value.query.view).toBe('behaviour')
+
+    await toggle().trigger('click')
+    await settleUrl()
+    expect(router.currentRoute.value.query.view).toBeUndefined()
+  })
+
+  it('opens a link to the behaviour view in the behaviour view', async () => {
+    seedStores()
+    const wrapper = await mountPage({ view: 'behaviour' })
+    await settleUrl()
+
+    expect(wrapper.find('[data-testid="implementation-toggle"]').text()).toBe('Show implementation')
+    expect(router.currentRoute.value.query.view).toBe('behaviour')
+  })
+
   it('replaces rather than pushes, so Back does not walk every notch of a zoom', async () => {
     seedStores()
     const wrapper = await mountPage()
@@ -559,6 +588,20 @@ describe('EventModelPage — which model, and where it came from (#799)', () => 
     expect(fetch).toHaveBeenCalledWith('/api/event-model?name=CritterCrush')
     expect(wrapper.find('[data-slice="CritterCrushSlice"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="event-model-crumbs"]').exists()).toBe(false)
+  })
+
+  it('keeps the behaviour view across a model switch: it is how the reader reads, not where they were', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    stubConsole()
+    const wrapper = await mountPage({ view: 'behaviour', z: '0.5' })
+    await flushPromises()
+
+    modelSwitcher(wrapper)!.vm.$emit('update:modelValue', 'CritterCrush')
+    await flushPromises()
+    await runOutUrlCooldown()
+
+    expect(router.currentRoute.value.query).toEqual({ model: 'CritterCrush', ...freshViewport, view: 'behaviour' })
+    expect(wrapper.find('[data-testid="implementation-toggle"]').text()).toBe('Show implementation')
   })
 
   it('a URL write held from the model being left never lands on the next one (#925)', async () => {

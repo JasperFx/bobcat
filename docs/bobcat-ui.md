@@ -362,7 +362,7 @@ it; an application declares the rest with JasperFx 3.17's fluent verbs (`Tag`, `
   tagged with as chips. Select the slice and a **Consistency boundary** panel appears under the canvas,
   in the dcb.events shape: each read (a model or a projection, by which tag, from which command member),
   the events it folds, the resulting query, the projections declared outside the boundary, and the ways
-  the command refuses.
+  the command refuses. All of it is implementation, so the behaviour view (see Reading it) leaves it out.
 - **Who, when and through what.** The trigger card badges the slice's actor, and the filter bar offers
   one chip per actor. A scheduled automation's header says its cadence (`every 5m`, `cron 0 9 * * MON`).
   A named screen is a card of its own in the wireframe lane. A description, of a slice or of an element,
@@ -510,6 +510,14 @@ half back.
   called out.
 - **Find a slice** by name, filter to a chapter, to slices with or without a spec, or to hotspots, and
   zoom, fit or focus.
+- **Implementation or behaviour.** The canvas opens in the implementation view, everything the code
+  does: handlers, aggregates, messages and projections, and the tags and boundary of a slice that
+  decides inside a Dynamic Consistency Boundary. Click **Hide implementation** in the toolbar for the
+  behaviour view, the board a domain expert reads: screens, commands, events and read models. The
+  arrows still join them past the hidden cards: a command points at its event, an event at the read
+  model its projection feeds, and a query's read model at the trigger that asks for it. **Show
+  implementation** brings the cards back. The behaviour view goes into the URL as `?view=behaviour`, so
+  a reload or a pasted link opens it again, and it stays on when you switch models.
 
 The links go both ways: a scenario bound to a slice links to that slice on the canvas, opened on that
 specification and coloured from that run.
