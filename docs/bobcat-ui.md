@@ -509,7 +509,8 @@ half back.
   its rendered page, and the types the scenario actually touched, with any the model does not declare
   called out.
 - **Find a slice** by name, filter to a chapter, to slices with or without a spec, or to hotspots, and
-  zoom, fit or focus.
+  zoom, fit or focus. The filter chips come in labelled rows: **Domain** (A to Z), **Chapter** and
+  **Actor** (in the order of the board), and **Show** (no spec, has spec, hotspots).
 - **Implementation or behaviour.** The canvas opens in the implementation view, everything the code
   does: handlers, aggregates, messages and projections, and the tags and boundary of a slice that
   decides inside a Dynamic Consistency Boundary. Click **Hide implementation** in the toolbar for the
