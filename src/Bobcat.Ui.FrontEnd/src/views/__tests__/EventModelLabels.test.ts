@@ -181,7 +181,8 @@ describe('the drawer in the domain language (event-model labels)', () => {
     expect(steps[0]!.text()).toContain('Kurs belegen { Kurs: c-1, Studierende: s-9 } received')
     expect(steps[1]!.text()).toContain('Kurs belegt')
 
-    expect(wrapper.find('[data-testid="slice-examples"]').text()).toContain('Kurs belegen')
+    // The canvas's example carries its lines on its tooltip (a pill since renderer 0.24.0, a block before).
+    expect(wrapper.find(`[data-testid="slice-examples"] [data-spec="${UID}"]`).attributes('title')).toContain('Kurs belegen')
   })
 
   it('shows a touched type the slice labels by its label, with its full name on hover', async () => {

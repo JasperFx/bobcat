@@ -744,11 +744,12 @@ describe('EventModelPage — what the slice says of itself (0.18.0)', () => {
     expect(steps[1]!.text()).toContain('SubscribeStudent')
     expect(steps[2]!.text()).toContain('Course is archived')
 
-    // And the canvas draws the same example in its strip under the lanes (0.19.0), which is why the pin moved.
+    // And the canvas draws the same example in its strip under the lanes (0.19.0), which is why the pin moved: its
+    // name in the strip, its lines on its tooltip (a pill since renderer 0.24.0, a block before).
     const strip = wrapper.find('[data-testid="slice-examples"]')
     expect(strip.exists()).toBe(true)
     expect(strip.text()).toContain('an archived course refuses')
-    expect(strip.text()).toContain('Course is archived')
+    expect(strip.find('[data-spec="Subscribing/an archived course refuses"]').attributes('title')).toContain('Course is archived')
   })
 
   it("the model's questions about the slice's fields are listed", async () => {
