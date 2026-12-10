@@ -403,6 +403,9 @@ function writeViewport(viewport: ViewportState) {
   // here instead — otherwise clearing a focus would leave its crumb in the URL for ever.
   if (!viewport.focus) delete (query as Record<string, unknown>).focus
   if (!viewport.selection) delete (query as Record<string, unknown>).sel
+  // The package writes `view=behaviour` for the behaviour view and nothing for the implementation view,
+  // this page's default, so showing the implementation again clears the key the same way.
+  if (viewport.technicalDetail !== false) delete (query as Record<string, unknown>).view
 
   // `replace`, never `push`: a wheel zoom is not a navigation, and pushing one would make Back
   // walk the reader through every notch of it.

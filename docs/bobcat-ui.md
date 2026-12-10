@@ -362,7 +362,7 @@ it; an application declares the rest with JasperFx 3.17's fluent verbs (`Tag`, `
   tagged with as chips. Select the slice and a **Consistency boundary** panel appears under the canvas,
   in the dcb.events shape: each read (a model or a projection, by which tag, from which command member),
   the events it folds, the resulting query, the projections declared outside the boundary, and the ways
-  the command refuses.
+  the command refuses. All of it is implementation, so the behaviour view (see Reading it) leaves it out.
 - **Who, when and through what.** The trigger card badges the slice's actor, and the filter bar offers
   one chip per actor. A scheduled automation's header says its cadence (`every 5m`, `cron 0 9 * * MON`).
   A named screen is a card of its own in the wireframe lane. A description, of a slice or of an element,
@@ -374,10 +374,12 @@ it; an application declares the rest with JasperFx 3.17's fluent verbs (`Tag`, `
   of those questions.
 - **Examples.** When a bound specification carries the example it states (on JasperFx 3.18, `import-event-model`
   writes the board's examples and the generator carries each projected spec's), the canvas adds a strip under the
-  lanes and every such slice fills its part of it: one block per specification, the scenario name over
-  its given / when / then lines with the values inline. The strip scrolls rather than grows. A pending
-  example is written muted. The verdict badge is untouched: an example says what the specification
-  states, never how it ran.
+  lanes and every such slice fills its part of it: one pill per specification, with the scenario name and a
+  dot for its outcome in the selected run (green passed, red failed, an amber ring not run, a grey ring with no
+  run). The pill's tooltip gives its given / when / then lines with the values inline; click the pill and the
+  example opens in a panel under the canvas, its lines uncut, until you click the pill again, its × or press
+  Esc. Opening an example does not open the drawer. The strip scrolls rather than grows. A pending example is
+  written muted. The slice's own verdict badge is unchanged.
 - **Rules, questions and guesses.** On JasperFx 3.19 an application's `EventModelDefinition` can give a
   slice Example Mapping rules (`.Rule("…")`) and questions (`.Question("…")`), and mark a hint it guessed with
   `.Inferred()`. The examples strip then lists each rule over the specifications that claim it, marks a rule
@@ -401,7 +403,7 @@ it; an application declares the rest with JasperFx 3.17's fluent verbs (`Tag`, `
   pushed again.
 
 Click a slice and the drawer lists the specifications bound to it, each with its example in the same
-given / when / then lines the canvas draws, its outcome in the selected run and the types it touched,
+given / when / then lines the canvas's example panel shows, its outcome in the selected run and the types it touched,
 and puts the same facts beside them: the slice's description,
 its actor, schedule and screen, the reads inside its boundary, the reasons it declares it refuses, its
 rules with where each stands in the selected run, its open questions, and the hints marked as guesses. Each
@@ -509,7 +511,16 @@ half back.
   its rendered page, and the types the scenario actually touched, with any the model does not declare
   called out.
 - **Find a slice** by name, filter to a chapter, to slices with or without a spec, or to hotspots, and
-  zoom, fit or focus.
+  zoom, fit or focus. The filter chips come in labelled rows: **Domain** (A to Z), **Chapter** and
+  **Actor** (in the order of the board), and **Show** (no spec, has spec, hotspots).
+- **Implementation or behaviour.** The canvas opens in the implementation view, everything the code
+  does: handlers, aggregates, messages and projections, and the tags and boundary of a slice that
+  decides inside a Dynamic Consistency Boundary. Click **Hide implementation** in the toolbar for the
+  behaviour view, the board a domain expert reads: screens, commands, events and read models. The
+  arrows still join them past the hidden cards: a command points at its event, an event at the read
+  model its projection feeds, and a query's read model at the trigger that asks for it. **Show
+  implementation** brings the cards back. The behaviour view goes into the URL as `?view=behaviour`, so
+  a reload or a pasted link opens it again, and it stays on when you switch models.
 
 The links go both ways: a scenario bound to a slice links to that slice on the canvas, opened on that
 specification and coloured from that run.
