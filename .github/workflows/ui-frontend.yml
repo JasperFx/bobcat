@@ -21,12 +21,23 @@ on:
       - 'src/Bobcat/Rendering/**'
       - 'build/**'
       - '.github/workflows/ui-frontend.yml'
+  pull_request:
+    paths:
+      - 'src/Bobcat.Ui.FrontEnd/**'
+      - 'src/Bobcat.Ui/Contracts/**'
+      # The results file's records: the HTML results page's types are generated from its schema.
+      - 'src/Bobcat/Rendering/**'
+      - 'build/**'
+      - '.github/workflows/ui-frontend.yml'
 
 env:
   CI: true
 
 jobs:
   frontend-unit:
+    # A pull request from a fork runs here (its pushes land in the fork, bobcat#940); a branch in this
+    # repository is already checked by its push, so its pull request does not run the job twice.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     defaults:
       run:
