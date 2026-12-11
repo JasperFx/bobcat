@@ -51,6 +51,7 @@ consuming Bobcat in another repo never sees this file or the source; the skill i
 ./build.sh Docker CI                # start compose services, then exactly what tests.yml runs
 ./build.sh Pack                     # packages to artifacts/packages (never touches artifacts/local-feed)
 ./build.sh UiSmoke                  # what ui-smoke.yml runs: pack the tool with its UI, smoke `bobcat ui` (needs Node; BOBCAT_UI_SMOKE_SKIP_BROWSER=1 skips Chromium)
+build/screenshots/shoot.sh          # retake the docs' screenshots of the UI from an isolated, seeded `bobcat ui` (build/screenshots/README.md)
 ./build.sh --help                   # every target and parameter
 
 # Build everything (bobcat.slnx is the only solution at the root, so it is picked up implicitly)

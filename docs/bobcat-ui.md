@@ -12,7 +12,7 @@ It is part of the free `bobcat` tool, under the same MIT license as the rest of 
 the model and the specs that prove it is the part of spec driven development that has to be in
 everybody's hands, so it is.
 
-![The run board: a row per suite with its five-run history, the attached runner and its Run all, and the status strip across the top](/images/bobcat-ui-run-board.png)
+![The run board: a gate row, then a row per suite with its five-run history, the samples' attached runner and its Run all, and the runner in the status strip across the top](/images/bobcat-ui-run-board.png)
 
 ## Installing and updating
 
@@ -139,6 +139,8 @@ same in a plain `bobcat ui` as in a console another application hosts. A tag tha
 run again, a unit that comes round a second time starts a new gate row. A gate's total is the units that have
 published so far, because a unit that hasn't started yet hasn't told the UI it exists.
 
+![A gate row opened: three units tagged push-gate, each a run card under its unit name, and the gate's worst verdict and time on its row](/images/bobcat-ui-gate.png)
+
 A repository with a resolved `owner/name` is a chip that filters the board to it; a checkout with no
 git remote shows its **folder name**, with the whole path in its tooltip.
 
@@ -163,7 +165,7 @@ so far is a retry. With no planned total, or once the run has finished more test
 the bar shows how many are done and no total (bobcat#893): a suite's earlier run is not a total, since a
 run does not say which filter it ran under.
 
-![A live run: the suite sorts to the top with its progress bar, and the status strip carries the same mini bar on every page](/images/bobcat-ui-live-run.png)
+![A live run: the suite sorts to the top with its progress bar, red after its first failure, and the status strip carries the same mini bar on every page](/images/bobcat-ui-live-run.png)
 
 **Run all is offered only where it can run** ([bobcat#798](https://github.com/JasperFx/bobcat/issues/798)).
 A runner that is *rebuilding* still takes the command, which the UI holds until the runner is back.
@@ -171,7 +173,7 @@ A runner that is not connected, has exited or failed to build cannot, so its row
 one instead: `start a runner: bobcat resident <test host>`. Until the board's first summary arrives,
 the page shows a loading placeholder rather than a partial board or a premature "No runs yet".
 
-![A runner that went away: its row says how to start one instead of offering Run all](/images/bobcat-ui-start-a-runner.png)
+![A runner that went away: the strip says not connected, and its suite's row says how to start one instead of offering Run all](/images/bobcat-ui-start-a-runner.png)
 
 **A status strip on every page**, one line under the top navigation, the Event Model canvas
 included: the attached **runner**, when there is one (its state, how long it has been up, whether it offers warm runs,
@@ -191,9 +193,9 @@ under, so a `Tests.csproj` that builds `BankAccountES.Tests` lights the `BankAcc
 and the same suite in another worktree is not blamed. The strip's error dialog closes itself once
 the next report says the build is fixed.
 
-![A broken build: the strip is red, the suite's row says build failed](/images/bobcat-ui-build-broken.png)
+![A broken build: the strip is red and says the suite does not compile, and the suite's row says build failed](/images/bobcat-ui-build-broken.png)
 
-![The same suite's run page names the break and shows the compiler's errors](/images/bobcat-ui-build-broken-run.png)
+![The same suite's run page says the run is of the code before the break and shows the compiler's errors](/images/bobcat-ui-build-broken-run.png)
 
 - **Steps stream in** for the scenario in flight: step *n* of *N* with elapsed time, row *k* of *M*
   for a table, and the interim message of a step that is polling.
@@ -236,13 +238,13 @@ page by status, clicking a node scrolls to it, **Go to running** scrolls the run
 view, and **follow** keeps it there as the run advances. A passed scenario is folded to its line;
 a failed or running one is open on its specification, and any of them opens with a click.
 
-![A run's page: the trail back, the run's identity, Re-run failed and Run again, the tiles, the table of contents and the scenarios by feature](/images/bobcat-ui-run-page.png)
+![A run's page: the trail back, the run's identity, Re-run failed and Run again, the tiles, the table of contents and the scenarios by feature, a failed one open on its tables](/images/bobcat-ui-run-page.png)
 
 Filtering to **failed** (a tile, a chip, or `?status=failed` in the URL) leaves just the failures,
 each open on its specification: which steps failed, the named comparisons that did not hold, and the
 `Given` the scenario started from.
 
-![The same run filtered to its failure, open on the specification](/images/bobcat-ui-run-page-failed.png)
+![The same run filtered to its failures, each open on its specification with the cells that disagreed](/images/bobcat-ui-run-page-failed.png)
 
 **Big suites** ([bobcat#801](https://github.com/JasperFx/bobcat/issues/801)):
 
@@ -263,16 +265,17 @@ each open on its specification: which steps failed, the named comparisons that d
 - **The zoom and the filter are in the URL**: `?in=suite:Tests.Services&status=failed` arrives
   zoomed and filtered, and a crumb keeps the filter as it zooms out.
 
-A supervised run of CritterWatch's 2,944-test `ServiceTests`, all green, opens as three folded
-nodes rather than one list of 2,944 lines:
+A supervised run of Bobcat's own 1,260-test `Bobcat.Tests` on four workers opens as its namespaces,
+each folded to one line with its count, rather than one list of 1,260 lines. The one namespace with a
+failure is the one open, down to the failed test:
 
-![A 2,944-test xUnit suite on arrival: three folded nodes with their counts](/images/bobcat-ui-big-suite.png)
+![A 1,260-test xUnit suite on arrival: the workers, then the namespaces folded with their counts and the way to the one failure open](/images/bobcat-ui-big-suite.png)
 
-Zoomed into `Tests.Services`, the page is that node's 2,082 tests: the tiles count only them, the
-trail reads `Runs › ServiceTests › run › Tests › Services`, and each test class is a folded line
+Zoomed into `Runtime`, the page is that namespace's 216 tests: the tiles count only them, the
+trail reads `Runs › Bobcat.Tests › run › Bobcat.Tests › Runtime`, and each test class is a folded line
 with its count.
 
-![Zoomed into Tests.Services: its classes folded, a crumb per level back out](/images/bobcat-ui-big-suite-zoomed.png)
+![Zoomed into Runtime: its classes folded, a crumb per level back out](/images/bobcat-ui-big-suite-zoomed.png)
 
 Each scenario has a page of its own at `/runs/{runId}/specs/{Feature}/{Scenario}` -- a URL you can
 paste into a pull request, with the same trail back, `Runs › suite › run › feature › scenario`, whose
@@ -287,7 +290,7 @@ The board loads in one request however many runs it holds: a summary per run, wi
 fetched only when its page is opened or while it is live. The attached runners and the build reports
 are pushed to the page as they change, so nothing on it polls.
 
-![A failed specification](/images/bobcat-ui-spec.png)
+![A failed specification on its own page: the trail back, Run again and Run Sets, and a set comparison with a missing row and an extra one](/images/bobcat-ui-spec.png)
 
 ### Run buttons
 
@@ -317,6 +320,8 @@ fact like the template and is drawn as a grid under its step, with no verdict co
 table built at run time or passed through a variable shows the sentence only. A run page's **Run again** runs every
 specification that run ran, whatever happened to them. Over the API, a command can name `"all": true`
 in place of `specs` or `feature`: the UI resolves it to every identity the runner registered.
+
+![A runner's page: Run all for its 122 specifications, then each feature with Run feature and each specification with its planned steps and Run](/images/bobcat-ui-runner.png)
 
 A run a button started says so on its card and on its live progress panel -- `Run 2 in feature Bank ·
 warm · from bobcat-ui`, or `Run all` -- and while it runs, how many scenarios have finished of the
@@ -348,7 +353,7 @@ At `/event-model`. **The canvas draws the Event Model** -- chapters, slices, and
 command, aggregate, events, read models and external systems in the usual lanes -- with the same
 `@jasperfx/event-model-vue` renderer CritterWatch uses, so a model looks the same in both.
 
-![The Event Model canvas](/images/bobcat-ui-event-model.png)
+![The Event Model canvas, found to the K9CRUSH board's home check slices: AcceptHomeCheckAssignment green from its passing specification, with a check on each card it touched, and RequestHomeCheck in the orange of drift because its specification did not run](/images/bobcat-ui-event-model.png)
 
 ### What a slice shows
 
@@ -408,6 +413,9 @@ and puts the same facts beside them: the slice's description,
 its actor, schedule and screen, the reads inside its boundary, the reasons it declares it refuses, its
 rules with where each stands in the selected run, its open questions, and the hints marked as guesses. Each
 specification names the rule it claims.
+
+![A slice's drawer: AcceptHomeCheckAssignment's pattern, the aggregates its import guessed, Run this slice, and its specification with its example, its steps from the selected run and the types it touched](/images/bobcat-ui-event-model-slice.png)
+
 A specification that refused the command for a reason the slice does not declare says so under that
 specification. On the canvas, a card whose type a bound specification touched in the selected run wears
 a small ✓, with the specifications that touched it on its tooltip.
@@ -468,7 +476,7 @@ half on the UI that model has no hotspot; it appears once a spec run has publish
 
 ### Which model
 
-![The Event Model canvas header, with the model switcher open](/images/bobcat-ui-event-model-switcher.png)
+![The Event Model canvas header, with the model switcher open on two models, each with when it was last pushed](/images/bobcat-ui-event-model-switcher.png)
 
 The UI keeps every model pushed to it, each with when every source was last pushed and the checkout
 it came from.

@@ -16,6 +16,10 @@ licence. What came back:
   `ComposingHostTests` pins the members such a host calls, so treat a change to one as a break.
 - **`src/Bobcat.Ui.FrontEnd`** — the Vue SPA, embedded under `EmbedFrontend=true` (the CritterWatch
   pattern); `ui-frontend.yml` and `./build.sh UiSmoke` are its gates.
+- **The docs' screenshots of the UI** (`docs/public/images/bobcat-ui-*.png`) are taken by
+  `build/screenshots/shoot.sh`: an isolated `bobcat ui` on a free port, seeded with real runs of this repository's
+  suites and the public K9CRUSH board through a proxy that rewrites local paths, then captured with Playwright. A change
+  that alters a pictured page retakes them; look at every image before committing (`build/screenshots/README.md`).
 - **`Bobcat.Ui.Tests` / `Bobcat.Ui.Specs`** — `ContractRoundTripTests` and `TypeScriptContractTests`
   keep the receiver's copy of the contracts honest against this repository's publisher, so a wire
   change that breaks the console now fails here. The SPA's `src/messages/monitor-events.ts`,

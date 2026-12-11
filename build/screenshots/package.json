@@ -1,0 +1,12 @@
+{
+  "name": "bobcat-screenshots",
+  "private": true,
+  "type": "module",
+  "description": "Retakes the docs' screenshots of the Bobcat UI from an isolated `bobcat ui` seeded with real runs of the repository's own sample specs. See README.md.",
+  "scripts": {
+    "shoot": "./shoot.sh"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

@@ -376,6 +376,8 @@ downloaded artifact. There is no server behind it and
 it fetches nothing: the page's script, its styles and the run's results are all inside the file.
 It is an archive, not a console; watching a run live is [`bobcat ui`](bobcat-ui.md)'s job.
 
+![The HTML results page of a Bobcat.Xunit.Samples run: the run's header and counts, the failing-only filter, and the scenarios by feature, a failed one open on its steps](/images/bobcat-ui-results-page.png)
+
 ```bash
 bobcat run --html artifacts/bobcat/results.html                 # the run, as a page
 bobcat run --results artifacts/bobcat --html artifacts/bobcat/results.html   # with its attachments
