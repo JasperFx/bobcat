@@ -29,11 +29,12 @@
          Bobcat 1.2 moves them to the JasperFx 3 / Wolverine 7 line of the Critter Stack .NET 11 release train
          (bobcat#776): JasperFx 3.x targets net10.0 and net11.0 only, so Bobcat.EventModel drops net9.0 with it,
          and every Bobcat.EventModel consumer is on Wolverine 7 and Marten 10. 1.1.x stayed on 2.96.0 /
-         WolverineFx 6.54.0 (bobcat#828). The Wolverine pin is the current prerelease, from nuget.org, never a
-         local pack. -->
-    <PackageVersion Include="JasperFx" Version="3.23.0" />
-    <PackageVersion Include="JasperFx.Events" Version="3.23.0" />
-    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.0.0-rc.1" />
+         WolverineFx 6.54.0 (bobcat#828). From Bobcat 1.3.7 the Wolverine pins are the stable 7.0.0 from nuget.org, never
+         a local pack or a prerelease, and JasperFx / JasperFx.Events are never lower than what that Wolverine release
+         depends on (3.24.1 for 7.0.0): a prerelease pin here makes the stable Bobcat.Ui package NU5104. -->
+    <PackageVersion Include="JasperFx" Version="3.24.1" />
+    <PackageVersion Include="JasperFx.Events" Version="3.24.1" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.0.0" />
 
     <!-- Core's own references, received transitively through JasperFx before bobcat#744. -->
     <PackageVersion Include="Spectre.Console" Version="0.55.0" />
@@ -51,8 +52,8 @@
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.0" />
 
     <!-- Bobcat.Ui's host (bobcat#744 leaves the UI its Wolverine coupling: it is a tool). -->
-    <PackageVersion Include="WolverineFx.Http" Version="7.0.0-rc.1" />
-    <PackageVersion Include="WolverineFx.SignalR" Version="7.0.0-rc.1" />
+    <PackageVersion Include="WolverineFx.Http" Version="7.0.0" />
+    <PackageVersion Include="WolverineFx.SignalR" Version="7.0.0" />
         <!--
       TypeScript contract codegen for the monitor's Vue SPA (CritterWatch's GenerateCommand
       pattern): NJsonSchema reflects the MonitorEvents.cs records through the same STJ settings
