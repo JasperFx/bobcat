@@ -86,7 +86,7 @@ const commands = async ([runnerId]) => {
     { feature: 'Opening accounts', mode: 'cold' },
     { feature: 'Overnight reconciliation', mode: 'warm' },
     { feature: 'Calculator', mode: 'warm' },
-    { all: true, mode: 'cold' }
+    { all: true, mode: 'warm' }
   ]) {
     await press(runnerId, request)
     console.log(`pressed ${JSON.stringify(request)}`)

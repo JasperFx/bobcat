@@ -334,6 +334,19 @@ describe('what starts open', () => {
     wrapper.unmount()
   })
 
+  it('a scenario with no result yet keeps its mark, its name and “no result yet” apart (bobcat#944)', async () => {
+    seed()
+    const command = { commandId: 'c1', kind: 'run', specs: ['Wallet/credit', 'Wallet/debit', 'Orders/place', 'Orders/cancel'], mode: 'cold', state: 'accepted', reason: null, requestedBy: 'bobcat-ui', requestedAt: '', acknowledgedAt: null, runId: RUN }
+    pushed(runner({ commands: [command] }))
+    const wrapper = await mountRun()
+
+    // It read "○cancelno result yet": the template's line breaks between the three compile to nothing.
+    const row = wrapper.find('[data-testid="pending-scenario"]')
+    expect(row.element.textContent).toBe('○ cancel no result yet')
+    expect(row.classes()).toContain('bm-scenario-pending')
+    wrapper.unmount()
+  })
+
   it('the run buttons say the mode they will send', async () => {
     seed()
     const wrapper = await mountRun()

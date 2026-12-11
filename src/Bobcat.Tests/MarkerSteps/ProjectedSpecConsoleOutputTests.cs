@@ -17,6 +17,7 @@ public class ProjectedSpecConsoleOutputTests
         var originalOut = Console.Out;
         var originalRedirected = ProjectedSpecConsole.OutputRedirected;
         var originalOpen = ProjectedSpecConsole.OpenStandardOutput;
+        var originalFile = ProjectedSpecConsole.OutputFile;
         var standardOutput = new MemoryStream();
 
         // A writer some test or test platform installed, and closed, before the process exited.
@@ -27,6 +28,11 @@ public class ProjectedSpecConsoleOutputTests
         {
             ProjectedSpecConsole.OutputRedirected = () => true;
             ProjectedSpecConsole.OpenStandardOutput = () => standardOutput;
+
+            // bobcat#945. The standard-output route is the one under test, so no render file: a supervised
+            // `bobcat run` (the screenshot script's, or anyone's) names one for every worker, this one too,
+            // and the report then went there and never reached the stream asserted on below.
+            ProjectedSpecConsole.OutputFile = () => null;
             ProjectedSpecConsole.Enable();
 
             using (ScenarioRecorder.Begin(
@@ -47,6 +53,7 @@ public class ProjectedSpecConsoleOutputTests
             ProjectedSpecConsole.Disable();
             ProjectedSpecConsole.OutputRedirected = originalRedirected;
             ProjectedSpecConsole.OpenStandardOutput = originalOpen;
+            ProjectedSpecConsole.OutputFile = originalFile;
         }
 
         // Colour is Spectre's call (it turns ANSI on under GitHub Actions), so the claims are about the words.

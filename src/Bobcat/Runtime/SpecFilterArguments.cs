@@ -87,23 +87,7 @@ public static class SpecFilterArguments
                 nameof(selection));
         }
 
-        // bobcat#569. A row of a data-driven spec shares its method with every other row, so a method
-        // filter cannot pick it out: it would run the whole theory while the request named one row.
-        // Refused by name, pointing at the method's identity, unless that identity is asked for too —
-        // then the row is already covered and drops out.
-        var rows = selection.Identities.Where(identity => manifest.For(identity)?.IsRow == true).ToList();
-        var lonelyRows = rows.Where(identity => !selection.Identities.Contains(manifest.For(identity)!.Parent!, SpecIdentity.Comparer)).ToList();
-        if (lonelyRows.Count > 0)
-        {
-            throw new NotSupportedException(
-                $"{string.Join(", ", lonelyRows.Select(x => $"'{x}'"))} "
-                + (lonelyRows.Count == 1 ? "is one row" : "are rows")
-                + " of a data-driven specification, and a framework filter selects a test method, not one of its "
-                + "rows: it would run every row while looking filtered to one. Run the whole specification instead: "
-                + string.Join(", ", lonelyRows.Select(x => $"'{manifest.For(x)!.Parent}'").Distinct()) + ".");
-        }
-
-        if (rows.Count > 0) selection = SpecSelection.Of(selection.Identities.Except(rows, SpecIdentity.Comparer));
+        selection = WithoutCoveredRows(manifest, selection);
 
         switch (manifest.Framework)
         {
@@ -131,6 +115,44 @@ public static class SpecFilterArguments
                     + $"identity. Expected one of '{SpecManifest.XunitFramework}', "
                     + $"'{SpecManifest.TUnitFramework}', '{SpecManifest.NUnitFramework}' or '{SpecManifest.MSTestFramework}'.");
         }
+    }
+
+    /// <summary>
+    /// <paramref name="selection"/> without the rows of data-driven specifications whose method's
+    /// identity it also names, refusing a row named without its method (bobcat#569).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A row of a data-driven spec shares its method with every other row, so a method filter cannot
+    /// pick it out: it would run the whole theory while the request named one row. Refused by name,
+    /// pointing at the method's identity, unless that identity is asked for too — then the row is
+    /// already covered and drops out.
+    /// </para>
+    /// <para>
+    /// <b>Both resident paths apply it (bobcat#943).</b> "Run all" names every identity the runner
+    /// registered, rows included. The cold path translated that through <see cref="For"/>; the warm
+    /// path joined each identity to a uid on its own, found none for a row, refused the command and
+    /// withdrew warm mode. One rule, here, is how the two answer a selection the same way.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="NotSupportedException">The selection names a row without its method.</exception>
+    public static SpecSelection WithoutCoveredRows(SpecManifest manifest, SpecSelection selection)
+    {
+        var rows = selection.Identities.Where(identity => manifest.For(identity)?.IsRow == true).ToList();
+        if (rows.Count == 0) return selection;
+
+        var lonelyRows = rows.Where(identity => !selection.Identities.Contains(manifest.For(identity)!.Parent!, SpecIdentity.Comparer)).ToList();
+        if (lonelyRows.Count > 0)
+        {
+            throw new NotSupportedException(
+                $"{string.Join(", ", lonelyRows.Select(x => $"'{x}'"))} "
+                + (lonelyRows.Count == 1 ? "is one row" : "are rows")
+                + " of a data-driven specification, and a framework filter selects a test method, not one of its "
+                + "rows: it would run every row while looking filtered to one. Run the whole specification instead: "
+                + string.Join(", ", lonelyRows.Select(x => $"'{manifest.For(x)!.Parent}'").Distinct()) + ".");
+        }
+
+        return SpecSelection.Of(selection.Identities.Except(rows, SpecIdentity.Comparer));
     }
 
     /// <summary>

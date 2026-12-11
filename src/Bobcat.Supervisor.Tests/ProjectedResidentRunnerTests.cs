@@ -275,6 +275,55 @@ public class ProjectedResidentRunnerTests : IDisposable
             .ShouldBe(["c-warm", "c-cold"]);
     }
 
+    private const string theorySpec = "Discounts/Discount is applied";
+
+    private static IReadOnlyList<string> rowsOf(WarmProjectedResidentSuite suite, string parent)
+        => suite.Manifest.Specs.Where(x => x.Parent == parent).Select(x => x.Identity).ToList();
+
+    [Fact]
+    public async Task a_warm_run_of_a_theory_and_its_rows_runs_every_row_as_cold_does()
+    {
+        // bobcat#943. "Run all" names every identity the runner registered, and a theory's rows are
+        // registered beside its method. Cold drops a row whose method is also asked for; warm joined
+        // each identity to a uid, found none for a row, refused the command and went cold-only.
+        using var monitor = new FakeMonitorHost();
+        await using var suite = await warmSuiteFor(monitor);
+
+        var rows = rowsOf(suite, theorySpec);
+        rows.Count.ShouldBe(3, "DiscountSpecs.discount has three rows");
+        rows.ShouldContain("Discounts/Discount is applied (amount: 100, tier: Gold, total: 80)");
+
+        await suite.Run("c-warm-rows", SpecSelection.Of([theorySpec, .. rows]), RunnerWire.WarmMode, default);
+
+        suite.WarmUnavailable.ShouldBeNull();
+        suite.Modes.ShouldContain(RunnerWire.WarmMode);
+
+        var finished = await eventually(
+            () => eventsNamed(monitor, "scenario_finished") is { Count: >= 3 } three ? three : null,
+            "the warm host did not run the theory's rows");
+
+        finished.Select(e => e.GetProperty("uid").GetString()).ShouldBe(rows, ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task a_warm_command_naming_one_row_alone_is_refused_as_cold_refuses_it_and_keeps_warm()
+    {
+        // bobcat#943's other half. A row without its method is refused, with the cold path's reason:
+        // a uid for one row would be a guess. It is a refusal of the request, not damage to the host,
+        // so warm stays offered.
+        using var monitor = new FakeMonitorHost();
+        await using var suite = await warmSuiteFor(monitor);
+
+        var row = rowsOf(suite, theorySpec)[0];
+
+        var refusal = await Should.ThrowAsync<NotSupportedException>(
+            () => suite.Run("c-warm-row", SpecSelection.Of(row), RunnerWire.WarmMode, default));
+
+        refusal.Message.ShouldContain($"Run the whole specification instead: '{theorySpec}'");
+        suite.WarmUnavailable.ShouldBeNull();
+        suite.Modes.ShouldContain(RunnerWire.WarmMode);
+    }
+
     [Fact]
     public async Task a_commanded_run_launches_the_suites_own_host_and_publishes_as_the_command()
     {
