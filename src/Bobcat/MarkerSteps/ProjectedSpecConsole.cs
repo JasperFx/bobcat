@@ -85,7 +85,7 @@ public static class ProjectedSpecConsole
     /// </summary>
     private static (IAnsiConsole Console, IDisposable? Owner) target()
     {
-        var path = Environment.GetEnvironmentVariable(OutputFileEnvironmentVariable);
+        var path = OutputFile();
         if (string.IsNullOrWhiteSpace(path))
         {
             return OutputRedirected() ? standardOutput() : (AnsiConsole.Console, null);
@@ -107,6 +107,13 @@ public static class ProjectedSpecConsole
 
         return (console, writer);
     }
+
+    /// <summary>
+    /// Test seam: the file the tool asked for, from <see cref="OutputFileEnvironmentVariable"/>. A test of
+    /// the standard-output route sets it to null, because a supervised <c>bobcat run</c> names a file for
+    /// every worker, the worker running that test included (bobcat#945).
+    /// </summary>
+    internal static Func<string?> OutputFile = () => Environment.GetEnvironmentVariable(OutputFileEnvironmentVariable);
 
     /// <summary>Test seam: whether standard output is captured rather than a terminal.</summary>
     internal static Func<bool> OutputRedirected = () => Console.IsOutputRedirected;
