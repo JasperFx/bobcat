@@ -165,7 +165,7 @@ so far is a retry. With no planned total, or once the run has finished more test
 the bar shows how many are done and no total (bobcat#893): a suite's earlier run is not a total, since a
 run does not say which filter it ran under.
 
-![A live run: the suite sorts to the top with its progress bar, red after its first failure, and the status strip carries the same mini bar on every page](/images/bobcat-ui-live-run.png)
+![A live run: the suite sorts to the top with its progress bar, green while everything passes, and the status strip carries the same mini bar on every page](/images/bobcat-ui-live-run.png)
 
 **Run all is offered only where it can run** ([bobcat#798](https://github.com/JasperFx/bobcat/issues/798)).
 A runner that is *rebuilding* still takes the command, which the UI holds until the runner is back.
@@ -238,7 +238,7 @@ page by status, clicking a node scrolls to it, **Go to running** scrolls the run
 view, and **follow** keeps it there as the run advances. A passed scenario is folded to its line;
 a failed or running one is open on its specification, and any of them opens with a click.
 
-![A run's page: the trail back, the run's identity, Re-run failed and Run again, the tiles, the table of contents and the scenarios by feature, a failed one open on its tables](/images/bobcat-ui-run-page.png)
+![A run's page: the trail back, the run's identity, Re-run failed and Run again, the tiles, the table of contents and the scenarios by feature, a failed one open on its specification](/images/bobcat-ui-run-page.png)
 
 Filtering to **failed** (a tile, a chip, or `?status=failed` in the URL) leaves just the failures,
 each open on its specification: which steps failed, the named comparisons that did not hold, and the
@@ -266,10 +266,10 @@ each open on its specification: which steps failed, the named comparisons that d
   zoomed and filtered, and a crumb keeps the filter as it zooms out.
 
 A supervised run of Bobcat's own 1,260-test `Bobcat.Tests` on four workers opens as its namespaces,
-each folded to one line with its count, rather than one list of 1,260 lines. The one namespace with a
-failure is the one open, down to the failed test:
+each folded to one line with its count, rather than one list of 1,260 lines. Everything passed, so
+every namespace starts folded; a namespace with a failure would be the one open, down to the failed test:
 
-![A 1,260-test xUnit suite on arrival: the workers, then the namespaces folded with their counts and the way to the one failure open](/images/bobcat-ui-big-suite.png)
+![A 1,260-test xUnit suite on arrival: the workers, then every namespace folded to one line with its count](/images/bobcat-ui-big-suite.png)
 
 Zoomed into `Runtime`, the page is that namespace's 216 tests: the tiles count only them, the
 trail reads `Runs › Bobcat.Tests › run › Bobcat.Tests › Runtime`, and each test class is a folded line
