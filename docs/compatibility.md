@@ -41,6 +41,11 @@ from 1.2. The break is in **`Bobcat.Ui`**, for a host that composes the run cons
 - **`AgentQueries.RunStatus`, `FailingTests`, `FailingSpec` and `ExportRun` return `Task<string>`**, with an optional
   `CancellationToken`, so a caller awaits them. The `/api/agent/*` routes and every wire shape are unchanged.
 
+**From 1.3.7 the tools are on the stable Wolverine 7.0.0.** `Bobcat.Ui`, `Bobcat.EventModel` and the `bobcat` tool are
+built against `WolverineFx.Http`, `WolverineFx.SignalR` and `WolverineFx.RuntimeCompilation` 7.0.0 and JasperFx /
+JasperFx.Events 3.24.1, the versions Wolverine 7.0.0 itself depends on. Up to 1.3.6 `Bobcat.Ui` depended on the
+7.0.0-rc.1 prerelease.
+
 ## Bobcat 1.2
 
 The runtime packages are unchanged from 1.1: `net9.0;net10.0;net11.0`, no JasperFx or Wolverine. What moves is the
