@@ -50,8 +50,10 @@ platform's own test uid. The runner joins the two through the suite's spec manif
 A uid matches exactly one test, so a warm command can run **any** set of identities, including sets
 a cold TUnit command cannot express as one tree-node filter. An identity whose test cannot be found
 is **refused by name** rather than dropped: a request for three specifications that silently ran two
-would look exactly like a pass. A data row's own identity is refused as well, because every row of a
-data-driven method shares its location; ask for the method's identity and every row runs.
+would look exactly like a pass. Data rows follow the cold rule: every row of a data-driven method shares
+its location, so ask for the method's identity and every row runs. A row named together with its method
+(which is what **Run all** sends) is covered by the method and runs once; a row named on its own is refused,
+with the same reason a cold command gets, and warm stays offered.
 
 NUnit and MSTest suites are refused by `bobcat resident` at launch, warm or cold, until their filter
 spelling is verified.

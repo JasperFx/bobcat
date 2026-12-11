@@ -47,9 +47,9 @@ internal static class SpecUidJoin
             if (entry.QualifiedTestMethod is not { Length: > 0 } qualified) continue;
 
             // bobcat#569. A row of a data-driven spec shares its method's location with every other
-            // row, so joining it by location would name all of them. Left out, which is the refusal
-            // a warm command gets for an identity whose uid cannot be named; the method's identity
-            // still joins to every row.
+            // row, so joining it by location would name all of them. Left out: the method's identity
+            // joins to every row, and the warm path drops a row asked for with its method and refuses
+            // one asked for alone before it gets here (SpecFilterArguments.WithoutCoveredRows, bobcat#943).
             if (entry.IsRow) continue;
 
             if (byDisplayName.TryGetValue(qualified, out var uid))

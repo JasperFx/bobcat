@@ -142,14 +142,19 @@ public sealed class WarmProjectedResidentSuite : IResidentSuite, IAsyncDisposabl
 
     private async Task runWarm(string commandId, SpecSelection selection, CancellationToken token)
     {
+        // bobcat#943. The cold path's row rule, applied before the host is touched: "Run all" names
+        // every registered identity, rows included, and a row has no uid of its own (bobcat#569) —
+        // its method's identity joins to every row. So a row asked for with its method drops out as
+        // covered, and a row asked for alone is refused with cold's own reason. Outside the try below
+        // on purpose: that refusal is about the request, not the host, and must not withdraw warm.
+        var requested = SpecFilterArguments.WithoutCoveredRows(
+                Manifest, selection.NarrowsAnything ? selection : SpecSelection.Of(SpecIdentities))
+            .Identities.ToList();
+
         try
         {
             var client = _client ??= await launch(token);
             var uids = _uids ??= await discover(client, token);
-
-            var requested = selection.NarrowsAnything
-                ? selection.Identities.ToList()
-                : SpecIdentities.ToList();
 
             var resolved = new List<string>();
 
@@ -176,7 +181,7 @@ public sealed class WarmProjectedResidentSuite : IResidentSuite, IAsyncDisposabl
             // this file while the request is in flight. The child reads it when its session opens.
             await File.WriteAllTextAsync(_commandFile, commandId, token);
 
-            var result = await client.Run(resolved, token);
+            var result = await client.Run(resolved.Distinct(StringComparer.Ordinal).ToList(), token);
 
             if (result.Fault is { Length: > 0 } fault)
             {
