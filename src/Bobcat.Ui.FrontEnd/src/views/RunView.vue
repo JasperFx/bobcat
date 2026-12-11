@@ -622,13 +622,16 @@ function durationOf(scenario: ScenarioState): string | null {
           </h3>
 
           <template v-for="{ node, scenario } in feature.items" :key="node.uid">
-            <!-- A specification the command named that the run has not reached (bobcat#787). -->
+            <!-- A specification the command named that the run has not reached (bobcat#787). bobcat#944: laid
+                 out as a reached scenario's line is (a flex row with a gap), and a space between the parts,
+                 because the template's line breaks between them compile to nothing and the three ran together. -->
             <div v-if="!scenario" :id="scenarioAnchor(node.uid)" class="bm-scenario bm-scenario-pending" data-status="pending" data-testid="pending-scenario">
-              <span class="bm-scenario-glyph">○</span>
-              <span class="bm-scenario-name" :title="node.uid" data-testid="scenario-name"
+              <span class="bm-scenario-glyph" aria-hidden="true">○</span>{{ ' ' }}<span
+                class="bm-scenario-name"
+                :title="node.uid"
+                data-testid="scenario-name"
                 ><template v-for="(piece, i) in wrapPiecesOf(node.title)" :key="i">{{ piece }}<wbr /></template
-              ></span>
-              <span class="bm-scenario-muted">no result yet</span>
+              ></span>{{ ' ' }}<span class="bm-scenario-muted">no result yet</span>
             </div>
             <details
               v-else
@@ -903,6 +906,14 @@ button.bm-tile:hover,
 .bm-scenario[data-status='pending'] {
   border-color: var(--bm-state-unreached);
   font-size: 13px;
+}
+
+/* bobcat#944: the same line as a reached scenario's summary, so its glyph, name and "no result yet" are apart. */
+.bm-scenario-pending {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* bobcat#927: body size, below the 15px group heading the test sits under, not above it. */
