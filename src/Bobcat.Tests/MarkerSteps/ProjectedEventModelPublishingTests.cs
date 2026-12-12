@@ -86,6 +86,34 @@ public class ProjectedEventModelPublishingTests : IDisposable
     }
 
     /// <summary>
+    /// bobcat#949: the exchange runs beside the scenarios, and the close waits for it. It used to block the
+    /// bracket's opening under a two-second ceiling, so a console slow to answer — a starved CI runner — had
+    /// the half dropped from a run that had attached. Held here until the scenario has run, which the old
+    /// code could not survive: it gave up while opening, and nothing was left to send.
+    /// </summary>
+    [Fact]
+    public async Task the_half_goes_beside_the_scenarios_and_reaches_a_slow_console_by_the_close()
+    {
+        var reads = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var host = new FakeMonitorHost { HoldEventModelReadsUntil = reads };
+        await using var publisher = await MonitorTargets.TryConnect([host.Url]);
+        publisher.ShouldNotBeNull();
+        attach(publisher);
+
+        MarkerStepRun.OpenRun("xunit");
+        runOneScenario(nameof(WalletSpecs.a_credit_raises_the_balance));
+
+        // The scenario ran while the console was still deciding.
+        host.EventModelPushes.ShouldBeEmpty();
+
+        reads.SetResult();
+        MarkerStepRun.CloseRun();
+
+        host.EventModelPushes.ShouldHaveSingleItem().Source.ShouldBe("BankAccountES-Tests");
+        _notices.ShouldBeEmpty();
+    }
+
+    /// <summary>
     /// A runner with no session hook (TUnit, NUnit, MSTest, or VSTest) opens the bracket on its
     /// first scenario, and that is still exactly one publish for the run.
     /// </summary>

@@ -168,6 +168,13 @@ internal sealed class FakeMonitorHost : IDisposable
     /// </summary>
     public TaskCompletionSource? HoldIngestUntil { get; set; }
 
+    /// <summary>
+    /// When set, <c>GET /api/event-model</c> is not answered until this completes — a console slow to
+    /// answer the Event Model exchange (bobcat#949). The host serves one request at a time, so
+    /// nothing else is answered meanwhile either.
+    /// </summary>
+    public TaskCompletionSource? HoldEventModelReadsUntil { get; set; }
+
     private async Task loop()
     {
         try
@@ -201,6 +208,8 @@ internal sealed class FakeMonitorHost : IDisposable
                 }
                 else if (path == "/api/event-model" && context.Request.HttpMethod == "GET")
                 {
+                    if (HoldEventModelReadsUntil is { } holdRead) await holdRead.Task;
+
                     if (CurrentEventModelName is null)
                     {
                         context.Response.StatusCode = 404;

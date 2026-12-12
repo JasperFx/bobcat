@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using Bobcat.Engine;
 using Bobcat.Monitoring;
@@ -35,6 +36,13 @@ public static class MarkerStepRun
     private static MonitorRunInfo? _info;
     private static Timer? _heartbeat;
     private static bool _started;
+
+    /// <summary>
+    /// The bracket's Event Model exchange (bobcat#949), running beside its scenarios, and when it began.
+    /// <see cref="CloseRun"/> waits for it, within what is left of the ceiling.
+    /// </summary>
+    private static Task? _eventModelPublish;
+    private static long _eventModelStartedAt;
     private static int _passed;
     private static int _failed;
     private static int _acceptanceFailing;
@@ -465,21 +473,61 @@ public static class MarkerStepRun
     /// <b>every</b> target the run is attached to (bobcat#530), each asked its own model-name
     /// question.
     /// </para>
+    /// <para>
+    /// <b>Beside the scenarios, not before them (bobcat#949).</b> The exchange used to block the
+    /// bracket's opening under a two-second ceiling, and on a starved CI runner it overran that and
+    /// the half was dropped from a run that had attached. It now runs in the background from here, and
+    /// <see cref="CloseRun"/> waits for it within what is left of the ceiling: the first scenario never
+    /// waits on the console, and the half has the whole run to arrive.
+    /// </para>
     /// </remarks>
     private static void publishEventModel(Assembly? scenarioAssembly)
     {
         if (_sink is not MonitorTargets targets) return;
 
+        // Read now, under the gate: the seams belong to the bracket that is opening.
+        var find = FindEventModelHalves;
+        var notice = EventModelNotice;
+
+        _eventModelStartedAt = Stopwatch.GetTimestamp();
+        _eventModelPublish = Task.Run(async () =>
+        {
+            try
+            {
+                var halves = find(scenarioAssembly);
+                if (halves.Count == 0) return;
+
+                await SpecEventModelPublisher.PublishAll(targets, halves, notice);
+            }
+            catch
+            {
+                // A spec half that will not publish is never a reason to disturb a run.
+            }
+        });
+    }
+
+    /// <summary>
+    /// Let the bracket's Event Model exchange finish before the run closes (bobcat#949), so a run that
+    /// attached has sent its half by the time it says it is done — within what is left of
+    /// <see cref="SpecEventModelPublisher.Ceiling"/> since the bracket opened. The exchange runs beside the
+    /// scenarios, so a run longer than the exchange waits for nothing, and a console that wedged after
+    /// the ping costs the run no more than the ceiling.
+    /// </summary>
+    private static void awaitEventModel()
+    {
+        var pending = _eventModelPublish;
+        _eventModelPublish = null;
+        if (pending is null) return;
+
+        var remaining = SpecEventModelPublisher.Ceiling - Stopwatch.GetElapsedTime(_eventModelStartedAt);
+
         try
         {
-            var halves = FindEventModelHalves(scenarioAssembly);
-            if (halves.Count == 0) return;
-
-            SpecEventModelPublisher.PublishAll(targets, halves, EventModelNotice).GetAwaiter().GetResult();
+            if (remaining > TimeSpan.Zero) pending.Wait(remaining);
         }
         catch
         {
-            // A spec half that will not publish is never a reason to disturb a run.
+            // Nothing here can fail a run.
         }
     }
 
@@ -531,6 +579,8 @@ public static class MarkerStepRun
         lock (_gate)
         {
             if (_info is null) return;
+
+            awaitEventModel();
 
             if (_started)
             {
@@ -640,6 +690,7 @@ public static class MarkerStepRun
             _passed = 0;
             _failed = 0;
             _acceptanceFailing = 0;
+            _eventModelPublish = null;
             FindEventModelHalves = specHalves;
             EventModelNotice = writeNotice;
             Rendering.ResultsFile.Reset();
