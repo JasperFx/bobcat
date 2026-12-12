@@ -64,6 +64,7 @@ public static class AgentQueries
                 .Select(s => new
                 {
                     uid = s.Uid,
+                    displayName = displayNameOf(s),
                     status = s.Outcome ?? "running",
                     attempt = s.Attempt,
                     attempts = s.Attempts,
@@ -162,6 +163,7 @@ public static class AgentQueries
                 .Select(s => new
                 {
                     uid = s.Uid,
+                    displayName = displayNameOf(s),
                     outcome = s.Outcome,
                     attempts = s.Attempts,
                     errorMessage = s.ErrorMessage,
@@ -515,6 +517,16 @@ public static class AgentQueries
         diagnostics = step.Diagnostics.Count == 0 ? null : step.Diagnostics,
         exception = exceptionOf(step)
     };
+
+    /// <summary>
+    /// What a forwarded test is called (test_started / test_finished, issue #195), null for a Bobcat
+    /// scenario. A forwarded uid is the worker's own id, which is a hash for xUnit and vitest
+    /// (<c>1239287159_0_1</c>), so without this an agent was told a test failed and not which one;
+    /// a Bobcat scenario's uid is its <c>{Feature}/{Scenario}</c> identity and already reads. The
+    /// same rule as <see cref="RunOutcomes"/>' failure name.
+    /// </summary>
+    private static string? displayNameOf(ScenarioProjection scenario)
+        => scenario.Forwarded && !scenario.WorkerPublished ? scenario.DisplayName : null;
 
     /// <summary>
     /// A step's name as a sentence. An empty kind is a step that spells no keyword (stoat#59), so
