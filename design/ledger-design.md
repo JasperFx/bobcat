@@ -29,7 +29,9 @@ One `LedgerRun` per (test, run): run id + the run's own timestamp, the test's ke
 uid and display name, outcome, attempt count, total and first-attempt
 milliseconds (**null when unmeasured, never zero** — the `RunTiming.Unmeasured` rule), the
 failure *type name* of the first failing attempt (a name, because out of process a name is all
-there ever is — the same reason `FailureSignature` matches on names), the `DispositionKind`
+there ever is — the same reason `FailureSignature` matches on names), that attempt's message
+(inner exceptions' included, bounded to 2000 characters) and the first 20 lines of its stack trace
+and of each inner exception's (#936, so a flaky failure can be located from the ledger), the `DispositionKind`
 name that preceded a recovery, and whether the attempts were the stall escalation's doing
 (#173 — a wedge is not a flake, and stall-induced entries never feed hint evidence).
 

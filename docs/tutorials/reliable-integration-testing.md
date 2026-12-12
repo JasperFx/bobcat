@@ -155,6 +155,10 @@ their display names. A suite that cannot tell you what happened should say so.
 
 **The ledger** (`TestLedger`) is where flake and duration history lives across runs, so "this test is
 flaky" becomes a claim with evidence behind it rather than a memory. It is derived, never primary.
+A failure's entry keeps its exception type, its message and the first frames of its stack trace and
+of each inner exception's, and so does each failed attempt in the supervisor's JSON report
+(`stackTrace` beside `errorMessage`), so a failure that happened once on a CI runner can be located
+from Bobcat's own output.
 
 ## What this does not buy you
 

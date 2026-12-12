@@ -57,6 +57,20 @@ public sealed record LedgerRun(
     public string? Failure { get; init; }
 
     /// <summary>
+    /// The message of the same failing attempt as <see cref="Failure"/>, inner exceptions' messages
+    /// included where the framework reported them, bounded by the feed (bobcat#936). Null when the
+    /// test passed cleanly or reported no message.
+    /// </summary>
+    public string? FailureMessage { get; init; }
+
+    /// <summary>
+    /// The first frames of that attempt's stack trace and of each inner exception's (bobcat#936) —
+    /// enough to say where a flaky failure was thrown without the run's own log. Null when the test
+    /// passed cleanly or reported no trace.
+    /// </summary>
+    public string? FailureStack { get; init; }
+
+    /// <summary>
     /// The <c>DispositionKind</c> name of the retry that preceded the recovery, when the test
     /// passed on retry — the evidence a recovery-hint proposal is made from. Null otherwise.
     /// </summary>
@@ -509,6 +523,8 @@ public sealed class TestLedger
         public long? TotalMs { get; set; }
         public long? FirstMs { get; set; }
         public string? Failure { get; set; }
+        public string? FailureMessage { get; set; }
+        public string? FailureStack { get; set; }
         public string? ClearedBy { get; set; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -544,6 +560,8 @@ public sealed class TestLedger
                     TotalMs = r.TotalMs,
                     FirstMs = r.FirstMs,
                     Failure = r.Failure,
+                    FailureMessage = r.FailureMessage,
+                    FailureStack = r.FailureStack,
                     ClearedBy = r.ClearedBy,
                     StallInduced = r.StallInduced
                 }).ToList()
@@ -578,6 +596,8 @@ public sealed class TestLedger
                     TotalMs = r.TotalMs,
                     FirstMs = r.FirstMs,
                     Failure = r.Failure,
+                    FailureMessage = r.FailureMessage,
+                    FailureStack = r.FailureStack,
                     ClearedBy = r.ClearedBy,
                     StallInduced = r.StallInduced
                 }));
