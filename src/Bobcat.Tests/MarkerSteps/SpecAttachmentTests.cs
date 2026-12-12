@@ -139,6 +139,58 @@ public class SpecAttachmentTests : IDisposable
             .ShouldBe(Path.GetFullPath(Path.Combine(_directory, relative)));
     }
 
+    // bobcat#947: every `bobcat run` names a results directory for its host, so the xUnit test of the platform
+    // route forces that route for its own flow, and only its own.
+    [Fact]
+    public void a_flow_routed_to_the_platform_attaches_there_even_with_a_results_directory()
+    {
+        using var _ = platform();
+        var info = new MonitorRunInfo(Guid.NewGuid(), "My.Specs", "/repo", "main", "xunit");
+        ResultsFile.BeginRun(info, _directory);
+
+        using (AttachmentFiles.RouteToPlatform())
+        {
+            var recording = begin("captures the page");
+            using (ScenarioRecorder.Step("Then", "the page is captured"))
+            {
+                SpecAttachment.Add("page.png", [4, 2], "image/png");
+                failCell();
+            }
+
+            recording.Dispose();
+        }
+
+        ResultsFile.EndRun();
+
+        var attached = _platform.ShouldHaveSingleItem();
+        attached.Name.ShouldBe("01-page.png");
+        attached.Bytes.ShouldBe(new byte[] { 4, 2 });
+        Directory.Exists(Path.Combine(_directory, "attachments")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void the_platform_route_ends_with_its_scope()
+    {
+        using var _ = platform();
+        var info = new MonitorRunInfo(Guid.NewGuid(), "My.Specs", "/repo", "main", "xunit");
+        ResultsFile.BeginRun(info, _directory);
+
+        AttachmentFiles.RouteToPlatform().Dispose();
+
+        var recording = begin("captures the page");
+        using (ScenarioRecorder.Step("Then", "the page is captured"))
+        {
+            SpecAttachment.Add("page.png", [4, 2], "image/png");
+            failCell();
+        }
+
+        recording.Dispose();
+        ResultsFile.EndRun();
+
+        _platform.ShouldBeEmpty();
+        Directory.Exists(Path.Combine(_directory, "attachments")).ShouldBeTrue();
+    }
+
     [Fact]
     public void an_attachment_over_the_size_cap_is_a_reference_saying_so_never_a_truncation()
     {
