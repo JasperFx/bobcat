@@ -97,7 +97,16 @@
   "Bobcat.Engine.SpecEnvironmentLostException": [
     "critterstack-sdd-bobcat-authoring"
   ],
+  "Bobcat.EventModel.Emlang.EmlangFormatException": [
+    "critterstack-sdd-event-model-import"
+  ],
   "Bobcat.Runtime.PreflightException": [
+    "critterstack-sdd-bobcat-supervisor"
+  ],
+  "Bobcat.Supervisor.WorkerFailureException": [
+    "critterstack-sdd-bobcat-supervisor"
+  ],
+  "Bobcat.Supervisor.WorkerProtocolException": [
     "critterstack-sdd-bobcat-supervisor"
   ],
   "Fisher.Storage.DisabledTenantException": [
@@ -316,6 +325,19 @@
   "Polecat.Exceptions.SessionTransactionUnusableException": [
     "critterstack-troubleshooting-concurrency"
   ],
+  "WOLV0001": [
+    "wolverine-handlers-fundamentals",
+    "wolverine-troubleshooting-message-routing"
+  ],
+  "WOLV0002": [
+    "wolverine-handlers-sagas"
+  ],
+  "WOLV0003": [
+    "wolverine-handlers-fundamentals"
+  ],
+  "WOLV0004": [
+    "wolverine-testing-integration"
+  ],
   "Weasel.CommandLine.DatabaseApplyException": [
     "critterstack-troubleshooting-schema-and-migrations"
   ],
@@ -336,6 +358,9 @@
   ],
   "Weasel.Postgresql.PostgresqlIdentifierTooLongException": [
     "critterstack-troubleshooting-schema-and-migrations"
+  ],
+  "Wolverine.Actors.InvalidActorException": [
+    "wolverine-handlers-actors"
   ],
   "Wolverine.AmazonSns.WolverineSnsTransportException": [
     "wolverine-troubleshooting-transports"
@@ -396,6 +421,9 @@
   "Wolverine.Persistence.Sagas.InvalidSagaException": [
     "wolverine-handlers-sagas"
   ],
+  "Wolverine.Persistence.Sagas.LightweightSagaStorageException": [
+    "wolverine-handlers-sagas"
+  ],
   "Wolverine.Persistence.Sagas.UnknownSagaException": [
     "wolverine-handlers-sagas"
   ],
@@ -424,6 +452,7 @@
     "wolverine-troubleshooting-message-routing"
   ],
   "Wolverine.Runtime.Handlers.MissingPreBuiltTypesException": [
+    "critterstack-aot-and-trimming",
     "critterstack-arch-new-project-wolverine-cosmosdb",
     "critterstack-arch-new-project-wolverine-efcore",
     "critterstack-arch-new-project-wolverine-marten",
