@@ -1,0 +1,13 @@
+{
+  "name": "bobcat-vitest-reporter-spike",
+  "private": true,
+  "type": "module",
+  "description": "Spike: a vitest reporter publishing to the Bobcat monitor wire (bobcat ui / critterstack). See findings.md.",
+  "scripts": {
+    "test": "vitest run",
+    "record": "node recording-server.mjs"
+  },
+  "devDependencies": {
+    "vitest": "4.1.10"
+  }
+}
