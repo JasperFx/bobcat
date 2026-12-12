@@ -286,6 +286,13 @@ export interface ScenarioState {
   /** The worker framework's display name for a forwarded test; null for a Bobcat scenario. */
   displayName: string | null
   /**
+   * The method's identity when this scenario is one row of a data-driven specification (bobcat#569),
+   * from scenario_started or scenario_finished. The run page reads it to count a theory's method
+   * identity as reached once its rows ran (bobcat#946). Absent for a scenario that is not a row, and
+   * from an older publisher.
+   */
+  parentSpecId?: string | null
+  /**
    * The scenario's own accounts of what its system did (bobcat#408): titled grids that arrive on
    * the terminal `scenario_finished`, already filtered by the run's report visibility, so a passing
    * scenario carries none unless the run was verbose. Rendered beneath the steps, as the results
@@ -619,6 +626,7 @@ export const useRunsStore = defineStore('runs', () => {
         workerPublished: false,
         forwarded: false,
         displayName: null,
+        parentSpecId: null,
         reports: [],
       }
       run.scenarios[uid] = scenario
@@ -708,6 +716,8 @@ export const useRunsStore = defineStore('runs', () => {
     scenario.feature = e.feature
     scenario.scenario = e.scenario
     scenario.status = 'running'
+    // Assign, never clear (bobcat#946): an older publisher saying nothing is not saying it is no row.
+    if (e.parentSpecId) scenario.parentSpecId = e.parentSpecId
     // A supervised retry's worker counts from one, so a scheduled attempt number wins over the
     // one on the wire. Taken as a floor rather than an assignment: a re-announced start
     // (hydration replaying the archive over live state) must not un-know an attempt we already
@@ -737,6 +747,7 @@ export const useRunsStore = defineStore('runs', () => {
     scenario.outcome = e.outcome
     scenario.durationMs = e.durationMs
     scenario.errorMessage = e.errorMessage
+    if (e.parentSpecId) scenario.parentSpecId = e.parentSpecId
     // Assign, never append — mirrors the C# fold: hydration replays the same event, and a
     // null (older publisher, nothing recorded) leaves whatever stands.
     if (e.touchedTypes) scenario.touchedTypes = e.touchedTypes

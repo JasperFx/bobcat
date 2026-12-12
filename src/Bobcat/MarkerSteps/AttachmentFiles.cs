@@ -26,9 +26,30 @@ internal static class AttachmentFiles
 {
     internal const string DirectoryName = "attachments";
 
+    /// <summary>
+    /// Test seam (bobcat#947): while open, this async flow's attachments go to the platform even when the
+    /// run writes a results directory. A test of the platform route needs it because every <c>bobcat run</c>,
+    /// supervised or not, names a results directory for its host (it reads the results back), the worker
+    /// running that test included. Scoped to the flow rather than the process, so the tests running beside
+    /// it keep the route their run gave them.
+    /// </summary>
+    internal static IDisposable RouteToPlatform()
+    {
+        var previous = _routeToPlatform.Value;
+        _routeToPlatform.Value = true;
+        return new Restore(previous);
+    }
+
+    private static readonly AsyncLocal<bool> _routeToPlatform = new();
+
+    private sealed class Restore(bool previous) : IDisposable
+    {
+        public void Dispose() => _routeToPlatform.Value = previous;
+    }
+
     public static void Write(ScenarioRecorder.Recording recording, IReadOnlyList<RecordedAttachment> attachments)
     {
-        var results = ResultsFile.Active;
+        var results = _routeToPlatform.Value ? null : ResultsFile.Active;
         var platform = SpecAttachment.PlatformSink;
 
         for (var i = 0; i < attachments.Count; i++)

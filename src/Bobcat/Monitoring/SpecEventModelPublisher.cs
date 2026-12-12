@@ -82,13 +82,22 @@ internal static class SpecEventModelPublisher
     /// The hard ceiling on the whole exchange — one GET plus one PUT per spec assembly.
     /// </summary>
     /// <remarks>
-    /// Paid once, at the start of a run, and only when a console answered the ping a moment
-    /// earlier — which is to say only when a developer is watching one on localhost, which is
-    /// exactly when they want the model to be there. Two seconds is far more than a small JSON
-    /// document over loopback needs and small enough that a console that has wedged since the
-    /// ping cannot hold a suite up.
+    /// <para>
+    /// Only ever spent when a console answered the ping a moment earlier — which is to say only when
+    /// someone is watching one, which is exactly when they want the model to be there.
+    /// </para>
+    /// <para>
+    /// <b>Ten seconds, not two (bobcat#949).</b> It was two while the exchange held up the run's first
+    /// scenario, and the half was serialized inside it. On a starved CI runner the serialization (a
+    /// cold JIT of the generated source and System.Text.Json, about 100ms on an idle laptop) and two
+    /// round trips to a console that was itself in a busy process overran it, and the half was dropped
+    /// from a run that had attached: <c>a_one_shot_run_sends_its_half_exactly_once</c> saw ingest
+    /// batches and no push. The run bracket now runs the exchange beside the scenarios and waits for
+    /// it only at the close (<see cref="MarkerStepRun"/>), and the halves are serialized before the
+    /// clock starts, so the ceiling bounds only a console that has wedged since the ping.
+    /// </para>
     /// </remarks>
-    internal static readonly TimeSpan Ceiling = TimeSpan.FromSeconds(2);
+    internal static readonly TimeSpan Ceiling = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Publish the Event Model half of every spec assembly contributing to this run. Returns the
@@ -124,6 +133,8 @@ internal static class SpecEventModelPublisher
     internal static async Task<IReadOnlyList<string>> PublishAll(
         MonitorTargets targets, IReadOnlyList<Half> halves, Action<string>? notify = null)
     {
+        // Serialized once, whichever console it is sent to, and before any ceiling starts (bobcat#949).
+        halves = Serialized(halves);
         if (halves.Count == 0) return [];
 
         // One checkout, read once, whichever console it is sent to (bobcat#532).
@@ -172,6 +183,9 @@ internal static class SpecEventModelPublisher
         MonitorPublisher publisher, IReadOnlyList<Half> halves, Action<string>? notify = null,
         CheckoutProvenance? provenance = null)
     {
+        // Local work is done before the clock starts: the ceiling is for a console that has wedged
+        // since the ping, and a cold serialization on a starved machine is not one (bobcat#949).
+        halves = Serialized(halves);
         if (halves.Count == 0) return [];
 
         provenance ??= CheckoutProvenance.Discover(Directory.GetCurrentDirectory());
@@ -201,16 +215,7 @@ internal static class SpecEventModelPublisher
                 continue;
             }
 
-            string json;
-            try
-            {
-                json = half.Json();
-            }
-            catch
-            {
-                // A spec half that will not describe itself is not a reason to disturb a run
-                continue;
-            }
+            var json = half.Json();
 
             var push = await publisher.PublishEventModel(half.Source, json, cts.Token, provenance);
 
@@ -361,6 +366,30 @@ internal static class SpecEventModelPublisher
     /// to push, produced only when it is about to be sent.
     /// </summary>
     internal sealed record Half(string Assembly, string Source, string ModelName, Func<string> Json);
+
+    /// <summary>
+    /// Each half with its JSON produced now and held, so sending it costs no serialization. A half that
+    /// will not describe itself is left out: it is not a reason to disturb a run.
+    /// </summary>
+    internal static IReadOnlyList<Half> Serialized(IReadOnlyList<Half> halves)
+    {
+        var serialized = new List<Half>(halves.Count);
+
+        foreach (var half in halves)
+        {
+            try
+            {
+                var json = half.Json();
+                serialized.Add(half with { Json = () => json });
+            }
+            catch
+            {
+                // Skipped, as an unpublishable half always was.
+            }
+        }
+
+        return serialized;
+    }
 
     /// <summary>
     /// The registered Event Model half (<see cref="SpecEventModels"/>) of each assembly that has one. An

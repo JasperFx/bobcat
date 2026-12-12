@@ -121,6 +121,33 @@ describe('buildRunTree', () => {
     expect(tree.features[0]!.scenarios[0]!.title).toBe('lonely')
   })
 
+  it('counts a theory’s method identity as reached once its rows ran, not as “no result yet” (bobcat#946)', () => {
+    const method = 'Discounts/Discount is applied'
+    const rows = [
+      scenario(`${method} (amount: 100, tier: Gold, total: 80)`, 'passed', { parentSpecId: method }),
+      scenario(`${method} (amount: 50, tier: Silver, total: 45)`, 'passed', { parentSpecId: method }),
+    ]
+    // Run all names the method beside its rows; the run publishes only the rows.
+    const expected = [method, ...rows.map((r) => r.uid), 'Discounts/Not reached']
+
+    const tree = buildRunTree(rows, expected)
+    expect(tree.features[0]!.scenarios.map((s) => [s.title, s.status])).toEqual([
+      ['Discount is applied (amount: 100, tier: Gold, total: 80)', 'passed'],
+      ['Discount is applied (amount: 50, tier: Silver, total: 45)', 'passed'],
+      ['Not reached', 'pending'],
+    ])
+    expect(tree.counts.pending).toBe(1)
+
+    const summary = summarize({ counts: null, finished: false, totalScenarios: null }, rows, expected)
+    expect(summary.pending).toBe(1)
+  })
+
+  it('still lists a method identity no row of which ran (bobcat#946)', () => {
+    const tree = buildRunTree([scenario('Discounts/Other', 'passed')], ['Discounts/Discount is applied'])
+    expect(tree.features[0]!.scenarios.map((s) => s.title)).toContain('Discount is applied')
+    expect(tree.counts.pending).toBe(1)
+  })
+
   it('an empty run is a pending tree', () => {
     expect(buildRunTree([]).status).toBe('pending')
   })

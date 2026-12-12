@@ -183,7 +183,9 @@ export function parentLabelOf(scenario: Pick<ScenarioState, 'feature' | 'scenari
  *
  * `expected` names the specifications the run was asked for — a commanded run's selection — so
  * one the run has not reached yet is on the rail already, as "no result yet", rather than
- * appearing from nowhere when it starts. A scenario the run published stands in for its entry.
+ * appearing from nowhere when it starts. A scenario the run published stands in for its entry, and
+ * a data-driven specification's rows stand in for its method's (bobcat#946): Run all names the
+ * method's identity beside its rows', but the run publishes only the rows.
  *
  * A chain of namespace nodes with nothing of their own folds into one (`ServiceTests.Services`),
  * the way an editor's compact folders do: a level that only leads to one other level is a click
@@ -213,6 +215,7 @@ export function buildRunTree(scenarios: readonly ScenarioState[], expected: read
 
   for (const scenario of scenarios) {
     seen.add(scenario.uid)
+    if (scenario.parentSpecId) seen.add(scenario.parentSpecId)
     const placement = placementOf(scenario.feature, scenario.scenario)
     const status = tocStatusOf(scenario.status)
     nodeAt(placement).scenarios.push({ uid: scenario.uid, title: placement.title, status, scenarioStatus: scenario.status })
@@ -412,7 +415,9 @@ export function summarize(
     summary.failed = run.counts.failed + run.counts.indeterminate
   }
 
-  const unreached = expected.filter((identity) => !seen.has(identity)).length
+  // A theory's method identity is reached once any of its rows is (bobcat#946): the run publishes rows only.
+  const reachedMethods = new Set(scenarios.map((s) => s.parentSpecId).filter((p): p is string => !!p))
+  const unreached = expected.filter((identity) => !seen.has(identity) && !reachedMethods.has(identity)).length
   const declared = run.totalScenarios != null && run.totalScenarios > 0 ? Math.max(0, run.totalScenarios - seen.size) : 0
   summary.pending = run.finished ? 0 : Math.max(unreached, declared)
 

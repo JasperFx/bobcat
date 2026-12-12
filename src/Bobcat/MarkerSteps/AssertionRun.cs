@@ -156,7 +156,11 @@ public static class AssertionRun
     public static T? Gather<T>(Func<T> assertion, IDisposable step, bool flush)
     {
         var result = default(T);
-        Gather(() => result = assertion(), step, flush);
+
+        // The cast is the point (bobcat#937). `() => result = assertion()` is itself a value-returning
+        // lambda, so without it overload resolution prefers this Func<T> overload over the Action one
+        // and the method calls itself until the stack overflows.
+        Gather((Action)(() => result = assertion()), step, flush);
         return result;
     }
 

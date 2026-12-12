@@ -433,7 +433,10 @@ public static partial class RunReport
 
         return new RecoveredFailure(
             failed.AttemptNumber, failed.Outcome.State, failed.Outcome.ErrorType,
-            Bounded(withoutType(failed.Outcome.ErrorMessage, failed.Outcome.ErrorType)));
+            Bounded(withoutType(failed.Outcome.ErrorMessage, failed.Outcome.ErrorType)))
+        {
+            StackTrace = FailureStack.Excerpt(failed.Outcome.StackTrace)
+        };
     }
 
     /// <summary>The first line of a message, cut to <see cref="FailureMessageLimit"/> with an ellipsis.</summary>
@@ -724,7 +727,8 @@ public static partial class RunReport
                 ["attempt"] = failure.Attempt,
                 ["state"] = failure.State.ToString(),
                 ["errorType"] = failure.ErrorType,
-                ["message"] = failure.Message
+                ["message"] = failure.Message,
+                ["stackTrace"] = failure.StackTrace
             },
         ["attemptDetail"] = new JsonArray(test.Attempts.Select(attempt => (JsonNode)new JsonObject
         {
@@ -748,6 +752,9 @@ public static partial class RunReport
                 },
             ["errorType"] = attempt.Outcome.ErrorType,
             ["errorMessage"] = attempt.Outcome.ErrorMessage,
+            // bobcat#936: the first frames of the failure and of each inner exception, so a flaky
+            // failure can be located from the report alone. A passing attempt has none.
+            ["stackTrace"] = attempt.Succeeded ? null : FailureStack.Excerpt(attempt.Outcome.StackTrace),
             ["collapsedRows"] = attempt.Outcome.CollapsedDisplayNames is { Count: > 1 } rows
                 ? new JsonArray(rows.Select(r => (JsonNode)r!).ToArray())
                 : null,
@@ -762,6 +769,9 @@ public static partial class RunReport
 /// </summary>
 public sealed record RecoveredFailure(int Attempt, WorkerTestState State, string? ErrorType, string? Message)
 {
+    /// <summary>The first frames of the failure's stack trace (<see cref="FailureStack.Excerpt"/>), when it reported one.</summary>
+    public string? StackTrace { get; init; }
+
     public override string ToString()
     {
         var what = ErrorType ?? State.ToString().ToLowerInvariant();

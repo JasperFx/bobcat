@@ -34,6 +34,39 @@ describe('runs-store', () => {
     expect(store.activeRuns).toHaveLength(1)
   })
 
+  it('keeps a row’s method identity from scenario_started or scenario_finished (bobcat#946)', () => {
+    const store = useRunsStore()
+    startRun(store)
+
+    const uid = 'Discounts/Discount is applied (amount: 100)'
+    store.handleScenarioStarted({
+      runId: RUN,
+      uid,
+      feature: 'Discounts',
+      scenario: 'Discount is applied (amount: 100)',
+      attempt: 1,
+      at: '2026-07-31T10:00:01Z',
+      parentSpecId: 'Discounts/Discount is applied',
+    })
+    expect(store.runById(RUN)!.scenarios[uid]!.parentSpecId).toBe('Discounts/Discount is applied')
+
+    // A finish that says nothing does not un-know it.
+    store.handleScenarioFinished({ runId: RUN, uid, outcome: 'CleanPass', attempts: 1, durationMs: 5, errorMessage: null })
+    expect(store.runById(RUN)!.scenarios[uid]!.parentSpecId).toBe('Discounts/Discount is applied')
+
+    const other = 'Discounts/Discount is applied (amount: 50)'
+    store.handleScenarioFinished({
+      runId: RUN,
+      uid: other,
+      outcome: 'CleanPass',
+      attempts: 1,
+      durationMs: 5,
+      errorMessage: null,
+      parentSpecId: 'Discounts/Discount is applied',
+    })
+    expect(store.runById(RUN)!.scenarios[other]!.parentSpecId).toBe('Discounts/Discount is applied')
+  })
+
   it('tracks a clean scenario through steps to completion', () => {
     const store = useRunsStore()
     startRun(store)

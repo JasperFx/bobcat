@@ -32,10 +32,8 @@ public static class SupervisorLedger
 
             // The failure class is the first failing attempt that reported a type — the same
             // name FailureSignature matches on, because out of process a name is all there is.
-            var failure = test.Attempts
-                .Where(a => !a.Succeeded)
-                .Select(a => a.Outcome.ErrorType)
-                .FirstOrDefault(t => t is not null);
+            var failed = test.Attempts.Where(a => !a.Succeeded).ToList();
+            var failure = failed.FirstOrDefault(a => a.Outcome.ErrorType is not null) ?? failed.FirstOrDefault();
 
             observations.Add(new LedgerRun(
                 runId, at, test.Uid, test.DisplayName, test.Outcome.ToString(), test.AttemptCount)
@@ -45,7 +43,12 @@ public static class SupervisorLedger
                     ? (long)durations.Sum(d => d?.TotalMilliseconds ?? 0)
                     : null,
                 FirstMs = durations[0] is { } first ? (long)first.TotalMilliseconds : null,
-                Failure = failure,
+                Failure = failure?.Outcome.ErrorType,
+
+                // bobcat#936: the same attempt's message and the first frames of its stack, so a
+                // flaky failure can be diagnosed from the ledger without the run's own log.
+                FailureMessage = bounded(failure?.Outcome.ErrorMessage),
+                FailureStack = FailureStack.Excerpt(failure?.Outcome.StackTrace),
                 ClearedBy = test.Outcome == Bobcat.Resilience.RunOutcome.PassOnRetry && test.Attempts.Count > 1
                     ? test.Attempts[^2].Disposition.Kind.ToString()
                     : null,
@@ -54,5 +57,20 @@ public static class SupervisorLedger
         }
 
         return observations;
+    }
+
+    /// <summary>
+    /// The most of a failure's message the ledger keeps — the whole of an ordinary one, inner
+    /// exceptions' messages included, while a message that dumps a payload cannot swell a file every
+    /// CI run downloads and uploads.
+    /// </summary>
+    public const int FailureMessageLimit = 2000;
+
+    private static string? bounded(string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return null;
+
+        var trimmed = message.Replace("\r\n", "\n").TrimEnd();
+        return trimmed.Length <= FailureMessageLimit ? trimmed : trimmed[..FailureMessageLimit] + "…";
     }
 }

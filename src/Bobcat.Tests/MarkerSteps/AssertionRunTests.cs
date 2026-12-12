@@ -95,6 +95,46 @@ public class AssertionRunTests
             gather("nowhere", () => throw new ShouldAssertException("still throws"), flush: false));
     }
 
+    // bobcat#937: Gather<T> called itself rather than the Action overload, so a statement-level assertion
+    // that returns a value (ShouldHaveSingleItem(), ShouldBeOfType<T>()) overflowed the stack and took
+    // the test host down with it.
+    [Fact]
+    public void a_value_returning_assertion_returns_its_value_inside_a_scenario()
+    {
+        using var recording = begin();
+
+        AssertionRun.Gather(() => 42, ScenarioRecorder.Step("Then", "the answer"), flush: true)
+            .ShouldBe(42);
+
+        recording.Steps.Single().Status.ShouldBe(ResultStatus.success);
+    }
+
+    [Fact]
+    public void a_failing_value_returning_assertion_is_gathered_like_any_other()
+    {
+        using var recording = begin();
+        var evaluated = 0;
+
+        Should.Throw<ShouldAssertException>(() =>
+        {
+            AssertionRun.Gather<int>(() => { evaluated++; throw new ShouldAssertException("not one item"); },
+                ScenarioRecorder.Step("Then", "a single item"), flush: false);
+            gather("next", () => evaluated++, flush: true);
+        }).Message.ShouldBe("not one item");
+
+        evaluated.ShouldBe(2);
+        recording.Steps.Select(x => x.Status).ShouldBe([ResultStatus.failed, ResultStatus.success]);
+    }
+
+    [Fact]
+    public void a_value_returning_assertion_outside_a_scenario_returns_its_value()
+    {
+        ScenarioRecorder.Current.ShouldBeNull();
+
+        AssertionRun.Gather(() => "only", ScenarioRecorder.Step("Then", "nowhere"), flush: false)
+            .ShouldBe("only");
+    }
+
     [Fact]
     public void the_cell_is_built_from_the_call_site_rather_than_parsed_from_the_message()
     {
