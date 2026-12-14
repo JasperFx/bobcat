@@ -258,10 +258,11 @@ public static class CSharpModelWriter
                 .ToList();
 
             // bobcat#444: a command deciding against several streams names each one's identity,
-            // {Aggregate}Id, which is how each [WriteModel] IEventStream<T> finds its stream
+            // {Aggregate}Id, which is how each [WriteModel] IEventStream<T> finds its stream. Each takes the
+            // identity type of the stream it names (bobcat#959): a string-keyed stream is not addressed by a Guid
             foreach (var streamId in StreamIdFieldsOf(model, x).Where(id => named.All(f => f.Name != id)))
             {
-                named.Add(new StubField(streamId, ids.IdOfMember(streamId) ?? "Guid") { Identity = true });
+                named.Add(new StubField(streamId, ids.IdOfMember(streamId) ?? StreamIdentityType(model, streamId[..^2])) { Identity = true });
             }
 
             // bobcat#438: a command, aggregate or read model the model gives no identity is
@@ -621,7 +622,9 @@ public static class CSharpModelWriter
 
     /// <summary>
     /// The type of the conventional <c>Id</c> a stub is given: <c>string</c> for a command that starts
-    /// a string-keyed stream and for that stream's aggregate (bobcat#453), else <c>Guid</c>.
+    /// a string-keyed stream and for that stream's aggregate (bobcat#453), for a command that decides
+    /// against one string-keyed stream (bobcat#957), and for a read model projected from one (bobcat#959),
+    /// else <c>Guid</c>.
     /// </summary>
     public static string DefaultIdType(ImportedEventModel model, string stub) => DefaultIdType(model, stub, StrongTypedIds.None);
 
@@ -636,12 +639,23 @@ public static class CSharpModelWriter
     {
         if (ids.Any && IdentityOwnerOf(model, stub) is { } owner && ids.IdOf(owner) is { } typed) return typed;
 
-        var started = model.Slices
-            .Where(s => Identifiers.Sanitize(s.Command ?? "") == stub && OnlyStartsStream(s))
-            .Select(s => s.StartsStream!)
-            .Concat(model.Slices.SelectMany(AggregatesOf).Where(x => Identifiers.Sanitize(x) == stub));
+        var commandSlices = model.Slices.Where(s => Identifiers.Sanitize(s.Command ?? "") == stub).ToList();
+        var isReadModel = model.Slices.Any(s => s.ReadModels.Concat(s.ReadsFrom).Any(x => Identifiers.Sanitize(x ?? "") == stub));
 
-        return started.Any(x => StreamIdentityType(model, x) == "string") ? "string" : "Guid";
+        // bobcat#957 and #959: a command that decides against one existing stream addresses it by that stream's
+        // identity, and a read model projected from one stream is keyed by it, found by the same rule the
+        // strong-typed arm above uses
+        var decided = (commandSlices.Count > 0 || isReadModel) && IdentityOwnerOf(model, stub) is { } stream
+            ? [stream]
+            : Array.Empty<string>();
+
+        var streams = commandSlices
+            .Where(OnlyStartsStream)
+            .Select(s => s.StartsStream!)
+            .Concat(model.Slices.SelectMany(AggregatesOf).Where(x => Identifiers.Sanitize(x) == stub))
+            .Concat(decided);
+
+        return streams.Any(x => StreamIdentityType(model, x) == "string") ? "string" : "Guid";
     }
 
     /// <summary>
