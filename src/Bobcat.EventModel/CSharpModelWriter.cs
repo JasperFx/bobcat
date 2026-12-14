@@ -621,7 +621,8 @@ public static class CSharpModelWriter
 
     /// <summary>
     /// The type of the conventional <c>Id</c> a stub is given: <c>string</c> for a command that starts
-    /// a string-keyed stream and for that stream's aggregate (bobcat#453), else <c>Guid</c>.
+    /// a string-keyed stream and for that stream's aggregate (bobcat#453), and for a command that decides
+    /// against one string-keyed stream (bobcat#957), else <c>Guid</c>.
     /// </summary>
     public static string DefaultIdType(ImportedEventModel model, string stub) => DefaultIdType(model, stub, StrongTypedIds.None);
 
@@ -636,12 +637,19 @@ public static class CSharpModelWriter
     {
         if (ids.Any && IdentityOwnerOf(model, stub) is { } owner && ids.IdOf(owner) is { } typed) return typed;
 
-        var started = model.Slices
-            .Where(s => Identifiers.Sanitize(s.Command ?? "") == stub && OnlyStartsStream(s))
-            .Select(s => s.StartsStream!)
-            .Concat(model.Slices.SelectMany(AggregatesOf).Where(x => Identifiers.Sanitize(x) == stub));
+        var commandSlices = model.Slices.Where(s => Identifiers.Sanitize(s.Command ?? "") == stub).ToList();
 
-        return started.Any(x => StreamIdentityType(model, x) == "string") ? "string" : "Guid";
+        // bobcat#957: a command that decides against one existing stream addresses it by that stream's
+        // identity, found by the same rule the strong-typed arm above uses
+        var decided = commandSlices.Count > 0 && IdentityOwnerOf(model, stub) is { } stream ? [stream] : Array.Empty<string>();
+
+        var streams = commandSlices
+            .Where(OnlyStartsStream)
+            .Select(s => s.StartsStream!)
+            .Concat(model.Slices.SelectMany(AggregatesOf).Where(x => Identifiers.Sanitize(x) == stub))
+            .Concat(decided);
+
+        return streams.Any(x => StreamIdentityType(model, x) == "string") ? "string" : "Guid";
     }
 
     /// <summary>
