@@ -31,9 +31,11 @@
          and every Bobcat.EventModel consumer is on Wolverine 7 and Marten 10. 1.1.x stayed on 2.96.0 /
          WolverineFx 6.54.0 (bobcat#828). From Bobcat 1.3.7 the Wolverine pins are the stable 7.0.0 from nuget.org, never
          a local pack or a prerelease, and JasperFx / JasperFx.Events are never lower than what that Wolverine release
-         depends on (3.24.1 for 7.0.0): a prerelease pin here makes the stable Bobcat.Ui package NU5104. -->
-    <PackageVersion Include="JasperFx" Version="3.24.1" />
-    <PackageVersion Include="JasperFx.Events" Version="3.24.1" />
+         depends on (3.24.1 for 7.0.0): a prerelease pin here makes the stable Bobcat.Ui package NU5104. JasperFx 3.25.0
+         moved its dynamic LINQ engine into JasperFx.DynamicLinq; nothing here queries through DocumentQueryCriteria
+         or DynamicQuery, so the tools do not take it. -->
+    <PackageVersion Include="JasperFx" Version="3.25.0" />
+    <PackageVersion Include="JasperFx.Events" Version="3.25.0" />
     <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.0.0" />
 
     <!-- Core's own references, received transitively through JasperFx before bobcat#744. -->
@@ -43,7 +45,8 @@
     <!-- Bobcat.Supervisor.ProjectedWorker only (a test host): its connection-string probe. -->
     <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.0" />
 
-    <!-- Bobcat.Ui.Specs only: the console's end-to-end suite drives BobcatUiHost over Alba's TestServer.
+    <!-- Bobcat.Ui.Specs and Bobcat.Tests only: the console's end-to-end suite drives BobcatUiHost over Alba's
+         TestServer, and SharedClockTests (bobcat#938) proves a spec's clock reaches a request Alba runs.
          Alba 9 targets net10.0+, so no net9.0 library may take it (bobcat#823). -->
     <PackageVersion Include="Alba" Version="9.0.0" />
     <!-- Bobcat.Tests only. AlbaContentRoot reads [WebApplicationFactoryContentRoot] reflectively
@@ -53,6 +56,9 @@
 
     <!-- Bobcat.Ui's host (bobcat#744 leaves the UI its Wolverine coupling: it is a tool). -->
     <PackageVersion Include="WolverineFx.Http" Version="7.0.0" />
+    <!-- Bobcat.Tests only (bobcat#938): SharedClockTests proves a spec's fixed clock reaches a handler on a real
+         Wolverine local queue. Core still references no Wolverine (BobcatAssemblyReferenceTests); same 7.0.0 as above. -->
+    <PackageVersion Include="WolverineFx" Version="7.0.0" />
     <PackageVersion Include="WolverineFx.SignalR" Version="7.0.0" />
         <!--
       TypeScript contract codegen for the monitor's Vue SPA (CritterWatch's GenerateCommand

@@ -339,7 +339,7 @@ public static class ObjectComparison
         {
             var item = expectedItems[i];
             var type = PartialMatching.ExpectedType(item);
-            var typeName = type.Name;
+            var typeName = PartialMatching.ExpectedTypeName(item);
             var position = pairing.Pairs[i];
 
             if (position < 0)

@@ -13,6 +13,11 @@
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="Shouldly" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <!-- SharedClockTests only (bobcat#938): a spec's fixed clock, read by a request Alba's TestServer runs and by a
+         handler on a Wolverine local queue. Test-only: core references neither (BobcatAssemblyReferenceTests). -->
+    <PackageReference Include="Alba" />
+    <PackageReference Include="WolverineFx" />
+    <PackageReference Include="WolverineFx.RuntimeCompilation" />
   </ItemGroup>
 
   <ItemGroup>

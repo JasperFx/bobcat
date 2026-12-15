@@ -198,10 +198,9 @@ public static class ObjectSetVerification
         var exact = new bool[expected.Count, actual.Count];
         for (var i = 0; i < expected.Count; i++)
         {
-            var type = PartialMatching.ExpectedType(expected[i]);
             for (var j = 0; j < actual.Count; j++)
             {
-                exact[i, j] = actual[j].GetType() == type && compare(actual[j], i).Count == 0;
+                exact[i, j] = PartialMatching.IsExpectedType(actual[j], expected[i]) && compare(actual[j], i).Count == 0;
             }
         }
 
@@ -239,7 +238,7 @@ public static class ObjectSetVerification
             var (after, before) = ordered ? gap(pairs, i, actual.Count) : (-1, actual.Count);
             for (var j = 0; j < actual.Count; j++)
             {
-                if (owner[j] >= 0 || actual[j].GetType() != type) continue;
+                if (owner[j] >= 0 || !PartialMatching.IsExpectedType(actual[j], expected[i])) continue;
 
                 // In an ordered comparison, an item that sits where this row belongs beats the first
                 // one found, which could be behind a row written earlier: a spurious ORDER beside the FAIL
@@ -293,7 +292,7 @@ public static class ObjectSetVerification
         for (var i = 0; i < expected.Count; i++, row++)
         {
             var item = expected[i];
-            var typeName = PartialMatching.ExpectedType(item).Name;
+            var typeName = PartialMatching.ExpectedTypeName(item);
 
             if (pairs[i] < 0)
             {

@@ -54,11 +54,47 @@ public static class PartialMatching
 
     /// <summary>Whether <paramref name="actual"/> is the expected type and agrees on what <paramref name="expected"/> judges.</summary>
     public static bool Matches(object actual, object expected)
-        => actual.GetType() == ExpectedType(expected) && Differences(actual, expected).Count == 0;
+        => IsExpectedType(actual, expected) && Differences(actual, expected).Count == 0;
 
     /// <summary><see cref="Matches(object, object)" />, its tags judged too when <paramref name="expected"/> names any.</summary>
     public static bool Matches(object actual, object expected, IReadOnlyList<object>? actualTags)
-        => actual.GetType() == ExpectedType(expected) && Differences(actual, expected, actualTags).Count == 0;
+        => IsExpectedType(actual, expected) && Differences(actual, expected, actualTags).Count == 0;
+
+    /// <summary>
+    /// Whether <paramref name="expected"/> is about a collection as a whole (bobcat#960): an
+    /// <see cref="IExpectedItems"/> (<c>Expect.InAnyOrder(…)</c>, <c>Expect.Exactly(…)</c> and the rest), a bare
+    /// collection, or an <see cref="Expect.Value{T}"/> of one. A string is not a collection here, and a
+    /// dictionary is compared by key rather than as a set.
+    /// </summary>
+    public static bool IsCollectionExpectation(object expected) => expected switch
+    {
+        IExpectedItems => true,
+        IPartialObject or Type => false,
+        IExpectedValue value => isCollectionValue(value.Value),
+        _ => isCollectionValue(expected)
+    };
+
+    /// <summary>
+    /// Whether <paramref name="actual"/> is what <paramref name="expected"/> can be about: exactly its
+    /// <see cref="ExpectedType"/>, or — for a collection expectation (<see cref="IsCollectionExpectation"/>) — any
+    /// collection, since a <c>List&lt;T&gt;</c>, a <c>T[]</c> and an <c>Expect.InAnyOrder(…)</c> make the same claim,
+    /// as they already did for a collection member (bobcat#960).
+    /// </summary>
+    public static bool IsExpectedType(object actual, object expected)
+        => IsCollectionExpectation(expected)
+            ? isCollectionValue(actual)
+            : actual.GetType() == ExpectedType(expected);
+
+    /// <summary>
+    /// How an expectation's type reads in a cell or a note: its <see cref="ExpectedType"/>'s name, or
+    /// <c>collection</c> for a collection expectation, which an <c>ExpectedItems</c> or a <c>List`1</c> says badly.
+    /// </summary>
+    internal static string ExpectedTypeName(object expected)
+        => IsCollectionExpectation(expected) ? "collection" : ExpectedType(expected).Name;
+
+    // ExpectedItems.ItemsOf's rule, without materialising the items
+    private static bool isCollectionValue(object value)
+        => value is System.Collections.IEnumerable and not string && !ObjectComparison.IsDictionary(value);
 
     /// <summary>The path a tag difference is reported under.</summary>
     public const string TagsPath = "tags";
@@ -86,7 +122,7 @@ public static class PartialMatching
         }
 
         var values = DescribeExpected(expected);
-        var name = ExpectedType(expected).Name;
+        var name = ExpectedTypeName(expected);
         return values.Length == 0 ? name : $"{name}({values})";
     }
 

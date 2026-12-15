@@ -999,6 +999,9 @@ public static class ScenarioRecorder
         {
             _clock.Stop();
             _current.Value = null;
+
+            // bobcat#938: a clock this scenario fixed stops being the one its host's threads read
+            BobcatClock.ScenarioClosed(this);
             _reportScope?.Dispose();
             _reportScope = null;
 
