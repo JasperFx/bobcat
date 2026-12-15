@@ -279,20 +279,27 @@ internal static class SpecificationManifest
     {
         TypedConstant arg(string name) => data.NamedArguments.FirstOrDefault(x => x.Key == name).Value;
         // [BobcatSpec(typeof(X))]'s positional argument is its SliceType (#403)
-        var positional = data.ConstructorArguments.Length > 0 ? data.ConstructorArguments[0].Value as INamedTypeSymbol : null;
+        var positional = data.ConstructorArguments.FirstOrDefault(namesSlice).Value as INamedTypeSymbol;
         return (arg("SliceType").Value as INamedTypeSymbol ?? positional)?.Name ?? arg("SliceName").Value as string;
     }
 
+    // bobcat#955: only a typeof(…) among the constructor arguments names a slice. Bobcat.Xunit's constructors also take the
+    // [CallerFilePath] / [CallerLineNumber] pair (#403), which the compiler fills in, so even a bare [BobcatSpec] has two
+    // constructor arguments. The Event Model fold reads only a written typeof(…) (MarkerCommentSpecs.sliceTags)
+    private static bool namesSlice(TypedConstant argument) => argument.Kind == TypedConstantKind.Type;
+
     // Bobcat.Xunit's [BobcatSpec] / [BobcatTheory], matched by simple name as everywhere else in the generator: it never
-    // sees the runner adapter that declares them. One that states no slice (a bare [BobcatSpec]) binds nothing here.
+    // sees the runner adapter that declares them. One that states none of the settings the fold rebinds on -- a bare
+    // [BobcatSpec], or one stating only a Rule, a TriggeredBy, Pending or a Name -- binds nothing here: its class's stands
     private static AttributeData? specAttribute(ISymbol symbol)
         => symbol.GetAttributes().FirstOrDefault(a =>
             a.AttributeClass?.Name is MarkerCommentSpecs.SpecAttributeName + "Attribute" or MarkerCommentSpecs.TheoryAttributeName + "Attribute"
-            && (a.ConstructorArguments.Length > 0 || a.NamedArguments.Any(x => x.Key is "SliceType" or "SliceName")));
+            && (a.ConstructorArguments.Any(namesSlice)
+                || a.NamedArguments.Any(x => x.Key is "SliceType" or "SliceName" or "Domain" or "Chapter" or "Pattern")));
 
     // A method attribute stating only prose -- TriggeredBy (bobcat#463), Rule (bobcat#575) -- names no slice
     private static bool onlyProse(AttributeData data)
-        => data.ConstructorArguments.Length == 0
+        => !data.ConstructorArguments.Any(namesSlice)
            && data.NamedArguments.Length > 0 && data.NamedArguments.All(x => x.Key is "TriggeredBy" or "Rule");
 
     // The LAST When…(Specify<T>()…) or When…(new T(…)) in the test names the command it sends (bobcat#464).
