@@ -98,6 +98,38 @@ public class AgentQueriesTests : IDisposable
     }
 
     [Fact]
+    public async Task a_forwarded_test_is_named_by_its_display_name_not_only_its_uid()
+    {
+        // A forwarded uid is the worker's own id: a hash for xUnit, and for vitest the file hash plus
+        // the test's position. Without the display name an agent learned that 1239287159_0_1 failed.
+        var forwarded = Guid.NewGuid();
+        var at = new DateTimeOffset(2026, 12, 12, 18, 25, 7, TimeSpan.Zero);
+        _registry.Record(
+        [
+            new RunStarted(forwarded, "frontend", "/repo-c", "main", "vitest", at, null),
+            new TestStarted(forwarded, "1239287159_0_1", "basics > fails on an assertion", null, at),
+            new TestFinished(forwarded, "1239287159_0_1", "basics > fails on an assertion", "Failed", 3, null,
+                at.AddMilliseconds(3), null, "AssertionError: expected { total: 3 } to deeply equal { total: 4 }"),
+            new TestStarted(forwarded, "1239287159_0_0", "basics > passes", null, at),
+            new TestFinished(forwarded, "1239287159_0_0", "basics > passes", "Passed", 1, null, at.AddMilliseconds(1))
+        ]);
+
+        var failing = parse(await AgentQueries.FailingTests(_registry, forwarded.ToString()))
+            .GetProperty("failing").EnumerateArray().ToArray().ShouldHaveSingleItem();
+        failing.GetProperty("uid").GetString().ShouldBe("1239287159_0_1");
+        failing.GetProperty("displayName").GetString().ShouldBe("basics > fails on an assertion");
+
+        var scenarios = parse(await AgentQueries.RunStatus(_registry, forwarded.ToString()))
+            .GetProperty("scenarios").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("uid").GetString()!, s => s.GetProperty("displayName").GetString());
+        scenarios["1239287159_0_0"].ShouldBe("basics > passes");
+
+        // A Bobcat scenario's uid is its {Feature}/{Scenario} identity and already reads; it gets null.
+        parse(await AgentQueries.FailingTests(_registry, runningRun.ToString()))
+            .GetProperty("failing")[0].GetProperty("displayName").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
     public void flaky_ledger_spans_runs_and_carries_retry_reasons()
     {
         var ledger = parse(AgentQueries.FlakyLedger(_registry)).EnumerateArray().ToArray();

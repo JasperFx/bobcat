@@ -20,6 +20,11 @@ first (`bobcat ui --no-browser` is enough for an agent).
 | `list-runs` | every run the UI knows, running, finished or orphaned, newest first |
 | `run-status` | one run's progress: each scenario's outcome, the live steps of the one running, and for a supervised run its lanes, recycles, worker faults, stalls and latest heartbeat |
 | `failing-tests` | every failed or aborted scenario in a run, with its error and failing steps. An empty list means nothing has failed so far |
+
+In `run-status` and `failing-tests`, a test a supervisor forwarded from a plain xUnit, NUnit, MSTest or
+TUnit suite (or any other non-Bobcat publisher) carries a `displayName` beside its `uid`, because its uid
+is the worker's own id, a hash that names nothing. `displayName` is `null` for a Bobcat specification,
+whose `uid` is already its `{Feature}/{Scenario}` identity.
 | `failing-spec` | everything about one scenario: every step with its status, duration and error, its cells (the green ones too), logs, diagnostics, the exception with filtered frames, earlier attempts, the types it touched and the slices that bind it |
 | `flaky-ledger` | scenarios that passed only after a retry, across every run the UI knows |
 | `await-run` | wait for a run to finish, then print its summary -- instead of polling |
