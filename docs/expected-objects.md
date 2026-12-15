@@ -366,6 +366,27 @@ Not an inconsistency with the unordered default: `ShouldBe` is Shouldly's word, 
 specification that borrowed the spelling gets the meaning. What Bobcat adds is **member by member** --
 Shouldly compares elements with `Equals`, which is reference equality for a class.
 
+### A collection on its own
+
+The collection forms are not only for a member. When the object a step judges *is* the collection --
+a query that answers a list of rooms -- hand the expectation straight to the step, with no wrapper
+record for it to be a member of (bobcat#960):
+
+```csharp
+ThenMatches(rooms, Expect.InAnyOrder(
+    Specify<Room>().With(x => x.Number, "101"),
+    Specify<Room>().With(x => x.Number, "102")));
+
+ThenMatches(rooms, Expect.Exactly(new Room("101", 1), new Room("102", 2)));   // in this order
+```
+
+It reads exactly as a member does: any collection satisfies a collection expectation, so a `List<T>`,
+a `T[]` and an `Expect.InAnyOrder(…)` make the same claim, and a wrong item is that item's member
+rather than the whole collection MISSING beside an EXTRA one. `PartialMatching.IsCollectionExpectation`
+and `PartialMatching.IsExpectedType` are the rule, for a step of your own that judges an object.
+WolverineFx.Bobcat's `ThenMatches` takes a collection this way from the release that adopts them
+([wolverine#6597](https://github.com/JasperFx/wolverine/issues/6597)).
+
 ## A dictionary member is keyed
 
 A dictionary compares by key, not by position, so two dictionaries holding the same entries agree
