@@ -8,8 +8,10 @@ writes them into the built assembly. Reading them back needs the build and nothi
 ```bash
 bobcat preview                       # the spec project found from the current directory
 bobcat preview src/ShoppingCart.Specs --rule "A cart holds at most 3 items"
+bobcat preview --html specs.html     # also write them as one self-contained page
 bobcat preview --docs docs/specs     # also write them as Markdown
 bobcat preview --json                # the review document on standard output, for an agent
+bobcat ui --specs src/ShoppingCart.Specs   # the Specifications tab of the Bobcat UI
 ```
 
 Nothing runs. `bobcat preview` builds the project (skip that with `--no-build`) and reads the assembly through
@@ -130,6 +132,16 @@ close of each scenario. It is written to a temporary file and moved into place, 
 snapshot that can't be written is skipped, and the run is never failed for it. `BOBCAT_SNAPSHOTS=0` turns them off.
 They need the package's build props (the project directory), which a `PackageReference` to `Bobcat.Generators`
 brings.
+
+## In the Bobcat UI, and as one page
+
+The [Specifications tab](bobcat-ui.md#the-specifications-tab) of `bobcat ui` shows the same review, grouped by chapter,
+slice and rule, with a search box, editor links and a print layout. It reads the spec projects under the directory
+the UI was started in, or the ones `--specs` names, and reads a project again when it is rebuilt. On the Event Model
+canvas, a slice's drawer shows each bound specification's steps in the same way.
+
+`bobcat preview --html <file>` writes the tab as one self-contained page (a directory gets `specifications.html`),
+with everything inlined. Attach it to a pull request or publish it with your docs; it needs no server.
 
 ## Markdown and JSON
 

@@ -82,4 +82,28 @@ public class PreviewReviewTests
             if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task the_ui_finds_the_spec_projects_under_a_directory_and_serves_each_review()
+    {
+        // The repository's src/: several spec projects, each read from its newest build
+        var source = new global::Bobcat.Console.Specs.SpecProjectSpecifications([Tool.SourceDirectory]);
+        using var document = JsonDocument.Parse(await source.ReadAsync(CancellationToken.None));
+
+        var suite = document.RootElement.GetProperty("suites").EnumerateArray()
+            .Single(x => x.GetProperty("review").GetProperty("assembly").GetString() == Specs);
+        suite.GetProperty("review").GetProperty("specs").GetArrayLength().ShouldBe(3);
+        suite.GetProperty("assemblyPath").GetString()!.ShouldEndWith(Specs + ".dll");
+        suite.GetProperty("snapshots").ValueKind.ShouldBe(JsonValueKind.Object);
+        document.RootElement.GetProperty("searched").EnumerateArray().Single().GetString().ShouldBe(Tool.SourceDirectory);
+    }
+
+    [Fact]
+    public void a_project_file_names_its_newest_build_and_a_dll_names_itself()
+    {
+        var dll = global::Bobcat.Console.Specs.SpecProjectSpecifications.AssembliesUnder(project).Single();
+        dll.ShouldEndWith(Specs + ".dll");
+        global::Bobcat.Console.Specs.SpecProjectSpecifications.AssembliesUnder(dll).ShouldBe([dll]);
+        global::Bobcat.Console.Specs.SpecProjectSpecifications.AssembliesUnder(Path.Combine(Path.GetTempPath(), "no-such-project")).ShouldBeEmpty();
+    }
 }

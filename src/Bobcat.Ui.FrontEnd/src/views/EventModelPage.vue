@@ -56,6 +56,8 @@ import {
 import { useRunsStore, type RunState, type ScenarioState } from '@/stores/runs-store'
 import SpecificationView from '@/components/SpecificationView.vue'
 import RunButton from '@/components/RunButton.vue'
+import ReviewSpec from '@/components/ReviewSpec.vue'
+import { allSpecs, specsForSlice, type ReviewedSpec, type SpecificationsPayload } from '@/lib/specReview'
 import { specHref } from '@/lib/specLinks'
 import { ensureRunEvents } from '@/messages/hydrate'
 import { formatAbsolute, formatRelative, useNow } from '@/composables/time'
@@ -73,6 +75,9 @@ function queryString(name: string): string | null {
 }
 
 onMounted(async () => {
+  // bobcat#967: the build's review, for the drawer; independent of the model, so not awaited
+  void loadReview()
+
   // The model to show: the URL's, else the console's preferred one (bobcat#799). A store another
   // page already loaded with the same selection is left as it is, rather than re-read for nothing.
   const listing = await model.loadModels()
@@ -248,6 +253,36 @@ function touchedLabel(touched: { name: string; fullName: string }): string {
   const card = (drilled.value?.elements ?? []).find((e) => e.type?.fullName === touched.fullName)
   return card?.type ? typeLabel(card.type) : touched.name
 }
+
+// ---------------------------------------------------------------- read from the build (bobcat#967)
+//
+// Every spec's Given/When/Then with its values, read from the spec projects' builds with nothing run: the same
+// reading as the Specifications tab, shown under each bound spec in place of the example lines when there is one.
+const reviewed = ref<ReviewedSpec[]>([])
+
+async function loadReview() {
+  try {
+    const response = await fetch('/api/specifications')
+    if (!response.ok) return
+    reviewed.value = allSpecs((await response.json()) as SpecificationsPayload)
+  } catch {
+    // The drawer reads as it did without a review; nothing here is worth an error on the canvas
+  }
+}
+
+const reviewedById = computed(() => new Map(reviewed.value.map((x) => [x.spec.id, x])))
+
+/** The build's review of a bound spec, or undefined when the build has none. */
+function reviewOf(identity: string): ReviewedSpec | undefined {
+  return reviewedById.value.get(identity)
+}
+
+/** Specs the build binds to this slice that the model does not list (a model pushed without its spec half). */
+const unlistedReviewed = computed<ReviewedSpec[]>(() => {
+  if (!drilled.value) return []
+  const listed = new Set((drilled.value.specifications ?? []).map((x) => x.identity))
+  return specsForSlice(reviewed.value, drilled.value.name).filter((x) => !listed.has(x.spec.id))
+})
 
 const boundSpecs = computed<BoundSpec[]>(() =>
   (drilled.value?.specifications ?? []).map((spec) => {
@@ -736,8 +771,10 @@ onBeforeUnmount(dropHeldViewport)
             data-testid="undeclared-rejection"
           />
 
+          <!-- bobcat#967: the specification as the build reads it, values and all; else what its body states. -->
+          <ReviewSpec v-if="reviewOf(bound.identity)" :item="reviewOf(bound.identity)!" bare data-testid="spec-review" />
           <!-- jasperfx#1300: what the specification states, before (or without) how it ran. -->
-          <ul v-if="bound.example.length > 0" class="bm-em-example" data-testid="spec-example">
+          <ul v-else-if="bound.example.length > 0" class="bm-em-example" data-testid="spec-example">
             <li
               v-for="(step, index) in bound.example"
               :key="index"
@@ -772,6 +809,12 @@ onBeforeUnmount(dropHeldViewport)
               {{ bound.undeclared.length }} touched type(s) the model does not declare
             </span>
           </div>
+        </div>
+
+        <!-- bobcat#967: bound to this slice in the build, though the model on the canvas does not list them -->
+        <div v-if="unlistedReviewed.length > 0" class="bm-em-unlisted" data-testid="unlisted-reviewed">
+          <p class="bm-em-unlisted-label">Also bound to this slice in the build:</p>
+          <ReviewSpec v-for="item in unlistedReviewed" :key="item.spec.id" :item="item" show-rule />
         </div>
       </div>
     </el-drawer>
@@ -974,5 +1017,15 @@ onBeforeUnmount(dropHeldViewport)
 
 .bm-em-nospec {
   opacity: 0.75;
+}
+
+.bm-em-unlisted {
+  margin-top: 14px;
+}
+
+.bm-em-unlisted-label {
+  margin: 0 0 4px;
+  color: var(--bc-neutral-400);
+  font-size: 0.9em;
 }
 </style>

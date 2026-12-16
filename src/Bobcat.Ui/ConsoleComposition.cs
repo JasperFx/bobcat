@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Bobcat.Ui.EventModel;
 using Bobcat.Ui.Hosting;
 using Bobcat.Ui.Runners;
@@ -178,6 +179,9 @@ public static class ConsoleComposition
         services.AddSingleton<RunnerNotices>();
         services.AddHostedService(sp => sp.GetRequiredService<RunnerNotices>());
         services.AddSingleton<Builds.BuildStatusRegistry>();
+
+        // bobcat#967: the Specifications tab reads what a host supplies; none, and the tab says so
+        services.TryAddSingleton<Specifications.ISpecificationSource, Specifications.NoSpecificationSource>();
 
         services.AddSingleton<ConsoleActivity>();
         if (idleShutdown) services.AddHostedService<IdleShutdownService>();

@@ -76,7 +76,7 @@ knows only the templates.
 | You want to | Run |
 |---|---|
 | Run the specs and read them as specifications, not as a test log | `bobcat run`, or a bare `bobcat` in the spec project |
-| See what a project specifies, values and all, before running it or with nothing to run it against | `bobcat preview`, `bobcat preview --docs <dir>` ([Reviewing Specifications](reviewing-specifications.md)) |
+| See what a project specifies, values and all, before running it or with nothing to run it against | `bobcat preview`, `--html <file>`, `--docs <dir>`, or the Specifications tab of `bobcat ui` ([Reviewing Specifications](reviewing-specifications.md)) |
 | See the steps a project can be written in before writing a new one, and which are unused or slow | `bobcat vocabulary`, `bobcat vocabulary --usage` |
 | Run only what was red last time, or the same selection again | `bobcat run --failed`, `bobcat run --repeat` |
 | Pick specifications from a menu | `bobcat pick` |
@@ -150,7 +150,7 @@ instead of leaving the last green run in view.
 | `--trait <Name=Value>` | only specifications with this trait: a framework trait or property, or `Slice`/`Chapter`/`Domain`/`Pattern`/`Rule`; repeatable (`run`, `watch`) |
 | `--no-build` | use the last build as it is |
 | `--results <dir>` | write the run's JSON results file, and its schema, into this directory (not `preview`) |
-| `--html <file>` | also write the run as one self-contained [HTML results page](#results-page) (not `preview`) |
+| `--html <file>` | also write the run as one self-contained [HTML results page](#results-page). With `preview`, the [review](reviewing-specifications.md#in-the-bobcat-ui-and-as-one-page) as one page, with nothing run |
 | `--docs <dir>` | also write the run as [living documentation](living-docs.md): Markdown per specification, indexes, the `<bobcat-spec>` web component. With `preview`, the [review](reviewing-specifications.md#markdown-and-json) as `specifications.md`, with nothing run |
 | `--json` | print the results file on standard output instead of the rendered tree; every other line goes to standard error (`run`, `pick`). With `preview`, the [review document](reviewing-specifications.md#markdown-and-json) |
 | `--verbose` | write every scenario's reports, passing ones too, on every surface: console, results file, wire (not `preview`) |

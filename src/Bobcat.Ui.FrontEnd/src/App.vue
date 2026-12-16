@@ -13,7 +13,8 @@ onMounted(() => {
 })
 
 const onEventModel = computed(() => route.path.startsWith('/event-model'))
-const onRuns = computed(() => !onEventModel.value)
+const onSpecifications = computed(() => route.path.startsWith('/specifications'))
+const onRuns = computed(() => !onEventModel.value && !onSpecifications.value)
 </script>
 
 <template>
@@ -26,6 +27,8 @@ const onRuns = computed(() => !onEventModel.value)
       <nav class="bm-tabs">
         <router-link to="/runs" class="bm-tab" :class="{ 'is-active': onRuns }">Runs</router-link>
         <router-link to="/event-model" class="bm-tab" :class="{ 'is-active': onEventModel }">Event Model</router-link>
+        <!-- bobcat#967: every specification read from the build, for review; nothing runs from here -->
+        <router-link to="/specifications" class="bm-tab" :class="{ 'is-active': onSpecifications }" data-testid="tab-specifications">Specifications</router-link>
       </nav>
       <!-- bobcat#899: Light / Dark / System, remembered per browser; ?theme= or bobcat ui --theme forces it. -->
       <ThemeSwitch class="bm-theme" />
@@ -41,7 +44,7 @@ const onRuns = computed(() => !onEventModel.value)
     </header>
     <!-- bobcat#786: one status line on every page — the runner, a broken build, the live run,
          bobcat watch and the connection — in place of the header's "connected" text. -->
-    <StatusStrip />
+    <StatusStrip class="bm-status-strip" />
     <main class="bm-main">
       <router-view />
     </main>
@@ -131,5 +134,13 @@ const onRuns = computed(() => !onEventModel.value)
 .bm-main {
   flex: 1;
   padding: 20px;
+}
+
+/* bobcat#967: a page printed (the Specifications tab, mostly) is the page, not the console around it */
+@media print {
+  .bm-topbar,
+  .bm-status-strip {
+    display: none;
+  }
 }
 </style>

@@ -66,6 +66,22 @@ internal static class SpecReviewPreview
         AnsiConsole.MarkupLine($"[bold]{Markup.Escape(SpecReviewTally.Of([document]).Describe())}[/]");
         AnsiConsole.MarkupLine("[dim]Read from the build; nothing was run. Values in [cyan]cyan[/]; an expression in [yellow]yellow[/] is shown as written.[/]");
 
+        if (input.HtmlFlag is { Length: > 0 } html)
+        {
+            if (Bobcat.Ui.ResultsPages.ReviewPage.Template() is not { } template)
+            {
+                AnsiConsole.MarkupLine($"[red]{Markup.Escape(Bobcat.Ui.ResultsPages.ReviewPage.NotEmbeddedMessage)}[/]");
+                return 1;
+            }
+
+            var path = html.EndsWith(".html", StringComparison.OrdinalIgnoreCase) || html.EndsWith(".htm", StringComparison.OrdinalIgnoreCase)
+                ? html
+                : Path.Combine(html, "specifications.html");
+            var page = Bobcat.Ui.ResultsPages.ReviewPage.Write(template, path,
+                SpecProjectSpecifications.Payload([document], document.ProjectDirectory is { } directory ? [directory] : []));
+            AnsiConsole.MarkupLine($"[green]Wrote[/] {Markup.Escape(page)}");
+        }
+
         if (input.DocsFlag is { Length: > 0 } docs)
         {
             var directory = Path.GetFullPath(docs);

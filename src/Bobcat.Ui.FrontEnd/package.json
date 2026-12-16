@@ -12,7 +12,7 @@
     "predev": "node scripts/ui-contracts.mjs",
     "dev": "vite",
     "prebuild": "node scripts/ui-contracts.mjs",
-    "build": "vue-tsc -b && vite build && vite build --config vite.config.results.ts && vite build --config vite.config.embed.ts",
+    "build": "vue-tsc -b && vite build && vite build --config vite.config.results.ts && vite build --config vite.config.review.ts && vite build --config vite.config.embed.ts",
     "preview": "vite preview",
     "pretest": "node scripts/ui-contracts.mjs",
     "test": "vitest run",
@@ -20,6 +20,8 @@
     "test:unit": "vitest",
     "build:results": "vite build --config vite.config.results.ts",
     "prebuild:results": "node scripts/ui-contracts.mjs",
+    "build:review": "vite build --config vite.config.review.ts",
+    "prebuild:review": "node scripts/ui-contracts.mjs",
     "build:embed": "vite build --config vite.config.embed.ts",
     "prebuild:embed": "node scripts/ui-contracts.mjs"
   },
