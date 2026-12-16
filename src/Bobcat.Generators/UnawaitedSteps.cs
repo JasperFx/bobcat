@@ -17,8 +17,9 @@ namespace Bobcat.Generators;
 /// failure in it never reaches the test: a false green.
 /// </para>
 /// <para>
-/// A step is any method a step attribute (<c>[Given]</c>…<c>[Step]</c>, <c>[BobcatStep]</c>) or an Event Model
-/// attribute (<c>[EventModelRole]</c>, <c>[EventModelTrigger]</c>, <c>[EventModelAct]</c>) marks, read from
+/// A step is any method a step attribute (<c>[Given]</c>…<c>[Step]</c>, <c>[BobcatStep]</c>), <c>[StepText]</c>
+/// (bobcat#973) or an Event Model attribute (<c>[EventModelRole]</c>, <c>[EventModelTrigger]</c>,
+/// <c>[EventModelAct]</c>) marks, on itself or on a declaration it overrides, read from
 /// metadata so a vocabulary compiled in another assembly (WolverineFx.Bobcat) is covered. Only an expression
 /// statement or a discard (<c>_ = …</c>) counts: a Task that is returned, assigned or passed on is somebody
 /// else's to await, and the compiler cannot say whether they do.
@@ -61,6 +62,9 @@ internal static class UnawaitedSteps
     {
         var definition = (method.ReducedFrom ?? method).OriginalDefinition;
         if (StepAttributes.On(definition) is not null) return true;
+
+        // bobcat#973: a vocabulary method that records its own sentence carries only [StepText]
+        if (StepAttributes.StepTextOn(method) is not null) return true;
 
         return ProjectedRoles.StatesEventModel(method);
     }

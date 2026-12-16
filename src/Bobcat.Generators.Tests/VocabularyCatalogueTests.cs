@@ -494,4 +494,40 @@ public class VocabularyCatalogueTests
         refused.Keyword.ShouldBe("Then");
         refused.Outcome.ShouldBe("Refusal");
     }
+
+    [Fact]
+    public void a_projects_own_step_text_method_is_a_helper()
+    {
+        // bobcat#973: [StepText] plans nothing, but the method it marks is still vocabulary a spec calls
+        var outcome = GeneratorHarness.Run(
+            """
+            using System.Threading.Tasks;
+            using Bobcat;
+            using Xunit;
+
+            namespace Specs
+            {
+                public abstract class SendingSpec
+                {
+                    [StepText("{attempts} send attempts were made")]
+                    protected Task ThenSendAttempts(int attempts) => Task.CompletedTask;
+                }
+
+                [BobcatFeature("Sending")]
+                public class sending : SendingSpec
+                {
+                    [Fact]
+                    public async Task a_failed_send_is_retried() => await ThenSendAttempts(3);
+                }
+            }
+            """);
+
+        outcome.CompilationErrors.ShouldBeEmpty();
+
+        var attempts = helper(vocabularyOf(outcome), "Specs.SendingSpec.ThenSendAttempts(int)");
+        attempts.Kind.ShouldBe(SpecVocabulary.VocabularyKind);
+        attempts.Keyword.ShouldBe("Then");
+        (attempts.Calls, attempts.Specs).ShouldBe((1, 1));
+    }
 }
+

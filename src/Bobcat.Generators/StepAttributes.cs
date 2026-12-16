@@ -106,6 +106,34 @@ internal static class StepAttributes
         return best;
     }
 
+    /// <summary>The metadata name of <c>[StepText]</c> (bobcat#967).</summary>
+    internal const string StepTextAttributeName = "Bobcat.StepTextAttribute";
+
+    /// <summary>
+    /// The <c>[StepText]</c> on <paramref name="method"/>, on the definition an extension method reduces from, or
+    /// on a declaration it overrides (the attribute is inherited), or null.
+    /// </summary>
+    /// <remarks>
+    /// bobcat#973: <c>[StepText]</c> opens no step and generates no interceptor, but the method it marks <b>is</b> a
+    /// step — a vocabulary method that records its own sentence as it runs (WolverineFx.Bobcat's
+    /// <c>ThenSendAttempts</c>, …). Anything that asks "is this call a step" rather than "does this call need an
+    /// interceptor" (BOBCAT043, the catalogue, the preview) asks this too.
+    /// </remarks>
+    public static AttributeData? StepTextOn(IMethodSymbol method)
+    {
+        for (var current = (method.ReducedFrom ?? method).OriginalDefinition;
+             current is not null;
+             current = current.OverriddenMethod?.OriginalDefinition)
+        {
+            foreach (var attribute in current.GetAttributes())
+            {
+                if (attribute.AttributeClass?.ToDisplayString() == StepTextAttributeName) return attribute;
+            }
+        }
+
+        return null;
+    }
+
     private static string? keywordOf(INamedTypeSymbol? attributeClass)
     {
         for (var type = attributeClass; type is not null; type = type.BaseType)

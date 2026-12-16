@@ -89,4 +89,103 @@ public class UnawaitedStepDiagnosticTests
     [InlineData("ThenEvents(typeof(Account));")]
     public void an_awaited_or_handed_on_task_a_synchronous_step_and_a_method_that_is_no_step_are_not(string body)
         => reported(body).ShouldBeEmpty();
+
+    // ---- bobcat#973: a method carrying only [StepText] is a step ------------------------------------
+
+    /// <summary>
+    /// WolverineFx.Bobcat's sending vocabulary as it shipped for the HotelManagement rehearsal: steps that record
+    /// their own sentence and so carry <c>[StepText]</c> and nothing else, read from metadata.
+    /// </summary>
+    private const string SendingVocabulary =
+        """
+        using System;
+        using System.Threading.Tasks;
+        using Bobcat;
+
+        namespace Wolverine.Bobcat
+        {
+            public abstract class SendingSpec
+            {
+                [StepText("{attempts} send attempts were made for {T}")]
+                public Task ThenSendAttempts<T>(int attempts) => Task.CompletedTask;
+
+                [StepText("the outbox is empty")]
+                public virtual Task ThenOutboxIsEmpty() => Task.CompletedTask;
+
+                [StepText("{T} is not sent")]
+                public void ThenNotSent<T>() { }
+            }
+        }
+        """;
+
+    private static readonly Lazy<MetadataReference> sendingVocabulary = new(() =>
+        MetadataReference.CreateFromImage(GeneratorHarness.CompileLibrary("WolverineFx.Bobcat.SendingStandIn", SendingVocabulary)));
+
+    private static IReadOnlyList<Diagnostic> reportedOnSending(string body, string testModifiers = "async Task")
+        => GeneratorHarness.Run(
+                $$"""
+                using System;
+                using System.Threading.Tasks;
+                using Bobcat;
+                using Wolverine.Bobcat;
+
+                namespace Specs;
+
+                public record ReserveRoom(Guid Id);
+
+                public class OwnSteps
+                {
+                    [StepText("the room {id} is held")]
+                    public Task TheRoomIsHeld(Guid id) => Task.CompletedTask;
+                }
+
+                public abstract class HotelSpec : SendingSpec
+                {
+                    // An override inherits [StepText], so it is a step without restating it
+                    public override Task ThenOutboxIsEmpty() => Task.CompletedTask;
+                }
+
+                [BobcatFeature("Hotel")]
+                public class sending_failures : HotelSpec
+                {
+                    private readonly OwnSteps steps = new();
+
+                    public {{testModifiers}} a_failed_send_is_retried()
+                    {
+                        {{body}}
+                    }
+                }
+                """, null, [sendingVocabulary.Value])
+            .WithId("BOBCAT043").ToList();
+
+    [Fact]
+    public void a_step_text_vocabulary_method_read_from_metadata_is_reported()
+    {
+        var warning = reportedOnSending("ThenSendAttempts<ReserveRoom>(3);").ShouldHaveSingleItem();
+
+        warning.GetMessage().ShouldStartWith("'ThenSendAttempts' returns Task and is not awaited");
+        warning.Location.SourceTree!.GetText().ToString(warning.Location.SourceSpan).ShouldBe("ThenSendAttempts<ReserveRoom>");
+    }
+
+    [Fact]
+    public void a_step_text_method_in_a_synchronous_test_is_reported()
+        => reportedOnSending("ThenSendAttempts<ReserveRoom>(3);", testModifiers: "void").ShouldHaveSingleItem();
+
+    [Fact]
+    public void a_step_text_method_in_the_projects_own_source_is_reported()
+        => reportedOnSending("steps.TheRoomIsHeld(Guid.NewGuid());").ShouldHaveSingleItem()
+            .GetMessage().ShouldStartWith("'TheRoomIsHeld' returns Task");
+
+    [Fact]
+    public void an_override_of_a_step_text_method_is_reported()
+        => reportedOnSending("ThenOutboxIsEmpty();").ShouldHaveSingleItem()
+            .GetMessage().ShouldStartWith("'ThenOutboxIsEmpty' returns Task");
+
+    [Theory]
+    [InlineData("await ThenSendAttempts<ReserveRoom>(3);")]
+    [InlineData("await ThenOutboxIsEmpty();")]
+    [InlineData("await steps.TheRoomIsHeld(Guid.NewGuid());")]
+    [InlineData("ThenNotSent<ReserveRoom>();")]
+    public void an_awaited_step_text_method_and_a_synchronous_one_are_not(string body)
+        => reportedOnSending(body).ShouldBeEmpty();
 }

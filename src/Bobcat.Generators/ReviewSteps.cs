@@ -41,7 +41,7 @@ internal static class ReviewSteps
     /// <summary>The run time's <c>ScenarioValues.InlineLimit</c>: past it, a list of values moves to a grid.</summary>
     public const int InlineLimit = 120;
 
-    internal const string StepTextAttributeName = "Bobcat.StepTextAttribute";
+    internal const string StepTextAttributeName = StepAttributes.StepTextAttributeName;
 
     internal sealed class Step
     {
