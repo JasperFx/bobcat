@@ -45,6 +45,8 @@ public class SpecReviewTests
             public record CartSubmitted(Guid CartId, List<OrderedProduct> OrderedProducts, decimal TotalPrice);
             public record OrderedProduct(Guid ProductId, decimal Price);
             public record InventoryChanged(Guid ProductId, int Inventory);
+            public record RoomNumber(int Value);
+            public record RoomAdded(int RoomNumber, string RoomType);
             public record AddItem(Guid CartId, Guid ItemId, Guid ProductId, string Description, decimal Price);
             public record SubmitCart(Guid CartId);
             public record CartItem(Guid ItemId, Guid ProductId, string Description, decimal Price);
@@ -183,6 +185,15 @@ public class SpecReviewTests
 
                 [BobcatSpec(Pending = true)]
                 public void a_pending_spec() { }
+
+                [BobcatSpec]
+                public void tagged_events_read_with_their_tags()
+                {
+                    ThenEvents(
+                        Specify<RoomAdded>().With(x => x.RoomNumber, 101).Tagged(new RoomNumber(101)),
+                        Tagged(new RoomAdded(102, "suite"), new RoomNumber(102)),
+                        Tagged(new RoomAdded(103, "double"), DateTime.UtcNow));
+                }
             }
         }
         """;
@@ -358,5 +369,20 @@ public class SpecReviewTests
         var diagnostic = outcome.Diagnostics.Single(x => x.Id == "BOBCAT047");
         diagnostic.GetMessage().ShouldContain("'{stream}'");
         diagnostic.GetMessage().ShouldContain("(it takes id, events, TAggregate)");
+    }
+
+    [Fact]
+    public void a_tagged_event_reads_with_its_tags_and_a_strong_typed_id_as_what_it_wraps()
+    {
+        prose("Inventories/tagged events read with their tags").ShouldBe(
+            """
+            Inventories/tagged events read with their tags
+              Then (Then) RoomAdded, RoomAdded, RoomAdded are emitted
+                | event | values |
+                | RoomAdded | RoomNumber: 101 tagged [RoomNumber(101)] |
+                | RoomAdded | RoomNumber: 102, RoomType: "suite" tagged [RoomNumber(102)] |
+                | RoomAdded | RoomNumber: 103, RoomType: "double" tagged [DateTime.UtcNow] |
+                unreadable: DateTime.UtcNow
+            """);
     }
 }

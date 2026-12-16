@@ -123,7 +123,16 @@ internal static class ReviewSteps
     {
         public readonly string Type = type;
         public readonly List<KeyValuePair<string, V>> Members = new();
-        public List<string> Tags = new();
+
+        /// <summary>The tags an arranged or expected event carries (DCB), as the run time shows them after it.</summary>
+        public List<V> Tags = new();
+
+        public Obj Copy()
+        {
+            var copy = new Obj(Type) { Tags = Tags.ToList() };
+            copy.Members.AddRange(Members);
+            return copy;
+        }
 
         public Obj With(string member, V value)
         {
@@ -912,6 +921,9 @@ internal static class ReviewSteps
             }
         }
 
+        // DateTimeOffset.UtcNow and its kind: a value of the run, not a name in the spec
+        if (property.IsStatic && sourceOf(property) is null) return opaque(reference);
+
         if (ctx.Depth < MaxDepth && sourceOf(property) is PropertyDeclarationSyntax declaration && !ctx.Following.Contains(property))
         {
             var expression = declaration.ExpressionBody?.Expression
@@ -1023,13 +1035,34 @@ internal static class ReviewSteps
 
         if (container == "Bobcat.Expect") return expectation(invocation, ctx);
 
-        if (container == "Bobcat.Specifications" && method.Name == "Tagged" && invocation.Arguments.Length >= 1)
+        // DCB: Specify<T>()….Tagged(tags) on a partial, or Tagged(value, tags) on its own, read "… tagged [tags]"
+        if (method.Name == "Tagged")
         {
-            var tagged = eval(invocation.Arguments[0].Value, ctx);
-            var tags = invocation.Arguments.Skip(1).Select(a => eval(a.Value, ctx)).SelectMany(x => x is ListV l ? l.Items : new List<V> { x }).ToList();
-            var unreadable = new List<string>();
-            var text = render(tagged, quoted: true, unreadable) + " tagged " + string.Join(", ", tags.Select(t => render(t, true, unreadable)));
-            return new Words(text, unreadable);
+            static List<V> spread(IEnumerable<IArgumentOperation> arguments, Ctx c)
+                => arguments.Select(a => eval(a.Value, c)).SelectMany(x => x is ListV l ? l.Items : new List<V> { x }).ToList();
+
+            if (original.ContainingType?.Name == "Specified" && invocation.Instance is not null)
+            {
+                if (eval(invocation.Instance, ctx) is not Obj partial) return opaque(invocation);
+                var copy = partial.Copy();
+                copy.Tags.AddRange(spread(invocation.Arguments, ctx));
+                return copy;
+            }
+
+            if (invocation.Arguments.Length >= 2)
+            {
+                var value = eval(invocation.Arguments[0].Value, ctx);
+                var tags = spread(invocation.Arguments.Skip(1), ctx);
+                if (value is Obj tagged)
+                {
+                    var copy = tagged.Copy();
+                    copy.Tags.AddRange(tags);
+                    return copy;
+                }
+
+                var unreadable = new List<string>();
+                return new Words(render(value, true, unreadable) + " tagged " + tagsOf(tags, unreadable), unreadable);
+            }
         }
 
         // Sum / Count over a list already read: CartEvents.Submitted's total over the products it was handed
@@ -1194,14 +1227,32 @@ internal static class ReviewSteps
                 return o.Source;
             case ListV list: return "[" + string.Join(", ", list.Items.Select(x => render(x, true, unreadable))) + "]";
             case Obj obj:
-                return obj.Members.Count == 0 ? obj.Type : obj.Type + "(" + membersOf(obj, unreadable) + ")";
+            {
+                // A strong-typed id reads as what it wraps, RoomNumber(101), as the run time names it
+                var text = obj.Members.Count == 0
+                    ? obj.Type
+                    : obj.Members.Count == 1 && obj.Members[0].Key == "Value"
+                        ? obj.Type + "(" + render(obj.Members[0].Value, true, unreadable) + ")"
+                        : obj.Type + "(" + string.Join(", ", obj.Members.Select(m => m.Key + ": " + memberValue(m, unreadable))) + ")";
+                return obj.Tags.Count == 0 ? text : text + " tagged " + tagsOf(obj.Tags, unreadable);
+            }
         }
 
         return "";
     }
 
+    private static string tagsOf(IEnumerable<V> tags, List<string> unreadable)
+        => "[" + string.Join(", ", tags.Select(t => render(t, true, unreadable))) + "]";
+
+    private static string memberValue(KeyValuePair<string, V> member, List<string> unreadable)
+        => member.Value is NewId ? "#" + idName(member.Key) : render(member.Value, true, unreadable);
+
+    // A grid's values column: the members, and the tags after them
     private static string membersOf(Obj obj, List<string> unreadable)
-        => string.Join(", ", obj.Members.Select(m => m.Key + ": " + (m.Value is NewId ? "#" + idName(m.Key) : render(m.Value, true, unreadable))));
+    {
+        var members = string.Join(", ", obj.Members.Select(m => m.Key + ": " + memberValue(m, unreadable)));
+        return obj.Tags.Count == 0 ? members : (members.Length > 0 ? members + " " : "") + "tagged " + tagsOf(obj.Tags, unreadable);
+    }
 
     // A fresh id is named after the member holding it, as the run time names it: ItemId → #Item
     private static string idName(string member)
