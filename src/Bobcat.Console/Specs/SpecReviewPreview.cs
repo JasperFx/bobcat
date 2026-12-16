@@ -32,7 +32,7 @@ internal static class SpecReviewPreview
 
     /// <summary>
     /// The selection flags <c>bobcat run</c> takes, applied to the review: a repeated flag is an OR, different
-    /// flags AND, and each value matches whole, ignoring case.
+    /// flags AND; a feature or scenario title contains the text, a coordinate is named whole, ignoring case.
     /// </summary>
     public static bool Selected(SpecReviewSpec spec, SpecInput input)
     {
@@ -42,8 +42,15 @@ internal static class SpecReviewPreview
             return list.Count == 0 || value is not null && list.Any(x => string.Equals(x, value, StringComparison.OrdinalIgnoreCase));
         }
 
-        return matches(input.FeatureFlag, spec.Feature)
-               && matches(input.ScenarioFlag, spec.Scenario)
+        // A feature or scenario title is searched, as `bobcat run` searches it; a coordinate is named whole
+        static bool contains(IEnumerable<string> wanted, string value)
+        {
+            var list = wanted.ToList();
+            return list.Count == 0 || list.Any(x => value.Contains(x, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return contains(input.FeatureFlag, spec.Feature)
+               && contains(input.ScenarioFlag, spec.Scenario)
                && matches(input.SliceFlag, spec.Slice)
                && matches(input.ChapterFlag, spec.Chapter)
                && matches(input.DomainFlag, spec.Domain)

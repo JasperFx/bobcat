@@ -89,6 +89,10 @@
   -->
   <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.csproj' And ($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.EndsWith('.Specs')) Or $(MSBuildProjectName.EndsWith('.Samples')) Or '$(MSBuildProjectName)' == 'Bobcat.Supervisor.ProjectedWorker')">
     <Compile Include="$(MSBuildThisFileDirectory)TestHosts/StayOffTheDefaultConsole.cs" Link="StayOffTheDefaultConsole.cs" Visible="false" />
+
+    <!-- bobcat#967: what the Bobcat.Generators package's props make visible, so a review names files
+         relative to the project here as it does for a consumer. -->
+    <CompilerVisibleProperty Include="MSBuildProjectDirectory" />
   </ItemGroup>
 
 </Project>

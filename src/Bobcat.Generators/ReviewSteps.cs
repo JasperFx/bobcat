@@ -1032,6 +1032,28 @@ internal static class ReviewSteps
             return new Words(text, unreadable);
         }
 
+        // Sum / Count over a list already read: CartEvents.Submitted's total over the products it was handed
+        if (container == "System.Linq.Enumerable" && method.Name is "Sum" or "Count" && invocation.Arguments.Length is 1 or 2
+            && eval(invocation.Arguments[0].Value, ctx) is ListV items)
+        {
+            if (method.Name == "Count" && invocation.Arguments.Length == 1)
+                return new Lit(items.Items.Count.ToString(CultureInfo.InvariantCulture), isString: false);
+
+            if (method.Name == "Sum" && invocation.Arguments.Length == 2 && pathOf(invocation.Arguments[1].Value) is { } member)
+            {
+                var total = 0m;
+                foreach (var item in items.Items)
+                {
+                    if (item is not Obj obj || obj.Members.FirstOrDefault(m => m.Key == member).Value is not Lit { IsString: false } number
+                        || !decimal.TryParse(number.Text, NumberStyles.Any, CultureInfo.InvariantCulture, out var value))
+                        return opaque(invocation);
+                    total += value;
+                }
+
+                return new Lit(total.ToString(CultureInfo.InvariantCulture), isString: false);
+            }
+        }
+
         // .ToList() / .ToArray() over a list is the list
         if (method.Name is "ToList" or "ToArray" && invocation.Arguments.Length <= 1)
         {
@@ -1203,6 +1225,38 @@ internal static class ReviewSteps
             return typeName(named.TypeArguments[0]);
 
         return type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+    }
+
+    // ---- BOBCAT047 ------------------------------------------------------------------------------
+
+    internal static bool IsStepTextCandidate(SyntaxNode node)
+        => node is MethodDeclarationSyntax { AttributeLists.Count: > 0 } method
+           && method.AttributeLists.SelectMany(x => x.Attributes).Any(a => a.Name.ToString() is var name
+               && (name.EndsWith("StepText", StringComparison.Ordinal) || name.EndsWith("StepTextAttribute", StringComparison.Ordinal)));
+
+    /// <summary>Each placeholder of a method's <c>[StepText]</c> that names nothing it has.</summary>
+    internal static List<(Location Where, string Method, string Placeholder, string Parameters)>? CheckStepText(GeneratorSyntaxContext ctx, CancellationToken ct)
+    {
+        if (ctx.SemanticModel.GetDeclaredSymbol((MethodDeclarationSyntax)ctx.Node, ct) is not IMethodSymbol method) return null;
+
+        List<(Location, string, string, string)>? findings = null;
+        foreach (var attribute in method.GetAttributes())
+        {
+            if (attribute.AttributeClass?.ToDisplayString() != StepTextAttributeName) continue;
+            if (attribute.ConstructorArguments.Length == 0 || attribute.ConstructorArguments[0].Value is not string template) continue;
+
+            var names = new HashSet<string>(method.Parameters.Select(x => x.Name).Concat(method.TypeParameters.Select(x => x.Name)), StringComparer.Ordinal);
+            foreach (var placeholder in StepInterceptors.PlaceholdersIn(template).Distinct())
+            {
+                if (names.Contains(placeholder)) continue;
+
+                var parameters = names.Count == 0 ? " (it takes none)" : " (it takes " + string.Join(", ", names) + ")";
+                findings ??= new();
+                findings.Add((attribute.ApplicationSyntaxReference?.GetSyntax(ct).GetLocation() ?? Location.None, method.Name, placeholder, parameters));
+            }
+        }
+
+        return findings;
     }
 
     // ---- identity of the source ----------------------------------------------------------------

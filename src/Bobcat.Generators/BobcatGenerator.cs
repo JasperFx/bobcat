@@ -275,6 +275,21 @@ public class BobcatGenerator : IIncrementalGenerator
                 spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.UnreadableMemberCheck, location, message));
         });
 
+        // 3f''. BOBCAT047 (bobcat#967): a [StepText] placeholder naming nothing the method has, where it is declared
+        var stepTexts = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                predicate: (node, _) => ReviewSteps.IsStepTextCandidate(node),
+                transform: ReviewSteps.CheckStepText)
+            .WithTrackingName("StepTexts")
+            .Where(f => f != null)
+            .Select((f, _) => f!);
+
+        context.RegisterSourceOutput(stepTexts, (spc, findings) =>
+        {
+            foreach (var (location, method, placeholder, parameters) in findings)
+                spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.UnknownStepTextPlaceholder, location, method, placeholder, parameters));
+        });
+
         // 3f. BOBCAT034 (bobcat#462): an [EventModelRole] / [EventModelTrigger] naming no parameter of
         //     the vocabulary method it decorates, caught where the vocabulary is declared
         var roleSources = context.SyntaxProvider
@@ -533,7 +548,7 @@ internal static class Diagnostics
     /// <summary>The help link for <paramref name="id"/>: its section on <see cref="DocsPage"/>.</summary>
     public static string HelpLink(string id) => DocsPage + "#" + id.ToLowerInvariant();
 
-    // Ids are never renumbered or reused; the next new one is BOBCAT047 (040 is bobcat#610's, 041 bobcat#615's, 042 bobcat#570's, 043 bobcat#623's, 044 bobcat#624's, 045 bobcat#681's, 046 bobcat#552's). BOBCAT001-022, 030, 031 and 035 belonged to the Gherkin
+    // Ids are never renumbered or reused; the next new one is BOBCAT048 (047 is bobcat#967's, 040 is bobcat#610's, 041 bobcat#615's, 042 bobcat#570's, 043 bobcat#623's, 044 bobcat#624's, 045 bobcat#681's, 046 bobcat#552's). BOBCAT001-022, 030, 031 and 035 belonged to the Gherkin
     // lane and were retired with it (bobcat#471); 025/026 went with the spec-ownership manifest
     // (issue #406); 033 is an MSBuild warning (buildTransitive/Bobcat.Generators.targets). A
     // diagnostic id a consumer has suppressed or searched for must keep meaning one thing.
@@ -896,6 +911,21 @@ internal static class Diagnostics
         DiagnosticSeverity.Info,
         true,
         helpLinkUri: HelpLink("BOBCAT046"));
+
+    /// <summary>
+    /// bobcat#967: a <c>[StepText]</c> placeholder that names neither a parameter nor a type parameter of the
+    /// vocabulary method it is on. Reported where the vocabulary is declared, as BOBCAT034 is for a role, because
+    /// that is where the mistake is: every spec calling the method reviews with the placeholder left in.
+    /// </summary>
+    public static readonly DiagnosticDescriptor UnknownStepTextPlaceholder = new(
+        "BOBCAT047",
+        "[StepText] names no parameter",
+        "[StepText] on '{0}' has the placeholder '{{{1}}}', but the method has no parameter or type parameter named " +
+        "'{1}'{2}. Nothing can fill it, so every specification calling '{0}' reviews with '{{{1}}}' in its text.",
+        "Bobcat",
+        DiagnosticSeverity.Warning,
+        true,
+        helpLinkUri: HelpLink("BOBCAT047"));
 
     public static readonly DiagnosticDescriptor SliceBindingConflict = new(
         "BOBCAT023",

@@ -276,8 +276,7 @@ public class SpecReviewTests
               Given (Given) Cart #theCart has already recorded CartCreated, CartSubmitted
                 | event | values |
                 | CartCreated | CartId: #theCart |
-                | CartSubmitted | CartId: #theCart, OrderedProducts: [OrderedProduct(ProductId: #theProduct, Price: 10)], TotalPrice: ordered.Sum(x => x.Price) |
-                unreadable: ordered.Sum(x => x.Price)
+                | CartSubmitted | CartId: #theCart, OrderedProducts: [OrderedProduct(ProductId: #theProduct, Price: 10)], TotalPrice: 10 |
               Then (Then) stream is started Cart #theCart
             """);
     }
@@ -338,5 +337,26 @@ public class SpecReviewTests
         spec.GetProperty("sourceHash").GetString()!.Length.ShouldBe(16);
         spec.GetProperty("class").GetString().ShouldBe("ShoppingCart.Specs.add_item_specs");
         spec.GetProperty("slice").GetString().ShouldBe("AddItem");
+    }
+
+    [Fact]
+    public void a_step_text_placeholder_naming_nothing_is_bobcat047_where_the_vocabulary_is_declared()
+    {
+        var outcome = GeneratorHarness.Run(
+            """
+            using System;
+            using System.Threading.Tasks;
+            using Bobcat;
+
+            public class Vocabulary
+            {
+                [StepText("{stream} has already recorded {events} for {TAggregate}")]
+                public Task GivenEvents<TAggregate>(Guid id, params object[] events) => Task.CompletedTask;
+            }
+            """);
+
+        var diagnostic = outcome.Diagnostics.Single(x => x.Id == "BOBCAT047");
+        diagnostic.GetMessage().ShouldContain("'{stream}'");
+        diagnostic.GetMessage().ShouldContain("(it takes id, events, TAggregate)");
     }
 }
