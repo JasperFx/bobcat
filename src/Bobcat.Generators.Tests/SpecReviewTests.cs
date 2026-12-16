@@ -372,7 +372,7 @@ public class SpecReviewTests
     }
 
     [Fact]
-    public void a_tagged_event_reads_with_its_tags_and_a_strong_typed_id_as_what_it_wraps()
+    public void a_tagged_event_reads_with_its_tags_and_a_strong_typed_id_as_what_it_wraps_and_the_clock_as_written()
     {
         prose("Inventories/tagged events read with their tags").ShouldBe(
             """
@@ -382,7 +382,6 @@ public class SpecReviewTests
                 | RoomAdded | RoomNumber: 101 tagged [RoomNumber(101)] |
                 | RoomAdded | RoomNumber: 102, RoomType: "suite" tagged [RoomNumber(102)] |
                 | RoomAdded | RoomNumber: 103, RoomType: "double" tagged [DateTime.UtcNow] |
-                unreadable: DateTime.UtcNow
             """);
     }
 }

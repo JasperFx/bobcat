@@ -921,8 +921,15 @@ internal static class ReviewSteps
             }
         }
 
-        // DateTimeOffset.UtcNow and its kind: a value of the run, not a name in the spec
-        if (property.IsStatic && sourceOf(property) is null) return opaque(reference);
+        // The clock (DateTime.UtcNow, DateTimeOffset.Now, DateTime.Today): a reviewer reads it as written, and the run
+        // shows the time it was. Any other static property of another assembly is a value of the run, shown as written
+        if (property.IsStatic && sourceOf(property) is null)
+        {
+            return property.ContainingType?.ToDisplayString() is "System.DateTime" or "System.DateTimeOffset"
+                   && property.Name is "Now" or "UtcNow" or "Today"
+                ? new Lit(property.ContainingType.Name + "." + property.Name, isString: false)
+                : opaque(reference);
+        }
 
         if (ctx.Depth < MaxDepth && sourceOf(property) is PropertyDeclarationSyntax declaration && !ctx.Following.Contains(property))
         {
