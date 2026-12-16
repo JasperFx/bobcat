@@ -837,7 +837,14 @@ public static class ScenarioRecorder
             // message at all, and every reader of this has to render the step's red without printing
             // a blank line under it.
             if (step.Failure is not null)
-                return step.Failure.Message.Length > 0 ? step.Failure.Message : null;
+            {
+                // bobcat#962: an error carries its inner-exception chain, as the rendered step does; a gathered wrong
+                // or an assertion library's failure has no inner exception worth naming
+                var message = ProjectedFailure.IsAssertion(step.Failure)
+                    ? step.Failure.Message
+                    : InnerExceptions.Append(step.Failure.Message, step.Failure);
+                return message.Length > 0 ? message : null;
+            }
 
             var cell = step.Cells.FirstOrDefault(x => x.Status is not (ResultStatus.success or ResultStatus.ok));
             return cell is null ? null : $"{cell.Name}: {cell.DisplayText}";
