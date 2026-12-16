@@ -444,10 +444,12 @@ around the call with `#pragma warning disable BOBCAT042`.
 after the scenario has closed, and a failure in it never fails the test. Add 'await' (and make the test
 async).`
 
-**When:** a step helper or Event Model vocabulary method (`[Given]`…`[Step]`, `[BobcatStep]`,
-`[EventModelRole]`, `[EventModelTrigger]`, `[EventModelAct]`) that returns a `Task` or `ValueTask` is
-called as a statement, or discarded with `_ =`, and never awaited: `ThenDocument<Order>(id);` where
-`await ThenDocument<Order>(id);` was meant. A Task that is returned, stored, or passed to
+**When:** a step helper or vocabulary method (`[Given]`…`[Step]`, `[BobcatStep]`, `[StepText]`,
+`[EventModelRole]`, `[EventModelTrigger]`, `[EventModelAct]`, `[EventModelOutcome]`) that returns a `Task`
+or `ValueTask` is called as a statement, or discarded with `_ =`, and never awaited:
+`ThenDocument<Order>(id);` where `await ThenDocument<Order>(id);` was meant. The attribute may be on the
+method or on the declaration it overrides, and is read from metadata, so a vocabulary from a package
+(WolverineFx.Bobcat's `ThenSendAttempts`) is covered. A Task that is returned, stored, or passed to
 `Task.WhenAll` is not reported.
 
 **Why:** the spec passes whatever the step finds. The compiler says only CS4014, and only inside an
