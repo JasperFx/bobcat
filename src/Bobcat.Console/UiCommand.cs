@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Bobcat.Ui;
 using Bobcat.Ui.Hosting;
 using JasperFx.CommandLine;
@@ -22,6 +23,10 @@ public class UiInput
 
     [Description("Stop after a stretch with nothing connected and nothing publishing (Monitor:IdleMinutes, default two hours). For a console nobody is watching")]
     public bool IdleShutdownFlag { get; set; }
+
+    [Description("A spec project (.csproj, its directory, or a built .dll) whose specifications the Specifications tab shows, read from its build with nothing run; repeatable. The spec projects under the current directory by default")]
+    [FlagAlias("specs", true)]
+    public IEnumerable<string> SpecsFlag { get; set; } = [];
 }
 
 /// <summary>
@@ -91,6 +96,11 @@ public class UiCommand : JasperFxAsyncCommand<UiInput>
         // A terminal is the UI's log: the address and the stop key, then only what goes wrong.
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         BobcatUiHost.Configure(builder, idleShutdown: input.IdleShutdownFlag);
+
+        // bobcat#967: the Specifications tab, from each spec project's build
+        var specs = input.SpecsFlag.ToList();
+        builder.Services.AddSingleton<Bobcat.Ui.Specifications.ISpecificationSource>(
+            new Specs.SpecProjectSpecifications(specs.Count > 0 ? specs : [Environment.CurrentDirectory]));
 
         await using var app = BobcatUiHost.Map(builder.Build(), theme);
 

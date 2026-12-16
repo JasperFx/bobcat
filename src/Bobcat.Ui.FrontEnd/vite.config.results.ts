@@ -1,7 +1,7 @@
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { cssTarget } from './vite.config.shared.ts'
+import { cssTarget, singleFile } from './vite.config.shared.ts'
 
 /**
  * The HTML results page (bobcat#541) as ONE file: dist-results/results.html, with its script and
@@ -33,44 +33,3 @@ export default defineConfig({
     },
   },
 })
-
-/**
- * Replaces the built page's script and stylesheet references with their contents and drops the
- * files, failing the build if anything external is left behind — a page that silently needs a
- * sibling file is exactly what an archived artifact must not be.
- */
-function singleFile(): Plugin {
-  return {
-    name: 'bobcat-results-single-file',
-    enforce: 'post',
-    generateBundle(_, bundle) {
-      const html = Object.values(bundle).find((f) => f.type === 'asset' && f.fileName.endsWith('.html'))
-      if (!html || html.type !== 'asset') return
-
-      let page = String(html.source)
-      for (const [name, file] of Object.entries(bundle)) {
-        if (file === html) continue
-        const reference = new RegExp(`<script[^>]*src="[^"]*${escape(name)}"[^>]*></script>|<link[^>]*href="[^"]*${escape(name)}"[^>]*>`)
-        if (!reference.test(page)) continue
-
-        if (file.type === 'chunk') {
-          // `</script` inside the code would end the inline element early.
-          const code = file.code.replace(/<\/script/gi, '<\\/script')
-          page = page.replace(reference, () => `<script type="module">${code}</script>`)
-        } else {
-          page = page.replace(reference, () => `<style>${String(file.source)}</style>`)
-        }
-        delete bundle[name]
-      }
-
-      const leftover = page.match(/<(?:script|link)[^>]*(?:src|href)="[^"]*"[^>]*>/)
-      if (leftover) this.error(`The results page still references a file: ${leftover[0]}`)
-
-      html.source = page
-    },
-  }
-}
-
-function escape(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}

@@ -87,6 +87,13 @@
       <EmbeddedResource Include="../Bobcat.Ui.FrontEnd/dist-results/results.html" LogicalName="Bobcat.Ui.results.html" />
     </ItemGroup>
 
+    <!-- bobcat#967: the specification review page (vite.config.review.ts), filled by `bobcat preview` with its html flag. -->
+    <Error Condition="!Exists('$(MSBuildThisFileDirectory)../Bobcat.Ui.FrontEnd/dist-review/review.html')"
+           Text="EmbedFrontend=true but the frontend build produced no dist-review/review.html" />
+    <ItemGroup>
+      <EmbeddedResource Include="../Bobcat.Ui.FrontEnd/dist-review/review.html" LogicalName="Bobcat.Ui.review.html" />
+    </ItemGroup>
+
     <!-- The <bobcat-spec> web component (bobcat#553): one script from the same build
          (vite.config.embed.ts), written by `bobcat results-docs` beside the Markdown it generates. -->
     <Error Condition="!Exists('$(MSBuildThisFileDirectory)../Bobcat.Ui.FrontEnd/dist-embed/bobcat-spec.js')"

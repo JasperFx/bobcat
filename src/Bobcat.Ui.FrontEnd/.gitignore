@@ -1,6 +1,7 @@
 node_modules
 dist
 dist-results
+dist-review
 dist-embed
 coverage
 *.tsbuildinfo

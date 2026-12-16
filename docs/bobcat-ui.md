@@ -30,6 +30,7 @@ bobcat ui                      # serve on 5525 and open the browser
 bobcat ui --port 5600          # somewhere else
 bobcat ui --no-browser         # serve, but leave the browser alone
 bobcat ui --theme light        # every browser gets the light theme, whatever it remembers
+bobcat ui --specs src/ShoppingCart.Specs   # the Specifications tab reads this spec project
 ```
 
 ```
@@ -42,6 +43,7 @@ Ctrl+C to stop.
 | `-p, --port <port>` | the port to listen on; `5525` by default, the address every Bobcat publisher probes |
 | `-n, --no-browser` | do not open a browser |
 | `--theme <light\|dark\|system>` | force the page's theme in every browser, over the pick a browser remembers (see [Light and dark](#light-and-dark)) |
+| `--specs <project>` | a spec project (a `.csproj`, its directory, or a built `.dll`) the [Specifications tab](#the-specifications-tab) reads; repeatable. Without it, the spec projects under the current directory |
 | `-i, --idle-shutdown` | stop by itself after a stretch with nothing connected and nothing publishing -- two hours by default, `BOBCAT_MONITOR_IDLE_MINUTES` to change it. For a UI nobody is watching |
 
 **It is off unless you start it.** Nothing about a test run depends on it: see the next section.
@@ -347,6 +349,26 @@ Every card exports its run, and so does `GET /api/runs/{runId}/export?format=…
 | **JUnit XML** | lossy, for the CI systems that ingest nothing else |
 | **NDJSON** | the raw event stream the run published, exactly as it arrived |
 
+## The Specifications tab
+
+The **Specifications** tab shows every specification of the spec projects the UI was pointed at, Given/When/Then
+with its values, [read from their builds](reviewing-specifications.md) with nothing run. There is no verdict, no
+timing and no run button. It is for reading a suite and reviewing it, which a database that isn't up can't hold back.
+
+- Specifications are grouped as an Event Model reads: chapter, slice (or feature, for a spec bound to no slice),
+  then rule. Each spec keeps the order it has in its file.
+- A pending specification is marked pending. A theory lists its example rows, with its parameters as `<name>` in
+  the steps.
+- Values are in italics. An expression the generator could not follow is shown as written and marked, and under that
+  spec sits its last run's steps, labelled current or stale against the source as it is now.
+- Each spec links to its file and line through a `vscode://` link, which VS Code and Cursor open.
+- A search box narrows by title, rule or step text. **Print** gives a clean page: the header, the status line and the
+  controls are left off.
+
+The UI reads each project's newest `bin/*/*/<project>.dll` and reads it again when it is rebuilt, so **Reload** after a
+build is enough. It never loads or runs the assembly. With no spec project found, the tab says where it looked; start
+the UI with `--specs` to name one. The same page, as one file, is `bobcat preview --html`.
+
 ## The Event Model canvas
 
 At `/event-model`. **The canvas draws the Event Model** -- chapters, slices, and each slice's trigger,
@@ -377,6 +399,10 @@ it; an application declares the rest with JasperFx 3.17's fluent verbs (`Tag`, `
   slice: the cards whose type carries the field, or that its mapping points at, stay lit and the rest
   fall back. A field nothing in the model supplies is marked `?`, and the slice header carries the count
   of those questions.
+- **Specifications read from the build** (bobcat#967). In a slice's drawer, each bound specification shows its steps
+  with their values as the [Specifications tab](#the-specifications-tab) does, above how it last ran. A spec the
+  build binds to the slice that the model on the canvas does not list (a model pushed without its spec half) is
+  listed under **Also bound to this slice in the build**.
 - **Examples.** When a bound specification carries the example it states (on JasperFx 3.18, `import-event-model`
   writes the board's examples and the generator carries each projected spec's), the canvas adds a strip under the
   lanes and every such slice fills its part of it: one pill per specification, with the scenario name and a
@@ -635,6 +661,12 @@ The host calls `UseWolverine` itself and adds the console to it:
 | `app.UseBobcatUiActivity()` | first in the pipeline; counts requests for the idle ceiling |
 | `app.UseBobcatUiSpa()` | serves Bobcat's page at the root. The page answers every unmatched `GET` outside `/api` with its own `index.html`, so a host with a single-page application of its own leaves this out and keeps the endpoints |
 | `app.MapWolverineSignalRHub(BobcatUiHost.HubRoute)` | maps the hub at `/api/messages`, where the page listens for live updates |
+
+**The Specifications tab in a composed host.** `Bobcat.Ui` references no Bobcat library, so it never reads a spec
+assembly itself. It serves `GET /api/specifications` from an `ISpecificationSource`, and the default one serves an
+empty list. `bobcat ui` supplies one that reads the spec projects it was pointed at. A host that wants the tab
+registers its own after `AddBobcatUi`, returning the document `bobcat preview --json` prints, wrapped as
+`{"suites":[{"review":{…},"snapshots":{}}],"searched":[]}`.
 
 **Who ran a run.** A run carries the agent session that started it (`Session`, from
 `CLAUDE_CODE_SESSION_ID`), and the page shows it on each run card and on the run's page. Bobcat knows

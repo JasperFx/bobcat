@@ -40,6 +40,12 @@ const router = createRouter({
       props: true,
     },
     {
+      // bobcat#967: every specification read from the build, grouped by chapter, slice and rule. No run.
+      path: '/specifications',
+      name: 'specifications',
+      component: () => import('@/views/SpecificationsView.vue'),
+    },
+    {
       path: '/event-model',
       name: 'event-model',
       // Lazy-loaded: pulls in the shared @jasperfx/event-model-vue renderer.
