@@ -361,11 +361,11 @@ public class BobcatGenerator : IIncrementalGenerator
             .Select((pair, _) => pair.Left.AddRange(pair.Right));
 
         context.RegisterSourceOutput(
-            allSpecs.Combine(context.CompilationProvider),
-            (spc, pair) =>
+            allSpecs.Combine(context.CompilationProvider).Combine(context.AnalyzerConfigOptionsProvider),
+            (spc, input) =>
             {
-                var (specs, compilation) = pair;
-                if (!MarkerCommentSpecs.HasAnything(specs)) return;
+                var ((specs, compilation), config) = input;
+                if (!MarkerCommentSpecs.HasAnything(specs) && !SpecReviewEmitter.HasAnything(specs)) return;
 
                 // The compilation is combined in only to name the test framework (issue #391):
                 // a projected suite is filtered by ITS framework's spelling, so a listing has to
@@ -383,12 +383,20 @@ public class BobcatGenerator : IIncrementalGenerator
                     }
                     : EventModelEmitter.Contract.Latest;
 
-                spc.AddSource(
-                    "BobcatDeclaredSteps.g.cs",
-                    MarkerCommentSpecs.Emit(
-                        specs,
-                        MarkerCommentSpecs.FrameworkOf(compilation),
-                        EventModelEmitter.Coordinates(specs, contract)));
+                var framework = MarkerCommentSpecs.FrameworkOf(compilation);
+                var coordinates = EventModelEmitter.Coordinates(specs, contract);
+
+                if (MarkerCommentSpecs.HasAnything(specs))
+                    spc.AddSource("BobcatDeclaredSteps.g.cs", MarkerCommentSpecs.Emit(specs, framework, coordinates));
+
+                // bobcat#967: every specification as a reviewer reads it, readable from the dll with nothing run
+                if (SpecReviewEmitter.HasAnything(specs))
+                {
+                    config.GlobalOptions.TryGetValue("build_property.MSBuildProjectDirectory", out var projectDirectory);
+                    spc.AddSource("BobcatSpecReview.g.cs", SpecReviewEmitter.Emit(SpecReviewEmitter.Json(
+                        specs, compilation.AssemblyName ?? "", framework,
+                        string.IsNullOrWhiteSpace(projectDirectory) ? null : projectDirectory, coordinates)));
+                }
             });
 
         // 4. Marker-comment specs feed the Event Model too (issue #324): they are emitted on their

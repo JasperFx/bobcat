@@ -30,6 +30,9 @@
   -->
   <ItemGroup>
     <CompilerVisibleProperty Include="BobcatProjectAssertions" />
+
+    <!-- bobcat#967: the review model names each specification's file relative to its project -->
+    <CompilerVisibleProperty Include="MSBuildProjectDirectory" />
   </ItemGroup>
 
 </Project>

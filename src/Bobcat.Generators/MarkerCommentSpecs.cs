@@ -168,6 +168,9 @@ internal static class MarkerCommentSpecs
         /// </summary>
         public List<VocabularyCalls.Call> Vocabulary = new();
 
+        /// <summary>bobcat#967: the specification as a reviewer reads it, values and all, without running it.</summary>
+        public ReviewSteps.Review? Review;
+
         /// <summary>
         /// <c>[BobcatSpec(…, Pending = true)]</c>: declared before the behaviour it describes
         /// (issue #404), so the slice gets a <c>PendingSpecification</c> hotspot rather than a
@@ -287,6 +290,16 @@ internal static class MarkerCommentSpecs
             var boundSlice = GeneratorSliceTags.Slice(scenario.Tags.Count > 0 ? scenario.Tags : spec.Tags);
             scenario.Roles.AdoptBoundCommand(boundSlice);
             scenario.Body = SpecificationBodies.Read(method, ctx.SemanticModel, scenario.Roles, scenario.Pending, ct);
+
+            // bobcat#967. A defect in reading a spec for review costs that spec its review, never the build
+            try
+            {
+                scenario.Review = ReviewSteps.Read(method, ctx.SemanticModel, scenario.Steps, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                scenario.Review = null;
+            }
             if (scenario.Roles.WrappedAct is { } wrapped)
             {
                 spec.Problems.Add(new MarkedProblem
