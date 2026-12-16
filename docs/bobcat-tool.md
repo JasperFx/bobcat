@@ -68,7 +68,7 @@ Feature: Greeting
 Read from the build; nothing was run. Values in cyan; an expression in yellow is shown as written.
 ```
 
-A build from a generator older than 1.5 carries no review, and `preview` falls back to asking the test host, which
+A build from a Bobcat generator before bobcat#967 carries no review, and `preview` falls back to asking the test host, which
 knows only the templates.
 
 ## What do you want to do?

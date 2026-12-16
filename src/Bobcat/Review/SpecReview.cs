@@ -119,7 +119,8 @@ public static class SpecReviews
     /// <summary>The <c>AssemblyMetadata</c> key the generator writes the document under.</summary>
     public const string MetadataKey = "Bobcat.SpecReview";
 
-    internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    /// <summary>How the review and its snapshots are written: web defaults, nulls left out.</summary>
+    public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
