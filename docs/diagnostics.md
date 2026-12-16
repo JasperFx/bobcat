@@ -34,6 +34,7 @@ the usual way:
 | [BOBCAT044](#bobcat044) | error | A member check is not one assertion on one member |
 | [BOBCAT045](#bobcat045) | info | A specification's act goes through a helper that declares no Event Model role |
 | [BOBCAT046](#bobcat046) | info | A step helper of the project's own is declared and never called |
+| [BOBCAT047](#bobcat047) | warning | A `[StepText]` placeholder names no parameter of its vocabulary method |
 
 Ids that are not listed were [retired](#retired).
 
@@ -518,6 +519,25 @@ It is *not* reported for:
   a time: a public helper in a spec project that only a second spec project calls is the case to silence.
 
 <AiSkillCallout covers="BOBCAT046" />
+
+## BOBCAT047 — a `[StepText]` placeholder names no parameter {#bobcat047}
+
+**Warning.** `[StepText] on 'GivenEvents' has the placeholder '{stream}', but the method has no parameter or type
+parameter named 'stream' (it takes id, events, TAggregate). Nothing can fill it, so every specification calling
+'GivenEvents' reviews with '{stream}' in its text.`
+
+**When:** a vocabulary method's [`[StepText]`](reviewing-specifications.md#declaring-how-a-step-reads) template has a
+`{placeholder}` that is neither one of the method's parameters nor one of its type parameters. Placeholders bind by
+name, as a step attribute's do.
+
+**Why:** a warning, because the build and every run are fine. Only the review is wrong: `bobcat preview`, the
+Specifications tab of `bobcat ui` and the Event Model canvas show the placeholder as written in every specification
+that calls the method. It is reported where the vocabulary is declared, since that is where the fix is.
+
+**Fix:** rename the placeholder to the parameter it means (`{id}`), or the type parameter (`{TAggregate}` renders
+the type argument's name).
+
+<AiSkillCallout covers="BOBCAT047" />
 
 ## Retired
 

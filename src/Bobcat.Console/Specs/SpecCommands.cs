@@ -368,8 +368,24 @@ public class SpecPreviewCommand : JasperFxAsyncCommand<SpecInput>
 
     public override async Task<bool> Execute(SpecInput input)
     {
+        // --json: the review document is the only thing on standard output (bobcat#967)
+        input.RouteConsole();
+
         var project = await input.ProjectAsync();
         if (!await project.BuildAsync(input.NoBuildFlag)) return false;
+
+        // bobcat#967: every step with its values, read from the build. A build from a generator before it
+        // carries no review, and the host's own preview still says what it can.
+        if (SpecReviewPreview.Read(project, input) is { } review)
+        {
+            if (input.JsonFlag)
+            {
+                System.Console.Out.WriteLine(Bobcat.Review.SpecReviews.ToJson(review));
+                return true;
+            }
+
+            return SpecReviewPreview.Render(review, input) == 0;
+        }
 
         return await SpecHost.PreviewAsync(project) == 0;
     }

@@ -47,67 +47,36 @@ Feature: Calculator, getting started
 All green in 0.6s · host log: /var/folders/…/bobcat-tool/Bobcat.Xunit.Samples.log
 ```
 
-`bobcat preview` prints every specification with the steps it declares, each step's template with
-its placeholders unfilled, and the helper it binds to, because nothing has run. The one argument it
-does show is a table written as a constant at the call site — a raw string literal, or a `nameof`
-interpolation — because that is a build fact like the template, and for a table step the rows are
-the specification. It is drawn as a grid under the step with no verdict column; a table built at run
-time or passed through a variable previews as the sentence only (bobcat#827):
+`bobcat preview` prints every specification with its steps and their values, read from the build with nothing run
+([Reviewing Specifications](reviewing-specifications.md), bobcat#967). Each step helper's template is filled in from
+the arguments the specification passes, and a vocabulary call (WolverineFx.Bobcat's `GivenEvents`, `WhenPosted`,
+`ThenEvents`, …) reads from its `[StepText]` or, without one, from its name. A table written as a constant at the
+call site is drawn as a grid under the step, and a list of values too long for the sentence moves to a grid as it does
+at run time:
 
 ```
-$ bobcat preview src/Bobcat.Xunit.Samples
-Feature: Withdrawals
-═════════════════════
-  a withdrawal is decided
-  ─────────────────────────────────
-      ○ Given an account with a balance of {balance}
-        ↳ AccountSteps.AnAccountWithABalanceOf
-      ○ When  {amount} is withdrawn
-        ↳ AccountSteps.IsWithdrawn
-      ○ Then  the withdrawal is {outcome}
-        ↳ AccountSteps.TheWithdrawalIs
-  a withdrawal larger than the balance is refused
-  ─────────────────────────────────────────────────────────
-      ○ Given an account with a balance of {balance}
-        ↳ AccountSteps.AnAccountWithABalanceOf
-      ○ When  {amount} is withdrawn
-        ↳ AccountSteps.IsWithdrawn
-      ○ Then  the withdrawal is {outcome}
-        ↳ AccountSteps.TheWithdrawalIs
-      ○ Then  the balance is {balance}
-        ↳ AccountSteps.TheBalanceIs
-  a withdrawal larger than the balance is refused narrated
-  ────────────────────────────────────────────────────────────
-    ○ Given an account with a balance of 100
-    ○ When  200 is withdrawn
-    ○ Then  the withdrawal is refused and the balance is still 100
-      ○ Then  accepted should be false
-        ↳ ShouldBeBooleanExtensions.ShouldBeFalse
-      ○ Then  account.Balance should be 100
-        ↳ ShouldBeTestExtensions.ShouldBe
-  …
-Feature: Tables
-════════════════
-  a decision table with a wrong answer
-  ──────────────────────────────────────────────
-      ○ Then  adding numbers together
-        ↳ RosterGrammar.AddingNumbersTogether
-╭───┬───┬───┬─────╮
-│ # │ x │ y │ sum │
-├───┼───┼───┼─────┤
-│ 1 │ 1 │ 1 │ 2   │
-│ 2 │ 3 │ 4 │ 7   │
-│ 3 │ 2 │ 2 │ 5   │
-╰───┴───┴───┴─────╯
-  …
+$ bobcat preview src/Bobcat.Console.SampleWeb.Specs
+Feature: Greeting
+  ○ greets two visitors in turn Greeting.cs:29
+      Given a visitor named Grace
+      When  the visitor is greeted
+      Given a visitor named Ada
+      When  the visitor is greeted
+      Then  the greeting is Hello, Ada
+
+3 specification(s), 9 step(s): 9 read from source (100%), 0 with an expression shown as written
+Read from the build; nothing was run. Values in cyan; an expression in yellow is shown as written.
 ```
+
+A build from a Bobcat generator before bobcat#967 carries no review, and `preview` falls back to asking the test host, which
+knows only the templates.
 
 ## What do you want to do?
 
 | You want to | Run |
 |---|---|
 | Run the specs and read them as specifications, not as a test log | `bobcat run`, or a bare `bobcat` in the spec project |
-| See what a project specifies before running it | `bobcat preview` |
+| See what a project specifies, values and all, before running it or with nothing to run it against | `bobcat preview`, `bobcat preview --docs <dir>` ([Reviewing Specifications](reviewing-specifications.md)) |
 | See the steps a project can be written in before writing a new one, and which are unused or slow | `bobcat vocabulary`, `bobcat vocabulary --usage` |
 | Run only what was red last time, or the same selection again | `bobcat run --failed`, `bobcat run --repeat` |
 | Pick specifications from a menu | `bobcat pick` |
@@ -171,19 +140,19 @@ instead of leaving the last green run in view.
 |---|---|
 | `--framework <tfm>` | the target framework to run; the newest the project targets by default |
 | `--configuration <name>` | the build configuration; `Debug` by default |
-| `--feature <text>` | only features whose title contains this, case-insensitive; repeatable (`run`, `watch`) |
-| `--scenario <text>` | only scenarios whose title contains this, case-insensitive; repeatable (`run`, `watch`) |
-| `--slice <name>` | only specifications bound to this Event Model slice; repeatable (`run`, `watch`) |
-| `--chapter <name>` | only specifications whose slice is in this chapter; repeatable (`run`, `watch`) |
-| `--domain <name>` | only specifications whose slice is in this domain; repeatable (`run`, `watch`) |
-| `--pattern <name>` | only specifications whose slice has this pattern (`Command`, `View`, `Query`, `Automation`, `Translation`); repeatable (`run`, `watch`) |
-| `--rule <text>` | only specifications claiming this Example Mapping rule, by its exact text (`run`, `watch`; see [below](#selecting-by-coordinates)) |
+| `--feature <text>` | only features whose title contains this, case-insensitive; repeatable (`run`, `watch`, `preview`) |
+| `--scenario <text>` | only scenarios whose title contains this, case-insensitive; repeatable (`run`, `watch`, `preview`) |
+| `--slice <name>` | only specifications bound to this Event Model slice; repeatable (`run`, `watch`, `preview`) |
+| `--chapter <name>` | only specifications whose slice is in this chapter; repeatable (`run`, `watch`, `preview`) |
+| `--domain <name>` | only specifications whose slice is in this domain; repeatable (`run`, `watch`, `preview`) |
+| `--pattern <name>` | only specifications whose slice has this pattern (`Command`, `View`, `Query`, `Automation`, `Translation`); repeatable (`run`, `watch`, `preview`) |
+| `--rule <text>` | only specifications claiming this Example Mapping rule, by its exact text (`run`, `watch`, `preview`; see [below](#selecting-by-coordinates)) |
 | `--trait <Name=Value>` | only specifications with this trait: a framework trait or property, or `Slice`/`Chapter`/`Domain`/`Pattern`/`Rule`; repeatable (`run`, `watch`) |
 | `--no-build` | use the last build as it is |
 | `--results <dir>` | write the run's JSON results file, and its schema, into this directory (not `preview`) |
 | `--html <file>` | also write the run as one self-contained [HTML results page](#results-page) (not `preview`) |
-| `--docs <dir>` | also write the run as [living documentation](living-docs.md): Markdown per specification, indexes, the `<bobcat-spec>` web component (not `preview`) |
-| `--json` | print the results file on standard output instead of the rendered tree; every other line goes to standard error (`run`, `pick`) |
+| `--docs <dir>` | also write the run as [living documentation](living-docs.md): Markdown per specification, indexes, the `<bobcat-spec>` web component. With `preview`, the [review](reviewing-specifications.md#markdown-and-json) as `specifications.md`, with nothing run |
+| `--json` | print the results file on standard output instead of the rendered tree; every other line goes to standard error (`run`, `pick`). With `preview`, the [review document](reviewing-specifications.md#markdown-and-json) |
 | `--verbose` | write every scenario's reports, passing ones too, on every surface: console, results file, wire (not `preview`) |
 | `--failed` | run only the specifications that failed or errored last time (`run`; see below) |
 | `--repeat` | run the last run's selection again, with its flags (`run`; see below) |

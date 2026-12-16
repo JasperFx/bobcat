@@ -37,9 +37,10 @@ public class ProjectedSpecRenderTests : IDisposable
 
         var render = SpecRender.FromRecording(recording);
 
-        // `And`, which StepKind has no member for — which is exactly why Keyword is carried.
+        // `And`, which StepKind has no member for — which is exactly why Keyword is carried. The step is still
+        // a Given (bobcat#967): it was a Then here, which put "kind": "Then" on a second arranged stream.
         render.Steps.Select(x => x.Keyword).ShouldBe(["Given", "And"]);
-        render.Steps.Select(x => x.Kind).ShouldBe([StepKind.Given, StepKind.Then]);
+        render.Steps.Select(x => x.Kind).ShouldBe([StepKind.Given, StepKind.Given]);
     }
 
     [Fact]

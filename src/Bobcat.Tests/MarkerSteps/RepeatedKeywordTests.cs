@@ -60,4 +60,30 @@ public class RepeatedKeywordTests
     [Fact]
     public void the_first_step_is_never_an_and()
         => Render(("Then", "a")).ShouldBe(["Then"]);
+
+    // bobcat#967: an And is how the step READS; the step is still the kind of block it is in. The second
+    // GivenContext of a ShoppingCart spec reached the results file as "kind": "Then", "keyword": "And".
+    private static (string Keyword, global::Bobcat.Engine.StepKind Kind)[] RenderKinds(params (string Keyword, string Text)[] steps)
+    {
+        using var recording = ScenarioRecorder.Begin("Feature", "Scenario", null, Guid.NewGuid());
+        foreach (var (keyword, text) in steps)
+        {
+            using (ScenarioRecorder.Step(keyword, text)) { }
+        }
+
+        return recording.Steps.Select(x => global::Bobcat.Rendering.StepRender.FromRecordedStep(x)).Select(x => (x.Keyword!, x.Kind)).ToArray();
+    }
+
+    [Fact]
+    public void a_repeated_given_reads_and_but_is_still_a_given()
+        => RenderKinds(("Given", "a"), ("Given", "b"), ("When", "c"), ("Then", "d"), ("Then", "e"))
+            .ShouldBe([
+                ("Given", global::Bobcat.Engine.StepKind.Given), ("And", global::Bobcat.Engine.StepKind.Given), ("When", global::Bobcat.Engine.StepKind.When),
+                ("Then", global::Bobcat.Engine.StepKind.Then), ("And", global::Bobcat.Engine.StepKind.Then)
+            ]);
+
+    [Fact]
+    public void an_explicit_and_or_but_takes_the_kind_of_the_block_it_continues()
+        => RenderKinds(("Given", "a"), ("And", "b"), ("But", "c"))
+            .ShouldBe([("Given", global::Bobcat.Engine.StepKind.Given), ("And", global::Bobcat.Engine.StepKind.Given), ("But", global::Bobcat.Engine.StepKind.Given)]);
 }

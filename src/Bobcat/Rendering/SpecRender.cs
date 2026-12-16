@@ -308,10 +308,15 @@ public class SpecRender
 
         var loose = recorded.Where(x => x.DeclaredStepNumber is null && x.Depth == 0).ToList();
 
+        StepKind? block = null;
         for (var i = 0; i < declared.Count; i++)
         {
             var inside = byDeclared.TryGetValue(i + 1, out var found) ? found : [];
-            steps.Add(StepRender.FromDeclaredStep(declared[i], i, inside));
+
+            // A comment's And or But continues the block above it (bobcat#967)
+            var kind = StepRender.IsContinuation(declared[i].Keyword) && block is not null ? block.Value : StepRender.KindOf(declared[i].Keyword);
+            block = kind;
+            steps.Add(StepRender.FromDeclaredStep(declared[i], i, inside, kind));
 
             foreach (var step in inside.Where(x => x.Depth == 0))
             {
@@ -450,7 +455,8 @@ public class StepRender
         return new StepRender
         {
             StepId = step.StepId,
-            Kind = KindOf(step.Keyword),
+            // The block it belongs to, not the word it reads as: a second Given is an And, and still a Given (bobcat#967)
+            Kind = KindOf(step.BlockKeyword),
             // Verbatim, empty string included: "" means the step spells no keyword and must get no
             // label, while null means "unknown, fall back to the kind". Collapsing the two printed
             // `Then` over a Storyteller-style sentence that never claimed to be one.
@@ -512,6 +518,11 @@ public class StepRender
     /// </remarks>
     public static StepRender FromDeclaredStep(
         DeclaredStep declared, int index, IReadOnlyList<ScenarioRecorder.RecordedStep> inside)
+        => FromDeclaredStep(declared, index, inside, KindOf(declared.Keyword));
+
+    /// <summary>The same, with the kind of block the comment belongs to, which an <c>And</c> takes from the comment above it.</summary>
+    public static StepRender FromDeclaredStep(
+        DeclaredStep declared, int index, IReadOnlyList<ScenarioRecorder.RecordedStep> inside, StepKind kind)
     {
         var status = inside.Count == 0
             ? ResultStatus.ok
@@ -521,7 +532,7 @@ public class StepRender
         {
             StepId = "d" + (index + 1),
             IsNarrative = true,
-            Kind = KindOf(declared.Keyword),
+            Kind = kind,
             Keyword = declared.Keyword,
             StepText = declared.Text,
             Status = status,
@@ -566,6 +577,10 @@ public class StepRender
     /// <see cref="StepKind.Then"/>'s neighbour only through <see cref="Keyword"/>, and a renderer
     /// should prefer that.
     /// </summary>
+    /// <summary>A keyword that continues the block it sits in rather than opening one: <c>And</c>, <c>But</c>.</summary>
+    public static bool IsContinuation(string? keyword)
+        => string.Equals(keyword, "And", StringComparison.OrdinalIgnoreCase) || string.Equals(keyword, "But", StringComparison.OrdinalIgnoreCase);
+
     public static StepKind KindOf(string keyword)
         => keyword.ToLowerInvariant() switch
         {

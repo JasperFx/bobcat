@@ -739,6 +739,10 @@ public static class ScenarioRecorder
 
             var step = new RecordedStep(rendered, text, _clock.ElapsedMilliseconds)
             {
+                // And/But continue the block that is open; anything else is its own
+                BlockKeyword = string.Equals(rendered, "And", StringComparison.Ordinal) || isContinuation(keyword)
+                    ? _openKeyword ?? rendered
+                    : rendered,
                 StepId = "s" + (_steps.Count + 1),
                 DeclaredStepNumber = declaredNumber,
                 PlannedStepNumber = plannedNumber,
@@ -1081,6 +1085,14 @@ public static class ScenarioRecorder
     public sealed class RecordedStep(string keyword, string text, long startedAtMs)
     {
         public string Keyword { get; } = keyword;
+
+        /// <summary>
+        /// The Given, When or Then block this step belongs to (bobcat#967). <see cref="Keyword"/> is what the
+        /// step READS as — <c>And</c> for the second Given in a row — and this is what it IS, so a renderer
+        /// labels the step <c>And</c> without calling it a Then. The keyword itself when it opened the block.
+        /// </summary>
+        public string BlockKeyword { get; internal set; } = keyword;
+
         public string Text { get; } = text;
         public long StartedAtMs { get; } = startedAtMs;
         public long? EndedAtMs { get; set; }

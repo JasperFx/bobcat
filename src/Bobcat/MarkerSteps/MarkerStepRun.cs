@@ -623,6 +623,9 @@ public static class MarkerStepRun
 
         ProjectedSpecConsole.EnableIfRequested();
 
+        // bobcat#967: each scenario's steps kept beside its spec project, the review's fallback
+        Review.SpecSnapshots.EnableIfRequested();
+
         // Never let a missing or slow console matter to a test run: TryConnect probes each target
         // once, concurrently, with a tight timeout, and hands back null when nothing answers.
         _sink = MonitorTargets.TryConnect().GetAwaiter().GetResult();
