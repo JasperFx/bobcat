@@ -3,6 +3,7 @@ using Bobcat.EventModel.Emlang;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Bobcat.EventModel;
 
@@ -599,7 +600,14 @@ public static class ImportMerge
 
         var replacements = edits.Select(x => (Position: x.Item1, Length: 0, Text: x.Item2))
             .Concat(followed.SelectMany(x => x.Edits).Select(x => (x.Position, x.Length, x.Text.Replace("\n", newline))));
-        return new Result(replace(text, replacements.ToList()), added, callouts) { Description = string.Join(" and ", parts) };
+        var merged = replace(text, replacements.ToList(), out var inserted);
+
+        // bobcat#964: a statement added here names its types as the board does, bare, so one a nearer namespace shadows
+        // (.Against<Cart>() in the chapter Checkout, beside the chapter Cart) is written global::-qualified. Only what was
+        // inserted: every line already in the file stays exactly as it was
+        merged = ShadowedTypeNames.For(index, fresh).Qualify(merged, inserted);
+
+        return new Result(merged, added, callouts) { Description = string.Join(" and ", parts) };
     }
 
     /// <summary>
@@ -1364,14 +1372,32 @@ public static class ImportMerge
 
     /// <summary>Replace spans (an insertion has length 0), last first, so every offset still means what Roslyn said.</summary>
     private static string replace(string text, IReadOnlyList<(int Position, int Length, string Text)> edits)
+        => replace(text, edits, out _);
+
+    /// <summary>
+    /// <paramref name="text"/> with <paramref name="edits"/> applied, and where each edit's text ended up in the result
+    /// (<paramref name="inserted"/>), so what was inserted can be qualified and nothing else (bobcat#964).
+    /// </summary>
+    private static string replace(string text, IReadOnlyList<(int Position, int Length, string Text)> edits, out IReadOnlyList<TextSpan> inserted)
     {
         var builder = new StringBuilder(text);
-        foreach (var (position, length, inserted) in edits.OrderByDescending(x => x.Position).ThenBy(x => x.Length))
+        var spans = new List<(int Start, int Length)>();
+        foreach (var (position, length, insertion) in edits.OrderByDescending(x => x.Position).ThenBy(x => x.Length))
         {
             builder.Remove(position, length);
-            builder.Insert(position, inserted);
+            builder.Insert(position, insertion);
+
+            // Every edit applied so far lies at or after this one, so it moves by what this one changed
+            var delta = insertion.Length - length;
+            for (var i = 0; i < spans.Count; i++)
+            {
+                if (spans[i].Start >= position) spans[i] = (spans[i].Start + delta, spans[i].Length);
+            }
+
+            spans.Add((position, insertion.Length));
         }
 
+        inserted = spans.Where(x => x.Length > 0).Select(x => new TextSpan(x.Start, x.Length)).ToList();
         return builder.ToString();
     }
 
@@ -1422,6 +1448,9 @@ public sealed class SourceIndex
     {
         /// <summary>The types whose fields the file's definitions declare with <c>Shape</c> (bobcat#851).</summary>
         public IReadOnlyList<string> Shapes { get; init; } = [];
+
+        /// <summary>Every namespace the file declares, by its full name (bobcat#964).</summary>
+        public IReadOnlyList<string> Namespaces { get; init; } = [];
     }
 
     /// <summary>
@@ -1467,8 +1496,16 @@ public sealed class SourceIndex
             ImportMerge.DeclaredAggregates(root).ToList(), specs, features.Select(x => x.Feature!).ToList(), roles, imported)
         {
             Shapes = ImportMerge.DeclaredShapes(root).ToList(),
+            Namespaces = ShadowedTypeNames.NamespacesIn(root).Distinct(StringComparer.Ordinal).ToList(),
         };
     }
+
+    /// <summary>
+    /// Every namespace declared, in every file indexed: what a re-import checks a type name it writes against, so a
+    /// chapter's namespace never shadows a type of the same name (bobcat#964).
+    /// </summary>
+    public IReadOnlyCollection<string> Namespaces
+        => _files.Values.SelectMany(x => x.Namespaces).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Whether a definition already declares the fields of this type with <c>Shape</c> (bobcat#851).</summary>
     public bool DeclaresShape(string type) => _files.Values.Any(x => x.Shapes.Contains(type, StringComparer.Ordinal));

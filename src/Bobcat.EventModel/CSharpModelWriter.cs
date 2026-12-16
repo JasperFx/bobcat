@@ -201,18 +201,21 @@ public static class CSharpModelWriter
         var stubFiles = writeStubs(layout, model, stubs, streams, fields, shapes, ids, commandName).ToList();
         if (ids.Any) stubFiles.Insert(0, writeIdentities(ns, ids, commandName));
 
-        if (!perChapter)
-        {
-            return new Output(stubFiles, writeDefinition(ns, model, declared, layout, ids, shapes, commandName), stubs.Count + streams.Count, layout)
-            {
-                Identities = ids,
-                Shapes = shapes,
-            };
-        }
+        var definition = perChapter ? "" : writeDefinition(ns, model, declared, layout, ids, shapes, commandName);
+        IReadOnlyList<GeneratedFile> definitionFiles = perChapter ? writeChapterDefinitions(ns, model, declared, layout, ids, shapes, commandName) : [];
 
-        return new Output(stubFiles, "", stubs.Count + streams.Count, layout)
+        // bobcat#964: a type a nearer namespace shadows -- the aggregate Cart named in the chapter Checkout, beside the
+        // chapter (and namespace) Cart, or the command AddItem named in the root definition beside the chapter AddItem --
+        // is written global::-qualified (CS0118 otherwise). A file with no such name is written exactly as before
+        var shadowed = ShadowedTypeNames.For(layout, ns, ids.Declarations.Select(x => x.Name),
+            stubFiles.Concat(definitionFiles).Append(new GeneratedFile("", definition)));
+        stubFiles = stubFiles.Select(x => x with { Content = shadowed.Qualify(x.Content) }).ToList();
+        definitionFiles = definitionFiles.Select(x => x with { Content = shadowed.Qualify(x.Content) }).ToList();
+        definition = shadowed.Qualify(definition);
+
+        return new Output(stubFiles, definition, stubs.Count + streams.Count, layout)
         {
-            DefinitionFiles = writeChapterDefinitions(ns, model, declared, layout, ids, shapes, commandName),
+            DefinitionFiles = definitionFiles,
             Identities = ids,
             Shapes = shapes,
         };

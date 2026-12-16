@@ -1251,6 +1251,11 @@ does exist gets what the board has and the file lacks, and nothing in it is chan
   you added), and a field typed differently is noted (`field-differs-from-board`). A type that has grown behaviour
   is yours: a board field it lacks is a `field-differs-from-board` note with the member to add, and nothing else
   about it is said.
+- **A statement it adds names a shadowed type `global::`-qualified**, as a first import does (bobcat#964): a
+  slice added to the chapter `Checkout`'s definition says `.Against<global::Shop.Cart.Cart>()` when the
+  project has a chapter `Cart`. The type and namespace are read from what `--out` declares; a type of one name
+  declared in two namespaces is left as written. Only the inserted statements are qualified, so the lines
+  already in the file never change.
 - **It is idempotent.** Run it twice and the second run changes nothing.
 - Each merge prints a line, e.g. `Added 1 slice declaration (SubmitHomeCheckReport) to
   Features/VolunteeringAndHomeChecks/VolunteeringAndHomeChecksModel.cs.` or `Added 1 role
@@ -1328,7 +1333,7 @@ A re-import is additive because the board keeps moving after the first import, a
 files are where the corrections live: an import that rewrote them would throw away every edit that
 made the guesses right.
 
-Two details the generated code is careful about, both of which failed loudly the first time:
+Three details the generated code is careful about, all of which failed loudly the first time:
 
 - **The definition class never shares its namespace's name.** The model name supplies both by
   default, and `namespace K9Crush { class K9Crush }` compiles -- then resolves every reference to a
@@ -1338,6 +1343,14 @@ Two details the generated code is careful about, both of which failed loudly the
   names the slice after the type, and the slice name is the merge key -- so where the board called
   the slice something else, it opens by name and states its pattern and command separately.
   Otherwise one slice would silently become two.
+- **A type a chapter's namespace would shadow is written `global::`-qualified** (bobcat#964). C# looks a
+  bare name up in the enclosing namespaces before any `using`, so with a chapter `Cart` (the namespace
+  `Shop.Cart`, holding the aggregate `Cart`), the chapter `Checkout`'s `.Against<Cart>()` would find the
+  namespace and fail with CS0118; it is written `.Against<global::Shop.Cart.Cart>()` instead. A board whose
+  chapter shares its command's name (`AddItem`) hits the same in the root definition `--single-definition`
+  writes. Code in the type's own namespace -- the chapter `Cart`'s own definition -- finds the type first and
+  keeps the bare name, and a board where nothing collides is written exactly as before, with no `global::`
+  anywhere.
 
 Roles whose type has no stub -- a handler, for instance, which is behaviour rather than data -- are
 declared by **name**: `.HandledBy("SwipeEndpoint")`. That means the same thing to the merge, which
