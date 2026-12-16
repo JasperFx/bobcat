@@ -177,9 +177,11 @@ public static class SpecFailureRenderers
 
         // The default reading, which is what every suite got before this was pluggable: a recognised
         // assertion library is a wrong with its message and no stack, and anything else is an error.
+        // An error carries its inner-exception chain (bobcat#962): the inner exception is usually the one that says
+        // what to do, and out of process only this message survives
         return isAssertionByConvention(context.TypeName)
             ? SpecFailure.Assertion(context.Message)
-            : SpecFailure.Error(context.Message);
+            : SpecFailure.Error(InnerExceptions.Append(context.Message, context.Exception));
     }
 
     private static ISpecFailureRenderer[] current
@@ -271,4 +273,58 @@ public sealed class ShouldlyFailureRenderer : ISpecFailureRenderer
     private static string join(List<string> lines, int from, int to)
         => string.Join(" ", lines.GetRange(from, Math.Max(0, to - from)).Select(x => x.Trim())
             .Where(x => x.Length > 0));
+}
+
+/// <summary>
+/// bobcat#962. An error's message with its inner-exception chain appended, one <c> ---&gt; Type: message</c> line per
+/// inner exception, the way .NET's own <c>ToString()</c> nests them — without the stack traces.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Why.</b> A wrapping exception's message rarely says what to do. Marten's <c>ApplyEventException</c> reads
+/// "Failure to apply event #1 Id(…)"; the <c>NotImplementedException: TODO: CartItems.Apply(ItemAdded)</c> inside it is
+/// the line that does, and a step's error, the results file and the monitor all carried only the outer one.
+/// </para>
+/// <para>
+/// An <see cref="AggregateException"/>'s inner exceptions are all walked, not just its first. An inner message the
+/// outer one already quotes is said once — a wrapper that copies its inner message into its own is common.
+/// </para>
+/// </remarks>
+public static class InnerExceptions
+{
+    // A step's failure line, not a dump: an AggregateException tree can be wide
+    private const int MaxInner = 8;
+
+    /// <summary><paramref name="message"/>, then each of <paramref name="exception"/>'s inner exceptions on a line of its own.</summary>
+    public static string Append(string message, Exception? exception)
+    {
+        if (exception is null) return message;
+
+        var builder = new System.Text.StringBuilder(message);
+        var said = new List<string> { message };
+
+        foreach (var inner in innersOf(exception).Take(MaxInner))
+        {
+            if (inner.Message.Length > 0 && said.Any(x => x.Contains(inner.Message, StringComparison.Ordinal))) continue;
+
+            builder.Append(Environment.NewLine).Append(" ---> ").Append(inner.GetType().Name).Append(": ").Append(inner.Message);
+            said.Add(inner.Message);
+        }
+
+        return builder.ToString();
+    }
+
+    private static IEnumerable<Exception> innersOf(Exception exception)
+    {
+        // An AggregateException's InnerException is only its first; any of them may be the answer
+        IEnumerable<Exception> direct = exception is AggregateException aggregate
+            ? aggregate.InnerExceptions
+            : exception.InnerException is { } inner ? [inner] : [];
+
+        foreach (var next in direct)
+        {
+            yield return next;
+            foreach (var deeper in innersOf(next)) yield return deeper;
+        }
+    }
 }

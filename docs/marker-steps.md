@@ -506,6 +506,14 @@ A failure comes in one of three sizes:
 | `SpecCriticalException`, or any other exception | this scenario can't go on | the scenario stops; the next one runs |
 | **`SpecCatastrophicException`** | **nothing after this can pass** | **every scenario that opens afterwards in the process fails without running** |
 
+**An exception's error names its inner exceptions (bobcat#962).** When a step fails with an exception
+that wraps another, the step's error lists the exception's message and then one ` ---> Type: message`
+line per inner exception, every inner exception of an `AggregateException` included, without stack
+traces. The same text goes to the `error` field of the results JSON and to the monitor's `StepFinished`.
+A wrapper's message rarely says what to do: Marten's `ApplyEventException` reads `Failure to apply event #1 …`,
+and the `NotImplementedException: TODO: CartItems.Apply(ItemAdded)` inside it is the line you need. An
+inner message the outer one already quotes is shown once. A wrong carries no chain, because nothing was thrown.
+
 ### Report everything, then stop -- one step, two sizes (bobcat#669) {#gather-then-stop}
 
 A wait step that gives up can do both: gather a wrong for each thing it waited for, so every
