@@ -359,6 +359,9 @@ internal static class VocabularyCatalogue
         foreach (var attribute in definition.GetAttributes())
         {
             if (attribute.AttributeClass?.ToDisplayString() is { } name && Array.IndexOf(eventModelAttributes, name) >= 0) return true;
+
+            // bobcat#973: a vocabulary method that records its own sentence declares how it reads with [StepText]
+            if (attribute.AttributeClass?.ToDisplayString() == StepAttributes.StepTextAttributeName) return true;
         }
 
         return VocabularyCalls.KeywordOf(definition.Name) != null && VocabularyCalls.IsOnVocabularyType(definition);

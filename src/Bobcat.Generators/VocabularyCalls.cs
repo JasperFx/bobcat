@@ -109,6 +109,7 @@ internal static class VocabularyCalls
         var original = (method.ReducedFrom ?? method).OriginalDefinition;
         if (StepAttributes.On(original) is not null) return false;
         if (ProjectedRoles.StatesEventModel(method)) return true;
+        if (StepAttributes.StepTextOn(method) is not null) return true;
 
         for (var type = original.ContainingType; type is not null; type = type.BaseType)
         {

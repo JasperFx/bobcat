@@ -100,8 +100,11 @@ internal static class StepCallCandidates
     internal static bool MightBeStep(InvocationExpressionSyntax invocation, Compilation compilation, CancellationToken ct)
         => NameOf(invocation) is not { } name || StepNamesIn(compilation, ct).Contains(name);
 
+    // [StepText] too (bobcat#973): it plans nothing, so the interceptor pass binds such a call and drops it, but
+    // BOBCAT043 and the catalogue read the same names, and a call this filter drops they never see
     private static bool declaresStep(IMethodSymbol method)
-        => StepAttributes.On(method) != null || ProjectedRoles.StatesEventModel(method);
+        => StepAttributes.On(method) != null || StepAttributes.StepTextOn(method) != null
+           || ProjectedRoles.StatesEventModel(method);
 
     internal static HashSet<string> StepNames(Compilation compilation, CancellationToken ct)
     {
@@ -152,7 +155,7 @@ internal static class StepCallCandidates
 
     private static readonly string[] eventModelAttributes =
     [
-        "EventModelRoleAttribute", "EventModelTriggerAttribute", "EventModelActAttribute"
+        "EventModelRoleAttribute", "EventModelTriggerAttribute", "EventModelActAttribute", "StepTextAttribute"
     ];
 
     private static bool reachesStepAttribute(IAssemblySymbol assembly, Dictionary<IAssemblySymbol, bool> reaches)
