@@ -107,6 +107,8 @@ public static class ScenarioValues
     /// <summary>One value, as a cell or a step shows it: its name (<c>#Order</c>), a short Guid, or its text.</summary>
     public static string Format(object? value)
     {
+        if (FormatMoment(value) is { } moment) return moment;
+
         if (value is not null && isNameable(value))
         {
             if (SpecReport.IsRecording && SpecReport.For<NamedValuesReport>().NameOf(value) is { } name) return Alias(name);
@@ -137,6 +139,47 @@ public static class ScenarioValues
     private static bool rendersItself(Type type) => _rendersItself.GetOrAdd(type, static t =>
         t.GetMethod("ToString", BindingFlags.Public | BindingFlags.Instance, Type.EmptyTypes)?.DeclaringType
             is { } declaring && declaring != typeof(object));
+
+    /// <summary>
+    /// A date or a time as a specification shows it (bobcat#979): <c>2026-08-01</c> for a <see cref="DateOnly"/>,
+    /// <c>2026-08-01 09:00 UTC</c> for a <see cref="DateTimeOffset"/> at UTC (<c>2026-08-01 09:00 +02:00</c>
+    /// elsewhere), <c>2026-08-01 09:00</c> for a <see cref="DateTime"/> (with <c> UTC</c> when its kind is UTC),
+    /// <c>09:00</c> for a <see cref="TimeOnly"/>, and a <see cref="TimeSpan"/> as <see cref="FormatDuration"/> says it.
+    /// Null for anything else.
+    /// </summary>
+    /// <remarks>
+    /// Culture-invariant and the same on every machine. Seconds show only when they are not zero, and a fraction
+    /// of a second only when there is one, so a value written to the minute reads to the minute. Bobcat's generator
+    /// renders a date it reads from source (<c>new DateOnly(2026, 8, 1)</c>, <c>DateOnly.Parse("2026-08-01")</c>)
+    /// the same way, so a specification reviewed without running reads as the run does. A cell an expectation is
+    /// compared on keeps the ISO round-trip form (<c>CheckFormat</c>).
+    /// </remarks>
+    public static string? FormatMoment(object? value) => value switch
+    {
+        DateOnly on => on.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        TimeOnly at => clockOf(at.ToTimeSpan()),
+        DateTime at => at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " " + clockOf(at.TimeOfDay)
+                       + (at.Kind == DateTimeKind.Utc ? " UTC" : ""),
+        DateTimeOffset at => at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " " + clockOf(at.TimeOfDay) + " "
+                             + offsetOf(at.Offset),
+        TimeSpan span => FormatDuration(span),
+        _ => null
+    };
+
+    private static string clockOf(TimeSpan time)
+    {
+        var text = time.ToString(@"hh\:mm", CultureInfo.InvariantCulture);
+        var fraction = time.Ticks % TimeSpan.TicksPerSecond;
+        if (time.Seconds == 0 && fraction == 0) return text;
+
+        text += ":" + time.Seconds.ToString("00", CultureInfo.InvariantCulture);
+        return fraction == 0 ? text : text + "." + fraction.ToString("0000000", CultureInfo.InvariantCulture).TrimEnd('0');
+    }
+
+    private static string offsetOf(TimeSpan offset)
+        => offset == TimeSpan.Zero
+            ? "UTC"
+            : (offset < TimeSpan.Zero ? "-" : "+") + offset.Duration().ToString(@"hh\:mm", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// A duration as a sentence says it (bobcat#682): <c>5 days</c>, <c>1 hour 30 minutes</c>,

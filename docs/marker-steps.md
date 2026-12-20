@@ -133,7 +133,8 @@ How a value reads:
 | value | renders as |
 |---|---|
 | `Type` | its short name -- `Appointment` |
-| `string`, number, `bool`, `Uri`, enum, date/time | the value, culture-invariant |
+| `string`, number, `bool`, `Uri`, enum | the value, culture-invariant |
+| a date or time | as a reader writes it, culture-invariant: `2026-08-01`, `2026-08-01 09:00 UTC`, `09:30`, `3 days` (bobcat#979, see [Dates, times and parsed literals](reviewing-specifications.md#dates-times-and-parsed-literals)) |
 | `Guid` | the name the scenario gave it -- `#id` for `var id = Guid.NewGuid()` in the test, listed beside its value when the scenario fails -- else its first eight characters, `8f1c2b7e…` |
 | a sequence | its items, comma-joined, capped at five |
 | a type that overrides `ToString()` | that text -- a `ClusterNode` whose `ToString()` is `"node 2"` reads `node 2` |

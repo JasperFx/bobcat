@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { isUnreadable, segmentsOf, type SpecReviewStep } from '@/lib/specReview'
+import { cellSegmentsOf, isUnreadable, segmentsOf, type SpecReviewStep } from '@/lib/specReview'
+import { valueLines } from '@/lib/valueLines'
 
 /**
  * bobcat#967: one step of a specification read from source. Values set apart as the run board sets them
@@ -39,7 +40,8 @@ const tableLines = computed(() =>
       </thead>
       <tbody>
         <tr v-for="(row, i) in step.grid.rows" :key="i">
-          <td v-for="(cell, j) in row" :key="j">{{ cell }}</td>
+          <!-- bobcat#979: a long values cell reads one member per line, an expression shown as written marked in it -->
+          <td v-for="(cell, j) in row" :key="j"><div v-for="(line, k) in valueLines(cell)" :key="k" class="bm-cell-line"><template v-for="(segment, m) in cellSegmentsOf(line, step.unreadable)" :key="m"><code v-if="segment.unreadable" class="bm-unreadable" title="Shown as written: the generator could not follow this expression">{{ segment.text }}</code><template v-else>{{ segment.text }}</template></template></div></td>
         </tr>
       </tbody>
     </table>

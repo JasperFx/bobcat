@@ -156,6 +156,39 @@ public class DcbPlaygroundReaderTests
     }
 
     [Fact]
+    public void a_boundary_read_carries_the_events_it_selects_into_of()
+    {
+        // bobcat#976: the Playground's query for a read is "tag IN … AND type IN (handled events)"
+        var subscribe = course().Slices.Single(x => x.Name == "SubscribeStudentToCourse");
+        subscribe.Reads.Select(x => (x.Type, string.Join(",", x.EventTypes))).ShouldBe([
+            ("CourseExists", "CourseDefined"),
+            ("CourseSubscriptionCount", "StudentSubscribedToCourse")]);
+
+        var output = CSharpModelWriter.Write(course(), "Courses", null, perChapter: false);
+        // Straight after the tag binding it narrows, as JasperFx's Of() reads it
+        var calls = output.Definition.Split('\n').Select(x => x.Trim()).ToList();
+        var exists = calls.IndexOf(".Reads<CourseExists>()");
+        calls.Skip(exists + 1).Take(2).ShouldBe([""".By("courseId", "CourseId")""", ".Of<CourseDefined>()"]);
+        calls.ShouldContain(".Of<StudentSubscribedToCourse>()");
+        CSharpModelWriterTests.compile(output).ShouldBeEmpty();
+
+        // The declared narrowing reaches the descriptor, from the code and from the model alike
+        var read = CSharpModelWriterTests.build(output).Slices.Single(x => x.Name == "SubscribeStudentToCourse")
+            .Reads.Single(x => x.Type.Name == "CourseSubscriptionCount");
+        read.EventTypes.Select(x => x.Name).ShouldBe(["StudentSubscribedToCourse"]);
+    }
+
+    [Fact]
+    public void an_entity_read_selects_the_events_of_every_projection_it_binds()
+    {
+        var model = DcbPlaygroundReader.ToCurated(File.ReadAllText(example("boards/tool-lending.dcb.json")), null, "ToolLending").Model;
+        var reads = model.Slices.SelectMany(x => x.Reads).Where(x => x.Kind == "Model").ToList();
+
+        reads.ShouldNotBeEmpty();
+        reads.ShouldAllBe(x => x.EventTypes.Count > 0);
+    }
+
+    [Fact]
     public void a_projection_with_no_tags_is_an_untagged_projection_of_the_command_that_reads_it()
     {
         var define = course().Slices.Single(x => x.Name == "DefineCourse");
@@ -428,7 +461,7 @@ public class DcbPlaygroundReaderTests
                 $"decider={x.DeciderModel?.Name}",
                 $"emits={string.Join(",", x.EmittedEvents.Select(e => e.Name))}",
                 $"tags={string.Join(";", x.EventTags.Select(t => $"{t.Event.Name}:{string.Join(",", t.Tags)}"))}",
-                $"reads={string.Join(";", x.Reads.OrderBy(r => r.Type.Name).Select(r => $"{r.Kind}:{r.Type.Name}:{r.Tag}:{r.Member}"))}",
+                $"reads={string.Join(";", x.Reads.OrderBy(r => r.Type.Name).Select(r => $"{r.Kind}:{r.Type.Name}:{r.Tag}:{r.Member}:[{string.Join(",", r.EventTypes.Select(e => e.Name))}]"))}",
                 $"readsFrom={string.Join(",", x.ReadsFrom.Select(r => r.Name).OrderBy(n => n))}",
                 $"untagged={string.Join(",", x.UntaggedProjections.Select(u => u.Name))}",
                 $"refuses={string.Join(";", x.RejectionReasons)}"))

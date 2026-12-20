@@ -33,7 +33,7 @@ namespace Bobcat.Generators;
 /// listed in the step's <see cref="Step.Unreadable"/>: a step is never silent and never guessed at.
 /// </para>
 /// </remarks>
-internal static class ReviewSteps
+internal static partial class ReviewSteps
 {
     /// <summary>How deep helpers are followed, for values and for steps alike.</summary>
     public const int MaxDepth = 3;
@@ -163,6 +163,95 @@ internal static class ReviewSteps
     private sealed class Opaque(string source) : V
     {
         public readonly string Source = source;
+    }
+
+    /// <summary>
+    /// bobcat#972/#979: a date, a time or a duration read from source (<c>new DateOnly(2026, 8, 1)</c>,
+    /// <c>DateOnly.Parse("2026-08-01")</c>, <c>TimeSpan.FromDays(3)</c>), rendered as the run time's
+    /// <c>ScenarioValues.FormatMoment</c> renders the value: <c>2026-08-01</c>, <c>2026-08-01 09:00 UTC</c>, <c>3 days</c>.
+    /// </summary>
+    private sealed class Moment : V
+    {
+        /// <summary>DateOnly, TimeOnly, DateTime, DateTimeOffset or TimeSpan.</summary>
+        public string Kind = "";
+
+        /// <summary>The date and clock time: a DateOnly's is midnight. A DateTimeOffset's is its clock time at <see cref="Offset"/>.</summary>
+        public DateTime At;
+
+        /// <summary>A TimeOnly's time of day, a TimeSpan's length.</summary>
+        public TimeSpan Span;
+
+        public TimeSpan Offset;
+
+        public static Moment Date(DateTime at) => new() { Kind = "DateOnly", At = at.Date };
+        public static Moment Time(TimeSpan time) => new() { Kind = "TimeOnly", Span = time };
+        public static Moment Duration(TimeSpan span) => new() { Kind = "TimeSpan", Span = span };
+        public static Moment Stamp(DateTime at) => new() { Kind = "DateTime", At = at };
+        public static Moment Offsetted(DateTime at, TimeSpan offset) => new() { Kind = "DateTimeOffset", At = DateTime.SpecifyKind(at, DateTimeKind.Unspecified), Offset = offset };
+
+        /// <summary>Its type's default: a zero duration, midnight, 0001-01-01.</summary>
+        public bool IsDefault => Kind is "TimeSpan" or "TimeOnly" ? Span == TimeSpan.Zero : At == default && Offset == TimeSpan.Zero;
+
+        public string Text => Kind switch
+        {
+            "DateOnly" => day(At),
+            "TimeOnly" => clock(Span),
+            "TimeSpan" => duration(Span),
+            "DateTime" => day(At) + " " + clock(At.TimeOfDay) + (At.Kind == DateTimeKind.Utc ? " UTC" : ""),
+            _ => day(At) + " " + clock(At.TimeOfDay) + " " + offset(Offset)
+        };
+
+        private static string day(DateTime at) => at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        // The run time's ScenarioValues.FormatMoment, in netstandard2.0: seconds only when not zero, a fraction only when there is one
+        private static string clock(TimeSpan time)
+        {
+            var text = time.Hours.ToString("00", CultureInfo.InvariantCulture) + ":" + time.Minutes.ToString("00", CultureInfo.InvariantCulture);
+            var fraction = time.Ticks % TimeSpan.TicksPerSecond;
+            if (time.Seconds == 0 && fraction == 0) return text;
+
+            text += ":" + time.Seconds.ToString("00", CultureInfo.InvariantCulture);
+            return fraction == 0 ? text : text + "." + fraction.ToString("0000000", CultureInfo.InvariantCulture).TrimEnd('0');
+        }
+
+        private static string offset(TimeSpan offset)
+            => offset == TimeSpan.Zero
+                ? "UTC"
+                : (offset < TimeSpan.Zero ? "-" : "+") + offset.Duration().Hours.ToString("00", CultureInfo.InvariantCulture)
+                  + ":" + offset.Duration().Minutes.ToString("00", CultureInfo.InvariantCulture);
+
+        // The run time's ScenarioValues.FormatDuration: 3 days, 1 hour 30 minutes
+        private static string duration(TimeSpan span)
+        {
+            if (span == TimeSpan.Zero) return "0 seconds";
+
+            var sign = span < TimeSpan.Zero ? "-" : "";
+            var magnitude = span.Duration();
+            var parts = new List<string>();
+            add(parts, magnitude.Days, "day");
+            add(parts, magnitude.Hours, "hour");
+            add(parts, magnitude.Minutes, "minute");
+            add(parts, magnitude.Seconds, "second");
+            add(parts, magnitude.Milliseconds, "millisecond");
+
+            if (parts.Count == 0) return sign + magnitude.TotalMilliseconds.ToString("0.###", CultureInfo.InvariantCulture) + " milliseconds";
+            return sign + string.Join(" ", parts);
+
+            static void add(List<string> parts, int count, string unit)
+            {
+                if (count == 0) return;
+                parts.Add(count.ToString(CultureInfo.InvariantCulture) + " " + unit + (count == 1 ? "" : "s"));
+            }
+        }
+    }
+
+    /// <summary>
+    /// bobcat#972: a Guid written as a literal, <c>Guid.Parse("…")</c>. Held by a local, a field or a member it reads by
+    /// that name, as a fresh id does; on its own, by its first eight characters, as the run time shows an unnamed Guid.
+    /// </summary>
+    private sealed class GuidLit(string text) : V
+    {
+        public readonly string Text = text;
     }
 
     private sealed class Ctx
@@ -456,42 +545,71 @@ internal static class ReviewSteps
         }
 
         var gridName = gridArgument(arguments.Values);
+        var parts = StepTemplateSyntax.Parse(template);
 
+        // bobcat#971: the template's parts as the run time's StepText renders them, an agreement, a count and an
+        // optional clause included
         string fill()
         {
             step.Values.Clear();
             var sb = new StringBuilder();
-            var i = 0;
-            while (i < template.Length)
-            {
-                if (template[i] == '{')
-                {
-                    var close = template.IndexOf('}', i + 1);
-                    if (close > i)
-                    {
-                        var name = template.Substring(i + 1, close - i - 1);
-                        string? rendered = null;
-                        if (typeArguments.TryGetValue(name, out var typeArgument)) rendered = typeArgument;
-                        else if (arguments.TryGetValue(name, out var value))
-                            rendered = value.IsParams || value.Name == gridName
-                                ? renderItems(value.Value, value.Name == gridName, step.Unreadable)
-                                : render(value.Value, quoted: false, step.Unreadable);
+            fillParts(parts, sb);
+            return sb.ToString();
+        }
 
-                        if (rendered is not null)
-                        {
-                            step.Values.Add((sb.Length, rendered.Length));
-                            sb.Append(rendered);
-                            i = close + 1;
-                            continue;
-                        }
-                    }
+        void fillParts(List<StepTemplateSyntax.Part> items, StringBuilder sb)
+        {
+            foreach (var part in items)
+            {
+                switch (part)
+                {
+                    case StepTemplateSyntax.Text text:
+                        sb.Append(text.Value);
+                        break;
+
+                    case StepTemplateSyntax.Clause clause:
+                        if (typeArguments.ContainsKey(clause.Name)) fillParts(clause.Then, sb);
+                        else if (arguments.TryGetValue(clause.Name, out var named)) fillParts(isPresent(named.Value) ? clause.Then : clause.Otherwise, sb);
+                        else sb.Append(clause.Source);
+                        break;
+
+                    case StepTemplateSyntax.Placeholder placeholder:
+                        fillPlaceholder(placeholder, sb);
+                        break;
+                }
+            }
+        }
+
+        void fillPlaceholder(StepTemplateSyntax.Placeholder placeholder, StringBuilder sb)
+        {
+            var name = placeholder.Name;
+            string? rendered = null;
+            Argument? argument = null;
+            if (typeArguments.TryGetValue(name, out var typeArgument)) rendered = typeArgument;
+            else if (arguments.TryGetValue(name, out argument))
+            {
+                if (placeholder.Format is "count" or "times" or "plural")
+                {
+                    var words = countWords(placeholder, argument.Value, step.Unreadable);
+                    if (placeholder.Format != "plural") step.Values.Add((sb.Length, words.Length));
+                    sb.Append(words);
+                    return;
                 }
 
-                sb.Append(template[i]);
-                i++;
+                rendered = argument.IsParams || argument.Name == gridName
+                    ? renderItems(argument.Value, argument.Name == gridName, step.Unreadable)
+                    : render(argument.Value, quoted: false, step.Unreadable);
             }
 
-            return sb.ToString();
+            if (rendered is null)
+            {
+                sb.Append(placeholder.Source);
+                return;
+            }
+
+            if (placeholder.Format == "a") sb.Append(StepTemplateSyntax.ArticleFor(rendered)).Append(' ');
+            step.Values.Add((sb.Length, rendered.Length));
+            sb.Append(rendered);
         }
 
         step.Text = fill();
@@ -548,6 +666,47 @@ internal static class ReviewSteps
     }
 
     /// <summary>
+    /// Whether a value read from source has something to say, as the run time's <c>StepText.IsPresent</c> decides it
+    /// (bobcat#971): not null, not <c>false</c>, not zero, not empty, not a default date. A value the review cannot see
+    /// into (an identity, a theory's parameter, an expression) is taken as present, so its clause shows.
+    /// </summary>
+    private static bool isPresent(V value)
+        => value switch
+        {
+            NullV => false,
+            Lit { IsString: true } text => text.Text.Length > 0,
+            Lit { IsString: false, Text: "false" } => false,
+            Lit { IsString: false } number when decimal.TryParse(number.Text, NumberStyles.Any, CultureInfo.InvariantCulture, out var n) => n != 0,
+            ListV list => list.Items.Count > 0,
+            Moment moment => !moment.IsDefault,
+            _ => true
+        };
+
+    /// <summary>How many a value read from source holds, as the run time's <c>StepText.CountOf</c>; null when the review cannot tell.</summary>
+    private static long? countOf(V value)
+        => value switch
+        {
+            NullV => 0,
+            ListV list => list.Items.Count,
+            Lit { IsString: false } number when long.TryParse(number.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) => n,
+            Lit or Obj or Moment or GuidLit or NewId or TypeRef => 1,
+            _ => null
+        };
+
+    // A count's words; one the review cannot tell reads as written: "is/are", or the value and "times"
+    private static string countWords(StepTemplateSyntax.Placeholder placeholder, V value, List<string> unreadable)
+    {
+        if (countOf(value) is { } count) return StepTemplateSyntax.CountWords(placeholder, count) ?? "";
+
+        return placeholder.Format switch
+        {
+            "plural" => placeholder.One + "/" + placeholder.Many,
+            "times" => render(value, quoted: false, unreadable) + " times",
+            _ => render(value, quoted: false, unreadable)
+        };
+    }
+
+    /// <summary>
     /// The list argument whose values move to a grid: the first list of objects that reads longer than the
     /// run time's inline limit, measured as WolverineFx.Bobcat's <c>describe</c> measures it, on the values alone.
     /// </summary>
@@ -555,12 +714,22 @@ internal static class ReviewSteps
     {
         foreach (var argument in arguments)
         {
+            // bobcat#979: one object too long for the line (a command with five members) moves to a grid too, as the
+            // run time moves it to a table; its type stays in the sentence
+            if (argument.Value is Obj { Members.Count: > 1 } single && !isStrongTypedId(single))
+            {
+                if (render(single, quoted: true, new List<string>()).Length > InlineLimit) return argument.Name;
+                continue;
+            }
+
             if (argument.Value is not ListV list || !list.Items.Any(x => x is Obj)) continue;
             if (renderItems(list, namesOnly: false, new List<string>()).Length > InlineLimit) return argument.Name;
         }
 
         return null;
     }
+
+    private static bool isStrongTypedId(Obj obj) => obj.Members.Count == 1 && obj.Members[0].Key == "Value";
 
     private static void addGrid(Step step, IEnumerable<Argument> arguments, string? gridName)
     {
@@ -626,8 +795,9 @@ internal static class ReviewSteps
     // The first list of objects among the arguments, one row per object: its type and its members
     private static Grid? gridOf(IEnumerable<(string Name, V Value)> lists)
     {
-        foreach (var (name, value) in lists)
+        foreach (var (name, given) in lists)
         {
+            var value = given is Obj single ? new ListV(new List<V> { single }) : given;
             if (value is not ListV list || list.Items.Count == 0 || !list.Items.Any(x => x is Obj)) continue;
 
             var grid = new Grid { Columns = { singular(name), "values" } };
@@ -820,6 +990,8 @@ internal static class ReviewSteps
                         (NullV, NullV) => true,
                         (NullV, Lit or Obj or ListV or Id or NewId) or (Lit or Obj or ListV or Id or NewId, NullV) => false,
                         (Lit a, Lit b) => a.Text == b.Text && a.IsString == b.IsString,
+                        (Moment a, Moment b) => a.Kind == b.Kind && a.Text == b.Text,
+                        (GuidLit a, GuidLit b) => string.Equals(a.Text, b.Text, StringComparison.OrdinalIgnoreCase),
                         _ => null
                     };
 
@@ -867,7 +1039,7 @@ internal static class ReviewSteps
 
     // A value with no name of its own (a fresh id, an act's result, anything unreadable) reads as the name it was given
     private static V named(V value, string name)
-        => value is NewId or Opaque or Words ? new Id(name) : value;
+        => value is NewId or Opaque or Words or GuidLit ? new Id(name) : value;
 
     private static bool isReassigned(ILocalSymbol local, VariableDeclaratorSyntax declarator)
     {
@@ -885,6 +1057,10 @@ internal static class ReviewSteps
         var field = reference.Field;
         if (field.HasConstantValue) return constant(field.ConstantValue, field.Type);
         if (field.ContainingType?.TypeKind == TypeKind.Enum) return new Lit(field.Name, isString: false);
+
+        // bobcat#979: TimeSpan.Zero is a duration like any other, the offset of new DateTimeOffset(…, TimeSpan.Zero)
+        if (field.IsStatic && field.ContainingType?.ToDisplayString() == "System.TimeSpan" && field.Name == "Zero")
+            return Moment.Duration(TimeSpan.Zero);
 
         // Guid.Empty and friends: a well-known value, named as written
         if (field.IsStatic && field.ContainingType?.SpecialType == SpecialType.None && sourceOf(field) is null)
@@ -972,6 +1148,10 @@ internal static class ReviewSteps
 
         if (isCollection(type) && creation.Arguments.Length == 0) return new ListV(new List<V>());
 
+        // bobcat#979: new DateOnly(2026, 8, 1) is the date it makes, not DateOnly(Year: 2026, Month: 8, Day: 1)
+        if (creation.Initializer is null && Moments.Construct(type.ToDisplayString(), creation.Arguments, ctx) is { } moment)
+            return moment;
+
         var obj = new Obj(typeName(type));
         foreach (var argument in creation.Arguments.OrderBy(a => a.Parameter?.Ordinal ?? 0))
         {
@@ -1039,6 +1219,9 @@ internal static class ReviewSteps
         }
 
         if (container == "System.Guid" && method.Name is "NewGuid" or "CreateVersion7") return NewId.Instance;
+
+        // bobcat#972: DateOnly.Parse("2026-08-01"), TimeSpan.FromDays(3), checkIn.AddDays(2) are the values they make
+        if (Moments.Invoke(container, invocation, ctx) is { } made) return made;
 
         if (container == "Bobcat.Expect") return expectation(invocation, ctx);
 
@@ -1225,6 +1408,8 @@ internal static class ReviewSteps
             case Id id: return "#" + id.Name;
             case Param p: return "<" + p.Name + ">";
             case NewId: return "#new";
+            case Moment moment: return moment.Text;
+            case GuidLit guid: return guid.Text.Length > 8 ? guid.Text.Substring(0, 8) + "…" : guid.Text;
             case TypeRef t: return t.Name;
             case Words w:
                 unreadable.AddRange(w.Unreadable);
@@ -1252,7 +1437,7 @@ internal static class ReviewSteps
         => "[" + string.Join(", ", tags.Select(t => render(t, true, unreadable))) + "]";
 
     private static string memberValue(KeyValuePair<string, V> member, List<string> unreadable)
-        => member.Value is NewId ? "#" + idName(member.Key) : render(member.Value, true, unreadable);
+        => member.Value is NewId or GuidLit ? "#" + idName(member.Key) : render(member.Value, true, unreadable);
 
     // A grid's values column: the members, and the tags after them
     private static string membersOf(Obj obj, List<string> unreadable)
@@ -1271,6 +1456,7 @@ internal static class ReviewSteps
     // A params list reads as its items; namesOnly is the sentence above a grid
     private static string renderItems(V value, bool namesOnly, List<string> unreadable)
     {
+        if (namesOnly && value is Obj single) return single.Type;
         if (value is not ListV list) return render(value, quoted: true, unreadable);
         if (list.Items.Count == 0) return "nothing";
         return string.Join(", ", list.Items.Select(x => namesOnly && x is Obj obj ? obj.Type : render(x, true, unreadable)));

@@ -34,8 +34,8 @@
          depends on (3.24.1 for 7.0.0): a prerelease pin here makes the stable Bobcat.Ui package NU5104. JasperFx 3.25.0
          moved its dynamic LINQ engine into JasperFx.DynamicLinq; nothing here queries through DocumentQueryCriteria
          or DynamicQuery, so the tools do not take it. -->
-    <PackageVersion Include="JasperFx" Version="3.25.0" />
-    <PackageVersion Include="JasperFx.Events" Version="3.25.0" />
+    <PackageVersion Include="JasperFx" Version="3.32.1" />
+    <PackageVersion Include="JasperFx.Events" Version="3.32.1" />
     <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.0.0" />
 
     <!-- Core's own references, received transitively through JasperFx before bobcat#744. -->

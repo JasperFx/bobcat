@@ -102,64 +102,129 @@ public static class StepText
 
         var text = new StringBuilder(template.Length);
         var values = new List<StepTextSpan>();
-
-        for (var i = 0; i < template.Length; i++)
-        {
-            if (template[i] != '{')
-            {
-                text.Append(template[i]);
-                continue;
-            }
-
-            var close = template.IndexOf('}', i + 1);
-            if (close < 0)
-            {
-                // An unbalanced brace is text, not a placeholder.
-                text.Append(template, i, template.Length - i);
-                break;
-            }
-
-            var name = template.Substring(i + 1, close - i - 1);
-            var rendered = resolve(name, arguments);
-
-            if (rendered is null)
-            {
-                // The placeholder is the floor for an unresolved placeholder: a reader can see that
-                // something did not resolve, rather than being shown a blank and believing it.
-                text.Append(template, i, close - i + 1);
-            }
-            else
-            {
-                values.Add(new StepTextSpan(text.Length, rendered.Length, name));
-                text.Append(rendered);
-            }
-
-            i = close;
-        }
-
+        renderParts(StepTemplateSyntax.Parse(template), arguments, text, values);
         return new RenderedStepText(text.ToString(), values);
     }
 
-    /// <summary>
-    /// The rendering of the argument a placeholder names, or null when the placeholder should stand:
-    /// no argument carries the name, or the one that does has nothing to say.
-    /// </summary>
+    // One pass over the parsed template; a clause renders its own parts into the same sentence (bobcat#971)
+    private static void renderParts(List<StepTemplateSyntax.Part> parts, IReadOnlyList<StepArgument> arguments,
+        StringBuilder text, List<StepTextSpan> values)
+    {
+        foreach (var part in parts)
+        {
+            switch (part)
+            {
+                case StepTemplateSyntax.Text literal:
+                    text.Append(literal.Value);
+                    break;
+
+                case StepTemplateSyntax.Clause clause:
+                    if (!tryFind(clause.Name, arguments, out var argument))
+                    {
+                        text.Append(clause.Source);
+                        break;
+                    }
+
+                    renderParts(IsPresent(argument.Value) ? clause.Then : clause.Otherwise, arguments, text, values);
+                    break;
+
+                case StepTemplateSyntax.Placeholder placeholder:
+                    renderPlaceholder(placeholder, arguments, text, values);
+                    break;
+            }
+        }
+    }
+
     /// <remarks>
-    /// A bound argument that is null is distinguished here, not in <see cref="Value"/>: <c>Value</c>'s
-    /// null answer for a null is what a cell producer relies on to fall back to its own description
-    /// (<c>AssertionRun</c>), and this is the one place that knows whether the null was an argument
-    /// or the absence of one (bobcat#826).
+    /// <para>
+    /// A placeholder naming no argument, or an argument whose value renders to nothing, is left as written: a
+    /// reader can see that something did not resolve, rather than being shown a blank and believing it.
+    /// </para>
+    /// <para>
+    /// A bound argument that is null is distinguished here, not in <see cref="Value"/>: <c>Value</c>'s null answer
+    /// for a null is what a cell producer relies on to fall back to its own description (<c>AssertionRun</c>), and
+    /// this is the one place that knows whether the null was an argument or the absence of one (bobcat#826).
+    /// </para>
     /// </remarks>
-    private static string? resolve(string name, IReadOnlyList<StepArgument> arguments)
+    private static void renderPlaceholder(StepTemplateSyntax.Placeholder placeholder, IReadOnlyList<StepArgument> arguments,
+        StringBuilder text, List<StepTextSpan> values)
+    {
+        if (!tryFind(placeholder.Name, arguments, out var argument))
+        {
+            text.Append(placeholder.Source);
+            return;
+        }
+
+        if (placeholder.Format is "count" or "times" or "plural")
+        {
+            var words = StepTemplateSyntax.CountWords(placeholder, CountOf(argument.Value)) ?? "";
+
+            // A count is the step's data; plural's word is grammar, not a value
+            if (placeholder.Format != "plural") values.Add(new StepTextSpan(text.Length, words.Length, placeholder.Name));
+            text.Append(words);
+            return;
+        }
+
+        var rendered = argument.Value is null ? CellTokens.Null : Value(argument.Value);
+        if (rendered is null)
+        {
+            text.Append(placeholder.Source);
+            return;
+        }
+
+        if (placeholder.Format == "a") text.Append(StepTemplateSyntax.ArticleFor(rendered)).Append(' ');
+        values.Add(new StepTextSpan(text.Length, rendered.Length, placeholder.Name));
+        text.Append(rendered);
+    }
+
+    private static bool tryFind(string name, IReadOnlyList<StepArgument> arguments, out StepArgument found)
     {
         foreach (var argument in arguments)
         {
             if (argument.Name != name) continue;
-
-            return argument.Value is null ? CellTokens.Null : Value(argument.Value);
+            found = argument;
+            return true;
         }
 
-        return null;
+        found = default;
+        return false;
+    }
+
+    /// <summary>
+    /// How many a value holds, for a template's <c>{name:plural(…)}</c>, <c>{name:count}</c> and <c>{name:times}</c>
+    /// (bobcat#971): a sequence's length, a whole number's value, 0 for null, 1 for anything else.
+    /// </summary>
+    public static long CountOf(object? value) => value switch
+    {
+        null => 0,
+        string => 1,
+        byte or sbyte or short or ushort or int or uint or long => Convert.ToInt64(value, CultureInfo.InvariantCulture),
+        ulong number => (long)Math.Min(number, long.MaxValue),
+        ICollection collection => collection.Count,
+        IEnumerable sequence => sequence.Cast<object?>().LongCount(),
+        _ => 1
+    };
+
+    /// <summary>
+    /// Whether a value has something to say, for a template's optional clause <c>{name?:…}</c> (bobcat#971): not
+    /// null, not <c>false</c>, not zero, not an empty string or sequence, and not its type's default.
+    /// </summary>
+    public static bool IsPresent(object? value)
+    {
+        switch (value)
+        {
+            case null:
+                return false;
+            case bool flag:
+                return flag;
+            case string text:
+                return text.Length > 0;
+            case IEnumerable sequence:
+                return sequence.Cast<object?>().Any();
+        }
+
+        var type = value.GetType();
+        return !type.IsValueType || !value.Equals(RuntimeHelpers.GetUninitializedObject(type));
     }
 
     /// <summary>
@@ -189,11 +254,8 @@ public static class StepText
             // bobcat#682: an id reads as the scenario's name for it (#meeting), as the tables beside it do
             Guid id => ScenarioValues.Format(id),
             Uri uri => uri.ToString(),
-            DateTime at => at.ToString("O", CultureInfo.InvariantCulture),
-            DateTimeOffset at => at.ToString("O", CultureInfo.InvariantCulture),
-            DateOnly on => on.ToString("O", CultureInfo.InvariantCulture),
-            TimeOnly at => at.ToString("O", CultureInfo.InvariantCulture),
-            TimeSpan span => ScenarioValues.FormatDuration(span),
+            // bobcat#979: 2026-08-01, 2026-08-01 09:00 UTC, 09:00, 3 days -- as the review reads them from source
+            DateTime or DateTimeOffset or DateOnly or TimeOnly or TimeSpan => ScenarioValues.FormatMoment(value),
             IFormattable number when isNumeric(number) => number.ToString(null, CultureInfo.InvariantCulture),
 
             // A table is the step's data, and a step's text is prose: it renders as a grid under the

@@ -56,9 +56,11 @@ Feature: AddItem (Command)
   `Specify<T>().With(…)` partial, `"text"` for a string, and `#theCart` for a field, local or parameter that holds an
   identity. A fresh id that nothing names takes the name of the member holding it (`ItemId: #Item`). A theory's own
   parameters read `<quantity>`, with its constant example rows listed above the steps.
-- When a list of values reads longer than 120 characters, the sentence names their types and the values go in a grid
-  under the step. WolverineFx.Bobcat does the same at run time, so the review and the run agree on where the values
-  are.
+- Dates and times read as a reader writes them, whether the source builds them (`new DateOnly(2026, 8, 1)`) or
+  parses them (`DateOnly.Parse("2026-08-01")`). See [Dates, times and parsed literals](#dates-times-and-parsed-literals).
+- When a list of values, or one object with several members, reads longer than 120 characters, the sentence names
+  their types and the values go in a grid under the step. WolverineFx.Bobcat does the same at run time, so the review
+  and the run agree on where the values are. A `values` cell longer than 60 characters reads one member per line.
 - In a terminal, values are cyan. Anything the generator could not follow is yellow (see below).
 
 The steps above read `events Cart #theCart, …` because they come from the vocabulary method's name. Once a vocabulary
@@ -84,7 +86,10 @@ Each argument is evaluated from source, following the values a reviewer would fo
 |---|---|
 | a constant, an enum member, `nameof`, `default`, `null` | its value |
 | a field, local or parameter that isn't a constant | `#name`, the name the run gives that value |
-| `Guid.NewGuid()`, `Guid.CreateVersion7()` | an id named after the member holding it |
+| `Guid.NewGuid()`, `Guid.CreateVersion7()`, `Guid.Parse("…")` | an id named after the member, field or local holding it. On its own, a parsed Guid reads as its first eight characters |
+| `new DateOnly(…)`, `new DateTime(…)`, `new DateTimeOffset(…)`, `new TimeOnly(…)`, `new TimeSpan(…)` with constant arguments | the date, time or duration: `2026-08-01`, `2026-08-01 09:00 UTC`, `09:30`, `8 hours` |
+| `X.Parse("…")` and `X.ParseExact("…", "format", …)` for `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset`, `TimeSpan`, `Guid`, `decimal`, `int`, `long` and `double` | the value it parses to |
+| `TimeSpan.FromDays(3)` and its kin, `TimeSpan.Zero`, `DateOnly.FromDateTime(…)`, and `.AddDays(2)` (or any `Add…`) on a date already read | the value it makes |
 | `new T(a, b)`, `new T { P = v }` | `T(A: a, B: b)` |
 | `Specify<T>().With(x => x.P, v)`, `.With("P", v)`, a nested path | `T(P: v)`, only the members it names |
 | a method or property in the project's source returning a value: a shared Given vocabulary such as `CartEvents.Added(theCart, item, theProduct)`, or a helper on the spec class | followed with its arguments bound, up to three levels deep. An optional parameter takes its default, `??` and `? :` fold when the condition is known, and a block body may declare locals and return early |
@@ -97,6 +102,29 @@ Each argument is evaluated from source, following the values a reviewer would fo
 assembly, or a value computed from the act's result. The source expression goes in the step's text, in yellow, and
 is listed as unreadable. A step is never left out and a value is never guessed. The summary line counts the steps
 with something shown as written.
+
+## Dates, times and parsed literals
+
+A date or a time reads as a reader writes it, in the same form at review and at run time, on every machine:
+
+| Type | Reads as |
+|---|---|
+| `DateOnly` | `2026-08-01` |
+| `DateTime` | `2026-08-01 09:00`, with ` UTC` when its kind is `Utc` |
+| `DateTimeOffset` | `2026-08-01 09:00 UTC` at offset zero, `2026-08-01 09:00 -05:00` elsewhere |
+| `TimeOnly` | `09:30` |
+| `TimeSpan` | `3 days`, `1 hour 30 minutes` |
+
+Seconds show only when they are not zero (`09:30:15`), and a fraction of a second only when there is one. The form is
+culture-invariant, so a review built on one machine reads the same as a run on another.
+
+This is how a value reads in a step and in a table of values. A cell that is compared against an expectation keeps
+the ISO round-trip form (`2026-08-01T09:00:00.0000000+00:00`), because that is the form an expected value is written
+and parsed in.
+
+Only constant arguments are read. `new DateOnly(year, 8, 1)`, with `year` a parameter, reads as the object it builds.
+A `DateTimeOffset.Parse("2026-08-01 09:00")` that does not state its offset reads as written: it would take the
+offset of whichever machine runs it, and the review can't know that.
 
 ## Declaring how a step reads
 
@@ -114,6 +142,33 @@ A vocabulary method that records its own sentence at run time declares how a cal
   reads as the sentence the method records when it runs.
 - A placeholder naming nothing the method has is [BOBCAT047](diagnostics.md#bobcat047), reported where the vocabulary
   is declared.
+
+### Agreement, counts and optional clauses
+
+A fixed template can't agree with what it's given: a single event would read "X are emitted", and
+`ThenAggregate<Appointment>()` would read "there is a Appointment". Three forms cover that:
+
+<<< ../src/Bobcat.Tests/Review/StepTextSampleTests.cs#step-text-forms{cs}
+
+| Form | Reads as |
+|---|---|
+| `{name:a}` | the value with its indefinite article: `an Appointment`, `a Booking`, `a User`, `an Hour` |
+| `{name:plural(is,are)}` | the first word when the argument holds one, the second otherwise |
+| `{name:count}` | how many the argument holds |
+| `{name:times}` | `once`, or `3 times` |
+| `{name?:text}` | `text` when the argument has something to say, nothing otherwise. The text may hold placeholders of its own |
+| `{name?:text\|otherwise}` | `text` when the argument has something to say, `otherwise` when it does not |
+
+An argument has nothing to say when it is null, `false`, zero, an empty string or list, or its type's default
+(`TimeSpan.Zero`). Without a clause, an optional parameter whose default is `null` would read as `NULL`.
+
+How many an argument holds is a list's length or a whole number's value. Null counts as 0, and any other value
+as 1. When the review can't tell, because the argument is a variable, `plural` reads `is/are` and `times` reads
+`#count times`.
+
+The same forms work in a [step attribute](marker-steps.md)'s template (`[Given]`, `[Then]`, `[BobcatStep]`), which
+renders them at run time from the values the step was called with. Braces that are none of these forms are text, as
+they always were.
 
 A library adds to the vocabulary without Bobcat knowing about it: the attribute is read from the referenced
 assembly's metadata at the call site.
@@ -150,6 +205,8 @@ with its grids, examples and, where needed, the last run. Commit it beside the c
 your docs. It needs no run, unlike the [living documentation](living-docs.md) a run writes.
 
 `bobcat preview --json` prints the review document itself on standard output, with everything else on standard error.
+Its grid cells stay on one line, the compact form a script or an agent reads. Breaking a long `values` cell into one
+member per line is done by the terminal, the Markdown (with `<br>`) and the UI as they show it.
 The same document is in the assembly as `[assembly: AssemblyMetadata("Bobcat.SpecReview", …)]`. From .NET,
 `Bobcat.Review.SpecReviews.ReadFile(path)` reads it without loading the assembly, and `SpecReviews.From(assembly)`
 reads it from one that is loaded:

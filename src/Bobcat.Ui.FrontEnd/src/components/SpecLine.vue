@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import AttachmentList from '@/components/AttachmentList.vue'
+import { valueLines } from '@/lib/valueLines'
 import type { StepCell } from '@/messages/monitor-events'
 import {
   cellsOf,
@@ -94,6 +95,11 @@ function rowValue(marker: RowMarker, cell: StepCell | null): string {
   return value == null ? '—' : value
 }
 
+// A cell nothing judged: a table's input, such as the values of an event the specification arranged
+function isInput(cell: StepCell): boolean {
+  return cell.value != null && cell.expected == null && cell.actual == null
+}
+
 function describe(cell: StepCell): string {
   const verdict = verdictOf(cell)
   // `value` is a cell nothing judged — a table literal's input column (bobcat#396, Bobcat 0.30.0).
@@ -167,6 +173,8 @@ function describe(cell: StepCell): string {
             :title="cell?.note ?? undefined"
           >
             <template v-if="row.marker">{{ rowValue(row.marker, cell) }}</template>
+            <!-- bobcat#979: a long input cell (a given event's values) reads one member per line -->
+            <template v-else-if="cell && isInput(cell)"><div v-for="(line, k) in valueLines(describe(cell))" :key="k">{{ line }}</div></template>
             <template v-else-if="cell">{{ describe(cell) }}</template>
           </td>
         </tr>

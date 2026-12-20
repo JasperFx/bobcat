@@ -63,6 +63,14 @@ public sealed class CuratedRead
 
     /// <summary>The command member whose value the tag takes, or null when the source binds it some other way.</summary>
     public string? Member { get; set; }
+
+    /// <summary>
+    /// The event types the read selects under its tag (bobcat#976): a dcb.events projection's handled events, or the
+    /// events of every projection an entity binds. Empty when the source does not say, and then the boundary takes
+    /// the events the read model folds. The import writes them as <c>.Of&lt;…&gt;()</c> after the read's tag, and maps
+    /// them to <c>BoundaryReadDescriptor.EventTypes</c> (JasperFx 3.30, jasperfx#1445).
+    /// </summary>
+    public List<string> EventTypes { get; set; } = [];
 }
 
 /// <summary>One slice's declared roles. The name is the merge key and by convention the command's short name.</summary>

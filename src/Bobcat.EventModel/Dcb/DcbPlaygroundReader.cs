@@ -496,7 +496,13 @@ public static class DcbPlaygroundReader
             var tag = tagOf(identifierType) ?? EventTagDescriptor.NameFor(identifierType);
             var member = binding.TryGetProperty("id", out var id) ? parameterName(id) : null;
 
-            addRead(slice, "Model", entityName, tag, member);
+            // bobcat#976: the instance is folded from the events its bound projections handle
+            var events = items(entity, "properties")
+                .SelectMany(x => handledEvents(_projections.GetValueOrDefault(text(x, "projection"))))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            addRead(slice, "Model", entityName, tag, member, events);
             describeEntity(slice, entityName, entity, identifierType);
         }
 
@@ -544,17 +550,24 @@ public static class DcbPlaygroundReader
             {
                 var tag = tagOf(tagType) ?? EventTagDescriptor.NameFor(tagType.Length > 0 ? tagType : tagName);
                 var member = given.TryGetValue(tagName, out var operand) ? parameterName(operand) : null;
-                addRead(slice, "Projection", projectionName, tag, member);
+                addRead(slice, "Projection", projectionName, tag, member, handledEvents(projection));
             }
 
             if (!slice.ReadsFrom.Contains(projectionName)) slice.ReadsFrom.Add(projectionName);
         }
 
-        private static void addRead(CuratedSlice slice, string kind, string type, string tag, string? member)
+        private static void addRead(CuratedSlice slice, string kind, string type, string tag, string? member, List<string> events)
         {
             if (slice.Reads.Any(x => x.Kind == kind && x.Type == type && x.Tag == tag && x.Member == member)) return;
-            slice.Reads.Add(new CuratedRead { Kind = kind, Type = type, Tag = tag, Member = member });
+            slice.Reads.Add(new CuratedRead { Kind = kind, Type = type, Tag = tag, Member = member, EventTypes = events });
         }
+
+        /// <summary>
+        /// The events a projection's read selects (bobcat#976): its handlers' event types, which the Playground makes its
+        /// query (<c>tag IN … AND type IN (handled events)</c>). A derived projection handles none, and says nothing.
+        /// </summary>
+        private static List<string> handledEvents(JsonElement projection)
+            => items(projection, "handlers").Select(x => text(x, "event")).Where(x => x.Length > 0).Distinct(StringComparer.Ordinal).ToList();
 
         /// <summary>The command parameter an operand names (<c>{ parameterName: "courseId" }</c>); null for a literal, an alias, another read, or a fan-out.</summary>
         private static string? parameterName(JsonElement operand)

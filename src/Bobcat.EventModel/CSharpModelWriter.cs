@@ -1602,7 +1602,11 @@ public static class CSharpModelWriter
         {
             if (group.Key.Length == 0) continue;
             calls.Add(role(".Decides", group.Key, stubbed));
-            calls.AddRange(group.Select(r => byTag(".ByTag", r)));
+            foreach (var read in group)
+            {
+                calls.Add(byTag(".ByTag", read));
+                if (of(read, stubbed) is { } narrowed) calls.Add(narrowed);
+            }
         }
 
         // A projection read by tag: Reads<T>() once per projection, then a By per binding; a projection read
@@ -1613,7 +1617,11 @@ public static class CSharpModelWriter
         foreach (var read in sanitized(slice.ReadsFrom).Concat(tagged.Keys).Distinct(StringComparer.Ordinal))
         {
             calls.Add(role(".Reads", read, stubbed));
-            foreach (var binding in tagged.GetValueOrDefault(read) ?? []) calls.Add(byTag(".By", binding));
+            foreach (var binding in tagged.GetValueOrDefault(read) ?? [])
+            {
+                calls.Add(byTag(".By", binding));
+                if (of(binding, stubbed) is { } narrowed) calls.Add(narrowed);
+            }
         }
 
         foreach (var untagged in sanitized(slice.UntaggedProjections)) calls.Add(role(".UntaggedProjection", untagged, stubbed));
@@ -1713,6 +1721,21 @@ public static class CSharpModelWriter
         return member.Length > 0
             ? $"{method}(`{escape(read.Tag)}`, `{escape(member)}`)"
             : $"{method}(`{escape(read.Tag)}`)";
+    }
+
+    /// <summary>
+    /// The event types a read by tag selects (bobcat#976, jasperfx#1445): <c>.Of&lt;RoomAdded, RoomBooked&gt;()</c> when this
+    /// writer emitted every one as a stub and there are at most six (the generic overloads), <c>.Of("RoomAdded", …)</c>
+    /// otherwise. Null when the read does not say.
+    /// </summary>
+    private static string? of(CuratedRead read, HashSet<string> stubbed)
+    {
+        var events = sanitized(read.EventTypes).ToList();
+        if (events.Count == 0) return null;
+
+        return events.Count <= 6 && events.All(stubbed.Contains)
+            ? $".Of<{string.Join(", ", events)}>()"
+            : $".Of({string.Join(", ", events.Select(x => $"`{escape(x)}`"))})";
     }
 
     private static IEnumerable<string> sanitized(IEnumerable<string>? values)
