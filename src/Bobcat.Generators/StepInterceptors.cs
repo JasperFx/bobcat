@@ -383,37 +383,12 @@ internal static class StepInterceptors
     }
 
     /// <summary>
-    /// The <c>{name}</c> placeholders left in a template, in order. Deliberately narrow — letters,
-    /// digits and underscore — so prose in a step's text cannot be mistaken for one.
+    /// The argument names a template's placeholders refer to, in order. Deliberately narrow — letters,
+    /// digits and underscore, not opening with a digit — so prose in a step's text cannot be mistaken for one.
     /// </summary>
     internal static IEnumerable<string> PlaceholdersIn(string template)
-    {
-        for (var i = 0; i < template.Length; i++)
-        {
-            if (template[i] != '{') continue;
-
-            var close = template.IndexOf('}', i + 1);
-            if (close < 0) break;
-
-            var name = template.Substring(i + 1, close - i - 1);
-            i = close;
-
-            if (name.Length == 0) continue;
-            if (!IsIdentifier(name)) continue;
-
-            yield return name;
-        }
-    }
-
-    private static bool IsIdentifier(string name)
-    {
-        foreach (var c in name)
-        {
-            if (!char.IsLetterOrDigit(c) && c != '_') return false;
-        }
-
-        return !char.IsDigit(name[0]);
-    }
+        // bobcat#971: {name:a}, {name:plural(is,are)} and {name?: by {name}} name an argument as {name} does
+        => StepTemplateSyntax.NamesIn(template);
 
     /// <summary>
     /// Which marker comment of the enclosing test this call runs under (issue #304) — the last

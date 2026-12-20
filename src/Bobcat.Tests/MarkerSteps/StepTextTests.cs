@@ -110,13 +110,83 @@ public class StepTextTests
 
             render("the total is {amount}", ("amount", 1234.5m)).ShouldBe("the total is 1234.5");
             render("at {at}", ("at", new DateTime(2026, 9, 17, 8, 0, 0, DateTimeKind.Utc)))
-                .ShouldBe("at 2026-09-17T08:00:00.0000000Z");
+                .ShouldBe("at 2026-09-17 08:00 UTC");
         }
         finally
         {
             Thread.CurrentThread.CurrentCulture = culture;
         }
     }
+
+    [Fact]
+    public void dates_and_times_read_as_a_reader_writes_them()
+    {
+        // bobcat#979: the review renders these from source the same way, so a reviewed spec reads as the run does
+        render("on {on}", ("on", new DateOnly(2026, 8, 1))).ShouldBe("on 2026-08-01");
+        render("at {at}", ("at", new DateTimeOffset(2026, 8, 1, 9, 0, 0, TimeSpan.Zero))).ShouldBe("at 2026-08-01 09:00 UTC");
+        render("at {at}", ("at", new DateTimeOffset(2026, 8, 1, 9, 30, 15, TimeSpan.FromHours(-5)))).ShouldBe("at 2026-08-01 09:30:15 -05:00");
+        render("at {at}", ("at", new DateTime(2026, 8, 1, 9, 0, 0))).ShouldBe("at 2026-08-01 09:00");
+        render("at {at}", ("at", new DateTime(2026, 8, 1, 9, 0, 0, 250))).ShouldBe("at 2026-08-01 09:00:00.25");
+        render("at {at}", ("at", new TimeOnly(14, 5))).ShouldBe("at 14:05");
+        render("after {span}", ("span", TimeSpan.FromDays(3))).ShouldBe("after 3 days");
+    }
+
+    [Fact]
+    public void a_template_agrees_with_how_many_its_argument_holds()
+    {
+        // bobcat#971: one event "is emitted", two "are emitted"
+        render("{events} {events:plural(is,are)} emitted", ("events", new object[] { typeof(int) })).ShouldBe("Int32 is emitted");
+        render("{events} {events:plural(is,are)} emitted", ("events", new object[] { typeof(int), typeof(string) }))
+            .ShouldBe("Int32, String are emitted");
+        render("{n} {n:plural(night,nights)}", ("n", 1)).ShouldBe("1 night");
+        render("{n} {n:plural(night,nights)}", ("n", 3)).ShouldBe("3 nights");
+        render("{events:count} received", ("events", new[] { 1, 2, 3 })).ShouldBe("3 received");
+        render("it ran {count:times}", ("count", 1)).ShouldBe("it ran once");
+        render("it ran {count:times}", ("count", 4)).ShouldBe("it ran 4 times");
+    }
+
+    [Fact]
+    public void a_template_reads_a_value_with_its_article()
+    {
+        render("there is {aggregate:a}", ("aggregate", typeof(Appointment))).ShouldBe("there is an Appointment");
+        render("there is {aggregate:a}", ("aggregate", typeof(Booking))).ShouldBe("there is a Booking");
+        render("there is {aggregate:a}", ("aggregate", typeof(UserAccount))).ShouldBe("there is a UserAccount");
+        render("{what:a} is due", ("what", "hourly charge")).ShouldBe("an hourly charge is due");
+    }
+
+    [Fact]
+    public void an_optional_clause_renders_only_when_its_argument_has_something_to_say()
+    {
+        const string template = "{message} is sent{destination?: to {destination}}";
+        render(template, ("message", typeof(Booking)), ("destination", null)).ShouldBe("Booking is sent");
+        render(template, ("message", typeof(Booking)), ("destination", "rabbitmq://queue/reminders"))
+            .ShouldBe("Booking is sent to rabbitmq://queue/reminders");
+
+        const string scheduled = "it is scheduled {delay?:{delay} later|now}";
+        render(scheduled, ("delay", null)).ShouldBe("it is scheduled now");
+        render(scheduled, ("delay", TimeSpan.Zero)).ShouldBe("it is scheduled now");
+        render(scheduled, ("delay", TimeSpan.FromDays(3))).ShouldBe("it is scheduled 3 days later");
+
+        render("it fails{everyAttempt?:, on every attempt}", ("everyAttempt", true)).ShouldBe("it fails, on every attempt");
+        render("it fails{everyAttempt?:, on every attempt}", ("everyAttempt", false)).ShouldBe("it fails");
+
+        // A clause naming no argument stands as written, as a placeholder does
+        render("it fails{missing?: badly}", ("other", 1)).ShouldBe("it fails{missing?: badly}");
+    }
+
+    [Fact]
+    public void the_values_of_an_optional_clause_are_marked_where_they_land()
+    {
+        var rendered = StepText.RenderWithValues("{message} is sent{destination?: to {destination}}",
+            [new StepArgument("message", typeof(Booking)), new StepArgument("destination", "queue")]);
+
+        rendered.Text.ShouldBe("Booking is sent to queue");
+        rendered.Values.Select(x => rendered.Text.Substring(x.Start, x.Length)).ShouldBe(["Booking", "queue"]);
+    }
+
+    private sealed class Appointment;
+    private sealed class Booking;
+    private sealed class UserAccount;
 
     [Fact]
     public void a_sequence_renders_as_what_is_in_it()

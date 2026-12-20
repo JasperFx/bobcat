@@ -96,7 +96,8 @@ public static class SpecReviewText
         {
             var table = new Table().Border(TableBorder.Rounded);
             foreach (var column in grid.Columns) table.AddColumn(Markup.Escape(column));
-            foreach (var row in grid.Rows) table.AddRow(row.Select(x => Markup.Escape(x)).ToArray());
+            // bobcat#979: a long values cell reads one member per line
+            foreach (var row in grid.Rows) table.AddRow(row.Select(x => Markup.Escape(ValueLines.Join(x, "\n"))).ToArray());
             console.Write(new Padder(table).Padding(pad.Length + 6, 0, 0, 0));
         }
 
@@ -220,7 +221,8 @@ public static class SpecReviewText
         sb.AppendLine();
     }
 
-    private static string cell(string value) => escape(value).Replace("|", "\\|");
+    // bobcat#979: a long values cell reads one member per line
+    private static string cell(string value) => string.Join("<br>", ValueLines.Of(value).Select(x => escape(x).Replace("|", "\\|")));
 
     private static string escape(string value)
         => value.Replace("\\", "\\\\").Replace("*", "\\*").Replace("_", "\\_").Replace("<", "&lt;").Replace(">", "&gt;").Replace("`", "\\`");

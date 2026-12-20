@@ -129,6 +129,12 @@ export function segmentsOf(step: SpecReviewStep): TextSegment[] {
   return segments
 }
 
+/** A grid cell's text with each expression the generator showed as written marked on its own (bobcat#979). */
+export function cellSegmentsOf(text: string, unreadable: string[] | undefined): TextSegment[] {
+  if (!unreadable?.length) return [{ text, value: true, unreadable: false }]
+  return splitUnreadable(text, unreadable)
+}
+
 // A value, with each expression the generator showed as written marked on its own, so the rest still reads as a value
 function splitUnreadable(value: string, unreadable: string[]): TextSegment[] {
   const parts: TextSegment[] = []

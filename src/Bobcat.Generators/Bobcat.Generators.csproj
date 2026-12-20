@@ -15,6 +15,13 @@
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);BOBCAT_GENERATOR</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- bobcat#971: one parser for a step template, so the review reads a template as the run time renders it -->
+    <Compile Include="..\Bobcat\MarkerSteps\StepTemplateSyntax.cs" Link="StepTemplateSyntax.cs" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers">

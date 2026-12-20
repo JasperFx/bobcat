@@ -198,11 +198,17 @@ public static class ImportedModelMapper
                 .Where(e => slice.EventTags.Any(x => sanitize(x.Key) == e && x.Value.Count > 0))
                 .Select(e => new EmittedEventTags(type(e), slice.EventTags.First(x => sanitize(x.Key) == e).Value.Distinct(StringComparer.Ordinal).ToList()))
                 .ToList(),
+            // bobcat#976: a read's event types are its declared narrowing, BoundaryReadDescriptor.EventTypes. Distinct by the
+            // read itself: the record compares EventTypes by reference
             Reads = slice.Reads
                 .Where(r => sanitize(r.Type).Length > 0 && r.Tag.Length > 0)
                 .Select(r => new BoundaryReadDescriptor(r.Kind == "Model" ? BoundaryReadKind.Model : BoundaryReadKind.Projection, type(sanitize(r.Type)), r.Tag,
-                    r.Member is { Length: > 0 } ? sanitize(Emlang.EmlangImport.PascalName(r.Member)) : null))
-                .Distinct()
+                    r.Member is { Length: > 0 } ? sanitize(Emlang.EmlangImport.PascalName(r.Member)) : null)
+                {
+                    EventTypes = r.EventTypes.Select(sanitize).Where(x => x.Length > 0).Distinct(StringComparer.Ordinal).Select(type).ToList()
+                })
+                .GroupBy(r => (r.Kind, r.Type, r.Tag, r.Member))
+                .Select(g => g.First())
                 .ToList(),
             UntaggedProjections = untagged.Select(type).ToList(),
             RejectionReasons = slice.RejectionReasons.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.Ordinal).ToList(),

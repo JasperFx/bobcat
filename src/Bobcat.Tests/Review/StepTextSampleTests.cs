@@ -26,6 +26,32 @@ public abstract class OrderVocabulary
 }
 #endregion
 
+#region step-text-forms
+/// <summary>bobcat#971: a template that agrees with its arguments, counts them, and leaves out a clause with nothing to say.</summary>
+public abstract class ReminderVocabulary
+{
+    // "ReminderSent is emitted", "ReminderSent, ReminderSent are emitted"
+    [StepText("{events} {events:plural(is,are)} emitted")]
+    public void ThenEvents(params object[] events) { }
+
+    // "there is an Appointment", "there is a Booking"
+    [StepText("there is {TAggregate:a}")]
+    public void ThenAggregate<TAggregate>() { }
+
+    // "Reminder is sent" with no destination, "Reminder is sent to rabbitmq://queue/reminders" with one
+    [StepText("{message} is sent{destination?: to {destination}}")]
+    public void ThenMessageSent(object message, string? destination = null) { }
+
+    // "Reminder is scheduled now", "Reminder is scheduled 3 days later"
+    [StepText("{message} is scheduled {delay?:{delay} later|now}")]
+    public void ThenMessageScheduled(object message, TimeSpan? delay = null) { }
+
+    // "the handler ran once", "the handler ran 3 times"
+    [StepText("the handler ran {count:times}")]
+    public void ThenHandled(int count) { }
+}
+#endregion
+
 public class StepTextSampleTests
 {
     [Fact]

@@ -293,7 +293,7 @@ public class SpecReviewTests
     }
 
     [Fact]
-    public void an_act_inside_an_assertion_comes_first_and_expectations_read_as_words()
+    public void an_act_inside_an_assertion_comes_first_and_a_long_expectation_moves_to_a_grid()
     {
         prose("GET /api/cart-items/{id}/the customer sees the items in the cart").ShouldBe(
             """
@@ -303,7 +303,9 @@ public class SpecReviewTests
                 | CartCreated | CartId: #theCart |
                 | ItemAdded | CartId: #theCart, ItemId: #theItem, ProductId: #theProduct, Price: 10, Description: "mug" |
               When (When) CartItems is read from "/api/cart-items/{id}"
-              Then (Then) the response matches CartItems(Id: #theCart, Items: [CartItem(ItemId: #theItem, ProductId: #theProduct, Description: "mug", Price: 10)], TotalPrice: 10)
+              Then (Then) the response matches CartItems
+                | expected | values |
+                | CartItems | Id: #theCart, Items: [CartItem(ItemId: #theItem, ProductId: #theProduct, Description: "mug", Price: 10)], TotalPrice: 10 |
             """);
     }
 
