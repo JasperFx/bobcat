@@ -44,7 +44,9 @@ public sealed class JUnitPlatformWorkerFactory : IWorkerFactory
 
     /// <summary>
     /// The worker program. Null uses <c>BOBCAT_JUNIT_WORKER_JAR</c> when set, else the jar this
-    /// assembly carries, built from <c>jvm/worker</c> in the Bobcat repository.
+    /// assembly carries, built from <c>jvm/worker</c> in the Bobcat repository. The NuGet package always
+    /// carries it; a Bobcat built where no JDK answered does not, and launching then fails naming what
+    /// is missing (<see cref="ResolveWorkerJar"/>).
     /// </summary>
     public string? WorkerJar { get; init; }
 
@@ -96,9 +98,10 @@ public sealed class JUnitPlatformWorkerFactory : IWorkerFactory
         if (jar is null)
         {
             throw new InvalidOperationException(
-                "This build of Bobcat.Supervisor does not carry the JUnit Platform worker. Build it with " +
-                "`./build.sh JvmWorker` (or `jvm/gradlew -p jvm :worker:jar`) and rebuild, or point " +
-                $"{WorkerJarVariable} or {nameof(WorkerJar)} at bobcat-junit-worker.jar.");
+                "This Bobcat.Supervisor does not carry the JUnit Platform worker (bobcat-junit-worker.jar): it was " +
+                "built where no JDK answered, so jvm/worker was skipped. Use the NuGet package, which always carries " +
+                $"it; or build Bobcat with JDK 17+ on the path (`./build.sh`); or point {WorkerJarVariable} or " +
+                $"{nameof(WorkerJar)} at a bobcat-junit-worker.jar.");
         }
 
         if (!File.Exists(jar)) throw new FileNotFoundException($"The JUnit Platform worker jar {jar} does not exist.", jar);

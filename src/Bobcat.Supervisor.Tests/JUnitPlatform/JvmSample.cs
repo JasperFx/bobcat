@@ -108,16 +108,20 @@ internal static class JvmSample
 }
 
 /// <summary>
-/// A fact that needs a JDK. Skipped, saying so, on a machine without one; never skipped on CI, where
-/// a missing JDK is the build's mistake and must not read as a pass (the <c>[PostgresFact]</c> rule).
+/// A fact that needs a JDK. The JVM part of Bobcat is optional, so without one it is skipped, saying so,
+/// unless <c>BOBCAT_REQUIRE_JVM=1</c>: the leg that builds the worker sets it, and there a missing JDK
+/// is a failure, never a pass (the <c>[PostgresFact]</c> rule).
 /// </summary>
 public sealed class JvmFactAttribute : FactAttribute
 {
+    public const string RequireVariable = "BOBCAT_REQUIRE_JVM";
+
     public JvmFactAttribute()
     {
-        if (!JvmSample.JavaAvailable && Environment.GetEnvironmentVariable("CI") is not ("true" or "1"))
+        if (!JvmSample.JavaAvailable && Environment.GetEnvironmentVariable(RequireVariable) != "1")
         {
-            Skip = "No JDK answers `java -version` (set JAVA_HOME): the JUnit Platform worker tests need one (bobcat#982)";
+            Skip = "No JDK answers `java -version` (set JAVA_HOME), so the JUnit Platform worker tests are skipped " +
+                   "(bobcat#982); BOBCAT_REQUIRE_JVM=1 makes that a failure";
         }
     }
 }

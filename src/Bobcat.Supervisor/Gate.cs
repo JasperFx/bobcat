@@ -133,6 +133,23 @@ public sealed class Gate
                 " — a project built without UseMicrosoftTestingPlatformRunner yields no supervisable host at that path");
         }
 
+        // A JVM unit needs the JUnit Platform worker, which a Bobcat built without a JDK does not carry
+        // (bobcat#982). Said here, by unit and by what is missing, before anything launches — never a
+        // unit that quietly runs nothing.
+        foreach (var unit in units.Where(u => u.Project.IsJvm))
+        {
+            if (factoryFor(unit) is not JUnitPlatformWorkerFactory junit) continue;
+
+            try
+            {
+                junit.ResolveWorkerJar();
+            }
+            catch (Exception e) when (e is InvalidOperationException or FileNotFoundException)
+            {
+                return finish(plan, [], preflight, budget, clock, $"JVM unit {unit.Name} cannot run: {e.Message}");
+            }
+        }
+
         // 3. The plan, printed before anything runs, so predicted can be set against actual after.
         log($"Gate: {units.Count} unit(s), {budget} worker(s) budgeted, frameworks {_declaration.Frameworks}" +
             ((_declaration.RunTagPrefix ?? progress?.Id) is { } prefix ? $", publishing under {prefix}/<unit>" : ""));
@@ -385,12 +402,29 @@ public sealed class Gate
         }
     }
 
+    // One factory per unit, built once: the gate checks a JVM unit's before anything runs, and the
+    // unit's supervisor then uses that same factory, so a LaunchingWith delegate is never called twice.
+    private readonly Dictionary<GateUnit, IWorkerFactory> _factories = new();
+
+    private IWorkerFactory factoryFor(GateUnit unit)
+    {
+        lock (_factories)
+        {
+            if (_factories.TryGetValue(unit, out var existing)) return existing;
+
+            var factory = (unit.Project.WorkerFactory ?? _declaration.WorkerFactory)?.Invoke(unit)
+                          ?? (unit.Project.JvmSuite is { } suite
+                              ? new JUnitPlatformWorkerFactory(suite)
+                              : new MtpWorkerFactory(unit.Executable));
+
+            _factories[unit] = factory;
+            return factory;
+        }
+    }
+
     private Supervisor supervisorFor(GateUnit unit, int workers, string? tag)
     {
-        var factory = (unit.Project.WorkerFactory ?? _declaration.WorkerFactory)?.Invoke(unit)
-                      ?? (unit.Project.JvmSuite is { } suite
-                          ? new JUnitPlatformWorkerFactory(suite)
-                          : new MtpWorkerFactory(unit.Executable));
+        var factory = factoryFor(unit);
 
         var supervisor = new Supervisor(factory)
         {

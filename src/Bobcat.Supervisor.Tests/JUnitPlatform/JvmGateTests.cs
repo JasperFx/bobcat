@@ -126,6 +126,35 @@ public class JvmGateTests
         // #endregion jvm-supervisor-host
     }
 
+    [Fact]
+    public async Task a_jvm_unit_with_no_worker_jar_aborts_the_gate_by_name_before_anything_runs()
+    {
+        // A Bobcat built without a JDK carries no worker; the gate must say so, never run nothing and pass.
+        var scratch = JvmSample.ScratchDirectory();
+        var classpath = Path.Combine(scratch, JvmTestSuite.ClasspathFileName);
+        await File.WriteAllTextAsync(classpath, "");
+        var missing = Path.Combine(scratch, "bobcat-junit-worker.jar");
+        var log = new List<string>();
+
+        var gate = new GateDeclaration
+        {
+            SkipBuild = true,
+            PublishToMonitor = false,
+            DurationsPath = null,
+            Log = line => { lock (log) log.Add(line); }
+        };
+        gate.Jvm(new JvmTestSuite("no-worker", classpath))
+            .LaunchingWith(unit => new JUnitPlatformWorkerFactory(unit.Project.JvmSuite!) { WorkerJar = missing });
+
+        var results = await gate.Run();
+
+        results.ExitCode.ShouldBe(2);
+        results.AbortReason.ShouldNotBeNull();
+        results.AbortReason.ShouldContain("no-worker.jvm");
+        results.AbortReason.ShouldContain(missing);
+        results.NotRun.ShouldHaveSingleItem();
+    }
+
     [JvmFact]
     public async Task the_gate_builds_and_runs_a_gradle_suite_and_publishes_it_under_its_unit_tag()
     {

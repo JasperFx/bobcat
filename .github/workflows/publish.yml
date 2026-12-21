@@ -47,12 +47,15 @@ jobs:
       BOBCAT_POSTGRES: "Host=localhost;Port=5445;Database=bobcat_test;Username=postgres;Password=postgres"
       # Same as tests.yml: spec hosts in the suite would otherwise probe for a viewer on 5525.
       BOBCAT_MONITOR: "0"
+      # The JVM part (jvm/, bobcat#982) is optional elsewhere; this leg builds the JUnit Platform worker
+      # and runs its tests, and a missing JDK fails the build instead of skipping them.
+      BOBCAT_REQUIRE_JVM: "1"
 
     steps:
       - uses: actions/checkout@v4
 
-      # The JUnit Platform worker (jvm/, bobcat#982) is built by Gradle and embedded in
-      # Bobcat.Supervisor, and its tests launch real JVMs.
+      # The JUnit Platform worker (jvm/, bobcat#982): built by Gradle and embedded in
+      # Bobcat.Supervisor, and its tests launch real JVMs. BOBCAT_REQUIRE_JVM in the job env makes it required.
       - name: Setup Java
         uses: actions/setup-java@v4
         with:

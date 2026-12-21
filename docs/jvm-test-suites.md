@@ -20,6 +20,17 @@ worker JVMs on the suite's test runtime classpath.
 The trade-off: whoever runs a supervised JVM suite needs the .NET SDK for the supervisor, as well as a
 JDK.
 
+**The JVM part is optional for everyone else.** The `Bobcat.Supervisor` NuGet package always carries
+the worker jar. Building Bobcat from source needs a JDK only for the JVM part:
+
+- **Without a JDK**, `./build.sh` warns and skips building the worker, and the JVM tests are skipped
+  with the reason.
+- **What it builds then does not carry the worker.** A gate with a JVM unit aborts with exit code 2
+  before anything runs, naming the unit and the missing `bobcat-junit-worker.jar`. A bare supervisor's
+  launch throws the same message. Neither ever runs nothing and passes.
+- **`BOBCAT_REQUIRE_JVM=1`** turns both skips into failures. The `tests` and `publish` workflows set it,
+  so CI always builds the worker and runs its tests.
+
 ## How it works
 
 `JUnitPlatformWorkerFactory` launches **`bobcat-junit-worker.jar`**, a small Kotlin program that
@@ -75,6 +86,8 @@ factory's environment. `junit-platform.properties` on the classpath is read as u
   correlates it with the node.
 - The gate runs each JVM suite's build after the .NET build, whether that is the default build or a
   custom `Build`. Then it checks that every classpath file exists, the way it checks for a .NET host.
+- Before anything launches, the gate checks each JVM unit's worker jar. A Bobcat built without a JDK
+  carries none, so the gate aborts with exit code 2, naming the unit and what is missing.
 - A JVM unit runs under a `JUnitPlatformWorkerFactory` by default. `LaunchingWith` replaces it, to
   hand each lane its database or add a kill hook.
 - Lane databases: `LaneDatabases` provisions them as it does for .NET. A JVM suite reads a JDBC URL
