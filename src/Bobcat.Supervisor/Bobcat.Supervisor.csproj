@@ -7,8 +7,9 @@
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>
-      Runs Microsoft.Testing.Platform test hosts as worker processes and layers Bobcat's retry,
-      isolation and abort policy on top — the out-of-process half of the resilient test runner.
+      Runs Microsoft.Testing.Platform test hosts, and JUnit Platform suites on the JVM, as worker
+      processes and layers Bobcat's retry, isolation and abort policy on top — the out-of-process half
+      of the resilient test runner.
     </Description>
   </PropertyGroup>
 
@@ -20,6 +21,19 @@
       tUnit workers as readily as Bobcat's own.
     -->
     <ProjectReference Include="..\Bobcat\Bobcat.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      JUnit Platform suites (bobcat#982). The init script is always embedded; the worker jar is built
+      by Gradle from jvm/worker (`./build.sh JvmWorker`, which Compile and Pack run) and embedded when
+      it is there. A build without it still works for .NET suites, and JUnitPlatformWorkerFactory says
+      how to get the jar when it is asked for one; the Pack target refuses to pack without it.
+    -->
+    <EmbeddedResource Include="JUnitPlatform\bobcat-test-classpath.init.gradle" LogicalName="bobcat-test-classpath.init.gradle" />
+    <EmbeddedResource Include="..\..\jvm\worker\build\libs\bobcat-junit-worker.jar"
+                      Condition="Exists('..\..\jvm\worker\build\libs\bobcat-junit-worker.jar')"
+                      LogicalName="bobcat-junit-worker.jar" />
   </ItemGroup>
 
   <ItemGroup>

@@ -33,7 +33,7 @@ partial class Build : NukeBuild
         .Executes(() => DotNetRestore(s => s.SetProjectFile(Solution)));
 
     Target Compile => _ => _
-        .DependsOn(Restore)
+        .DependsOn(Restore, JvmWorker)
         .Executes(() => DotNetBuild(s => s
             .SetProjectFile(Solution)
             .SetConfiguration(Configuration)
@@ -131,6 +131,10 @@ partial class Build : NukeBuild
         .After(Test)
         .Executes(() =>
         {
+            // Bobcat.Supervisor embeds the JUnit Platform worker only when the jar is there
+            // (bobcat#982); a package without it could not run a JVM suite.
+            Assert.FileExists(JvmWorkerJar, "Bobcat.Supervisor must not be packed without the JUnit Platform worker");
+
             DotNetPack(s => s
                 .SetProject(Solution)
                 .SetConfiguration(Configuration)

@@ -89,6 +89,27 @@ The rules:
   the built host when a project needs lane connection strings or a kill hook.
 - **A track nobody declared is an error** when units are resolved, not a unit that waits forever.
 
+## JVM units
+
+A JUnit Platform suite on the JVM is a unit too
+([bobcat#982](https://github.com/JasperFx/bobcat/issues/982)), so one gate can run .NET and JVM suites
+under one worker budget.
+
+- **Declare it** with `gate.Gradle(root, project, workers)` for a project of a Gradle build, or
+  `gate.Jvm(suite, workers)` for any `JvmTestSuite`. Its framework is `jvm`, so the unit is
+  `core.jvm`, and `.Targeting("jvm25")` names the JDK instead.
+- **Build.** The gate runs the suite's own build after the .NET build. For Gradle that is
+  `gradlew -q -I <Bobcat's init script> :core:bobcatTestClasspath`, which compiles the tests and writes
+  the test classpath with no change to the build. Then the gate checks the classpath file exists,
+  as it checks a .NET host.
+- **Run.** The unit runs under a `JUnitPlatformWorkerFactory`, one worker JVM per lane. `LaunchingWith`
+  hands each lane its database by environment variable, exactly as for a .NET unit.
+- **Tracks, the budget, the plan's order, the duration record, the run tag and the report** are the
+  same as for any unit.
+
+[Supervising JVM Test Suites](jvm-test-suites.md) has the whole story: the worker, the
+`@Tag("retry-N")` retry marker, what a test is to the supervisor, and what a fresh JVM costs.
+
 ## What `Run()` does, in order
 
 1. **Preflight every track a unit names**, before anything is built or launched. A failed check is
@@ -96,7 +117,8 @@ The rules:
    `Track.Listening` is the cheapest honest "is the container up"; add a `Check` for anything more
    (a schema, a queue, a compose project name). The gate never starts, stops or resets a container
    on its own; a track's `Heal` (below) is the one place it does, and only as the build told it to.
-2. **Build once**, then every host runs as built. With a `Solution` that is one
+2. **Build once**, then every host runs as built. A JVM unit's build runs after the .NET build
+   (see [JVM units](#jvm-units)). With a `Solution` that is one
    `dotnet build <Solution> -c <Configuration>` with **no `-f`**, so every project builds its own
    `TargetFrameworks` -- a netstandard2.0 source generator or a net9.0-only library beside the test
    projects builds as it always does ([bobcat#774](https://github.com/JasperFx/bobcat/issues/774);

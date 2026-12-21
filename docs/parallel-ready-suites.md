@@ -51,6 +51,10 @@ host, Bobcat or not:
 
 `hostPath` is the suite's test host executable, and `exitCode` is what the program's `Main` returns.
 
+**A JVM suite** (JUnit Platform: Jupiter, or Kotest's engine) runs under the same supervisor through a
+`JUnitPlatformWorkerFactory`, with the same lanes, retries, ledger and reports. See
+[Supervising JVM Test Suites](jvm-test-suites.md).
+
 **Across every project of a repository**, a `GateDeclaration` runs one supervisor per
 `(project, framework)` unit under resource tracks and one worker budget, builds once, and exits with
 the worst unit's code -- the local commit-and-push gate. See [Local Commit-and-Push Gates](local-gates.md).

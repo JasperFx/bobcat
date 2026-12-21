@@ -294,5 +294,13 @@ public interface IWorkerFactory
     /// <summary>A short name for the worker, used in reporting.</summary>
     string Description { get; }
 
+    /// <summary>
+    /// How this front-end's tests group into the partitions that must stay in one process, when
+    /// <see cref="WorkPlan.ClassOf"/>'s reading of the display name is wrong for it. Null, the
+    /// default, keeps <see cref="WorkPlan.ClassOf"/>; a supervisor's own
+    /// <see cref="Supervisor.PartitionKey"/> wins over either (bobcat#982).
+    /// </summary>
+    Func<WorkerTest, string>? PartitionKey => null;
+
     Task<IWorkerClient> Launch(WorkerLaunchContext context, CancellationToken ct = default);
 }

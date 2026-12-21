@@ -27,6 +27,11 @@
     `src/Directory.Build.props` by path — not copied, unlike `src/icon.png`). It replaced
     `PackageLicenseExpression` (NuGet refuses both, NU5033), so nuget.org shows a license *file*.
 
+**The JVM part is optional (bobcat#982).** `jvm/` (the JUnit Platform worker, Gradle) is built by the
+`JvmWorker` target only when a JDK answers `java -version`. Without one, `Bobcat.Supervisor` is built
+without the embedded jar and the `[JvmFact]` tests skip. `BOBCAT_REQUIRE_JVM=1` makes a missing JDK a
+failure; `tests.yml` and `publish.yml` set it, and `Pack` always requires the jar.
+
 **Version pin that matters:** `Microsoft.Testing.Platform` is held at **2.5.1** because that is
 what `xunit.v3` 4.0.2 builds against (its runner package is `xunit.v3.core.mtp-v2`), and
 `TUnit.Engine` 1.74.0 wants the same. It was 1.9.1 under `xunit.v3` 3.2.2 (`xunit.v3.core.mtp-v1`)

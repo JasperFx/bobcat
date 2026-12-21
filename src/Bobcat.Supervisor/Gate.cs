@@ -119,11 +119,35 @@ public sealed class Gate
         if (!_declaration.SkipBuild) progress?.Done(BuildStepId);
 
         var missing = units.Where(u => !File.Exists(u.Executable)).ToArray();
+        if (missing.FirstOrDefault(u => u.Project.IsJvm) is { } jvm)
+        {
+            return finish(plan, [], preflight, budget, clock,
+                $"no test classpath at {jvm.Executable} ({jvm.Name}) — the JVM suite's build did not write it" +
+                (jvm.Project.JvmSuite!.Build is { } command ? $"; its build is {command}" : "; it has no build command, so write it before the gate runs"));
+        }
+
         if (missing.Length > 0)
         {
             return finish(plan, [], preflight, budget, clock,
                 "no test host at " + string.Join("; ", missing.Select(u => $"{u.Executable} ({u.Name})")) +
                 " — a project built without UseMicrosoftTestingPlatformRunner yields no supervisable host at that path");
+        }
+
+        // A JVM unit needs the JUnit Platform worker, which a Bobcat built without a JDK does not carry
+        // (bobcat#982). Said here, by unit and by what is missing, before anything launches — never a
+        // unit that quietly runs nothing.
+        foreach (var unit in units.Where(u => u.Project.IsJvm))
+        {
+            if (factoryFor(unit) is not JUnitPlatformWorkerFactory junit) continue;
+
+            try
+            {
+                junit.ResolveWorkerJar();
+            }
+            catch (Exception e) when (e is InvalidOperationException or FileNotFoundException)
+            {
+                return finish(plan, [], preflight, budget, clock, $"JVM unit {unit.Name} cannot run: {e.Message}");
+            }
         }
 
         // 3. The plan, printed before anything runs, so predicted can be set against actual after.
@@ -235,12 +259,22 @@ public sealed class Gate
         if (_declaration.Build is { } custom)
         {
             await custom(request, ct);
-            return;
+        }
+        else
+        {
+            foreach (var step in DefaultBuildSteps(request.Solution, units))
+            {
+                await dotnetBuild(step, ct);
+            }
         }
 
-        foreach (var step in DefaultBuildSteps(request.Solution, units))
+        // The JVM suites build with their own tool, after the .NET build and whoever ran it
+        // (bobcat#982). One run per distinct command: two units of one suite never build it twice.
+        foreach (var suite in units.Select(u => u.Project.JvmSuite).OfType<JvmTestSuite>()
+                     .Where(s => s.Build is not null)
+                     .DistinctBy(s => s.Build))
         {
-            await dotnetBuild(step, ct);
+            await suite.RunBuild(log, ct);
         }
     }
 
@@ -267,6 +301,7 @@ public sealed class Gate
         if (solution is not null) return [new GateBuildStep(solution, null)];
 
         return units
+            .Where(u => !u.Project.IsJvm)
             .Select(u => new GateBuildStep(u.Project.Path, u.Framework))
             .Distinct()
             .ToArray();
@@ -367,10 +402,29 @@ public sealed class Gate
         }
     }
 
+    // One factory per unit, built once: the gate checks a JVM unit's before anything runs, and the
+    // unit's supervisor then uses that same factory, so a LaunchingWith delegate is never called twice.
+    private readonly Dictionary<GateUnit, IWorkerFactory> _factories = new();
+
+    private IWorkerFactory factoryFor(GateUnit unit)
+    {
+        lock (_factories)
+        {
+            if (_factories.TryGetValue(unit, out var existing)) return existing;
+
+            var factory = (unit.Project.WorkerFactory ?? _declaration.WorkerFactory)?.Invoke(unit)
+                          ?? (unit.Project.JvmSuite is { } suite
+                              ? new JUnitPlatformWorkerFactory(suite)
+                              : new MtpWorkerFactory(unit.Executable));
+
+            _factories[unit] = factory;
+            return factory;
+        }
+    }
+
     private Supervisor supervisorFor(GateUnit unit, int workers, string? tag)
     {
-        var factory = (unit.Project.WorkerFactory ?? _declaration.WorkerFactory)?.Invoke(unit)
-                      ?? new MtpWorkerFactory(unit.Executable);
+        var factory = factoryFor(unit);
 
         var supervisor = new Supervisor(factory)
         {

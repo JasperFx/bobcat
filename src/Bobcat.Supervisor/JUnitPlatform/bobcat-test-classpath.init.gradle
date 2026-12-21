@@ -1,0 +1,33 @@
+// Written by Bobcat.Supervisor (bobcat#982) and passed to Gradle with -I, so a suite needs no build
+// change for the supervisor to run it. For every project with a `test` source set it adds one task,
+// bobcatTestClasspath, that compiles the tests and writes two files under build/bobcat:
+//
+//   test-classpath.txt  the test runtime classpath, one entry a line: what the worker JVM runs on
+//   test-roots.txt      the test classes directories: where the worker discovers tests
+//
+// Both are file collections captured at configuration time, so the task is configuration-cache safe.
+allprojects {
+    pluginManager.withPlugin('java') {
+        def testSet = sourceSets.findByName('test')
+        if (testSet == null) return
+
+        def runtime = testSet.runtimeClasspath
+        def roots = testSet.output.classesDirs
+        def classpathFile = layout.buildDirectory.file('bobcat/test-classpath.txt')
+        def rootsFile = layout.buildDirectory.file('bobcat/test-roots.txt')
+
+        tasks.register('bobcatTestClasspath') {
+            group = 'verification'
+            description = 'Compiles the tests and writes their runtime classpath for Bobcat\'s supervisor.'
+            dependsOn(testSet.classesTaskName)
+            inputs.files(runtime)
+            outputs.files(classpathFile, rootsFile)
+            doLast {
+                def cp = classpathFile.get().asFile
+                cp.parentFile.mkdirs()
+                cp.text = runtime.files.collect { it.absolutePath }.join('\n') + '\n'
+                rootsFile.get().asFile.text = roots.files.collect { it.absolutePath }.join('\n') + '\n'
+            }
+        }
+    }
+}
