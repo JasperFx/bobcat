@@ -753,14 +753,32 @@ public sealed class MtpWorkerFactory : IWorkerFactory
     // Internal for the layering test — four layers, most specific wins: the context's run-scoped
     // baseline, the factory's shared environment, the worker's connection strings, then the lane's.
     internal IReadOnlyDictionary<string, string>? environmentFor(WorkerLaunchContext context)
+        => WorkerEnvironment.Layer(context, _environment, ConnectionStrings, EnvironmentFor);
+}
+
+/// <summary>
+/// The environment a worker is launched with, whatever the front-end: one rule for the MTP and the
+/// JUnit Platform factories, so a lane's database reaches a JVM worker exactly as it reaches a .NET one.
+/// </summary>
+internal static class WorkerEnvironment
+{
+    /// <summary>
+    /// Four layers, most specific wins: the context's run-scoped baseline, the factory's shared
+    /// environment, the worker's connection strings, then the lane's own.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string>? Layer(
+        WorkerLaunchContext context,
+        IReadOnlyDictionary<string, string>? shared,
+        WorkerConnectionStrings? connectionStrings,
+        Func<WorkerLaunchContext, IReadOnlyDictionary<string, string>>? environmentFor)
     {
-        var connectionStrings = ConnectionStrings?.EnvironmentFor(context);
-        var perWorker = EnvironmentFor?.Invoke(context);
-        if (context.Environment is null && perWorker is null && connectionStrings is null) return _environment;
-        if (context.Environment is null && _environment is null && connectionStrings is null) return perWorker;
+        var strings = connectionStrings?.EnvironmentFor(context);
+        var perWorker = environmentFor?.Invoke(context);
+        if (context.Environment is null && perWorker is null && strings is null) return shared;
+        if (context.Environment is null && shared is null && strings is null) return perWorker;
 
         var merged = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var layer in new[] { context.Environment, _environment, connectionStrings, perWorker })
+        foreach (var layer in new[] { context.Environment, shared, strings, perWorker })
         {
             if (layer is null) continue;
             foreach (var pair in layer) merged[pair.Key] = pair.Value;

@@ -144,10 +144,18 @@ public sealed class Supervisor
     public int MaxParallelWorkers { get; set; } = 1;
 
     /// <summary>
-    /// Overrides how tests are grouped into units that must stay in one process. Defaults to
-    /// <see cref="WorkPlan.ClassOf"/>.
+    /// Overrides how tests are grouped into units that must stay in one process. Defaults to the
+    /// factory's own <see cref="IWorkerFactory.PartitionKey"/>, else <see cref="WorkPlan.ClassOf"/>.
     /// </summary>
     public Func<WorkerTest, string>? PartitionKey { get; set; }
+
+    /// <summary>
+    /// The grouping in force: <see cref="PartitionKey"/>, else the factory's, else null for
+    /// <see cref="WorkPlan.ClassOf"/>. A front-end whose display names do not end in
+    /// <c>Class.method</c> says how its tests group (a JUnit <c>@Nested</c> class stays with the class
+    /// it is nested in, bobcat#982), and a suite's own key still wins.
+    /// </summary>
+    private Func<WorkerTest, string>? partitionKey => PartitionKey ?? _factory.PartitionKey;
 
     /// <summary>
     /// The order the class partitions run in (bobcat#578). <see cref="RunOrder.Declared"/> by default:
@@ -908,7 +916,7 @@ public sealed class Supervisor
             if (Shard is { } shard && tests.Count > 0)
             {
                 var ledgerKeys = LedgerKeys.For(tests.Select(t => (t.Uid, t.DisplayName)).ToList());
-                var classOf = PartitionKey ?? WorkPlan.ClassOf;
+                var classOf = partitionKey ?? WorkPlan.ClassOf;
                 var leg = WorkPlan.Shard(tests, shard,
                     test => isIsolated(test.Traits) ? "isolated: " + ledgerKeys[test.Uid] : classOf(test),
                     KnownTestDurations);
@@ -1226,13 +1234,13 @@ public sealed class Supervisor
         }
         else if (batched.Count > 0)
         {
-            var plan = WorkPlan.Build(batched, MaxParallelWorkers, PartitionKey, KnownTestDurations, Order, _seed ?? 0);
+            var plan = WorkPlan.Build(batched, MaxParallelWorkers, partitionKey, KnownTestDurations, Order, _seed ?? 0);
             _lanesPlanned = Math.Max(_lanesPlanned, plan.Count);
             _lanePlan = plan;
 
             if (Order == RunOrder.Random)
             {
-                var key = PartitionKey ?? WorkPlan.ClassOf;
+                var key = partitionKey ?? WorkPlan.ClassOf;
                 lock (_gate)
                 {
                     foreach (var test in batched) _partitionOfTest[test.Uid] = key(test);
@@ -1335,7 +1343,7 @@ public sealed class Supervisor
         Dictionary<string, List<SupervisorAttempt>> attempts,
         CancellationToken ct)
     {
-        var queue = WorkPlan.Queue(batched, PartitionKey, KnownTestDurations, Order, _seed ?? 0);
+        var queue = WorkPlan.Queue(batched, partitionKey, KnownTestDurations, Order, _seed ?? 0);
         var laneCount = Math.Max(1, Math.Min(MaxParallelWorkers, queue.Count));
         _lanesPlanned = Math.Max(_lanesPlanned, laneCount);
 

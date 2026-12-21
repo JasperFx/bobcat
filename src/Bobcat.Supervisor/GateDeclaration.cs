@@ -152,6 +152,38 @@ public sealed class GateDeclaration
     }
 
     /// <summary>
+    /// Declare a JVM test suite (bobcat#982): its units run under a <see cref="JUnitPlatformWorkerFactory"/>
+    /// unless the project says otherwise with <see cref="GateProject.LaunchingWith"/>. Its framework is
+    /// <c>jvm</c> unless <see cref="GateProject.Targeting"/> names another (<c>jvm25</c>), and the
+    /// gate's build runs <see cref="JvmTestSuite.Build"/> after the .NET build.
+    /// </summary>
+    public GateProject Jvm(JvmTestSuite suite, int workers = 1)
+    {
+        var project = new GateProject(suite, workers);
+
+        if (_projects.Any(p => p.Name.Equals(project.Name, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException($"Project '{project.Name}' is declared twice.", nameof(suite));
+
+        _projects.Add(project);
+        return project;
+    }
+
+    /// <summary>
+    /// Declare a project of a Gradle build as a JVM suite: <see cref="JvmTestSuite.Gradle"/>, which
+    /// writes the test classpath through Bobcat's init script with no change to the build.
+    /// </summary>
+    /// <param name="rootDirectory">The directory holding <c>gradlew</c>.</param>
+    /// <param name="project">The project's Gradle path: <c>:</c> for the root project, <c>:core</c> for a subproject.</param>
+    /// <param name="workers">The lanes its supervisor runs.</param>
+    /// <param name="configure">Shapes the suite before it is declared: JVM arguments, system properties, the JDK.</param>
+    public GateProject Gradle(string rootDirectory, string project = ":", int workers = 1, Action<JvmTestSuite>? configure = null)
+    {
+        var suite = JvmTestSuite.Gradle(rootDirectory, project);
+        configure?.Invoke(suite);
+        return Jvm(suite, workers);
+    }
+
+    /// <summary>
     /// The units this declaration runs, in declaration order — one per selected framework per
     /// project. Resolving them reads each project file for its frameworks and binds track names,
     /// so a track nobody declared is an error here rather than a unit that waits forever.
@@ -185,7 +217,7 @@ public sealed class GateDeclaration
             foreach (var framework in Frameworks.Select(declared))
             {
                 units.Add(new GateUnit(project, framework, held, project.Workers,
-                    GateUnit.ExecutableFor(project, Configuration, framework)));
+                    project.JvmSuite?.ClasspathFile ?? GateUnit.ExecutableFor(project, Configuration, framework)));
             }
         }
 
@@ -205,6 +237,21 @@ public sealed class GateProject
 {
     private readonly List<string> _tracks = [];
     private IReadOnlyList<string>? _frameworks;
+
+    internal GateProject(JvmTestSuite suite, int workers)
+    {
+        if (workers < 1) throw new ArgumentOutOfRangeException(nameof(workers), "A project runs on at least one worker.");
+
+        JvmSuite = suite;
+        Directory = suite.WorkingDirectory ?? System.IO.Path.GetDirectoryName(suite.ClasspathFile)!;
+        Path = Directory;
+        Name = suite.Name;
+        Workers = workers;
+        _frameworks = [JvmFramework];
+    }
+
+    /// <summary>The framework a JVM suite's units run on unless <see cref="Targeting"/> names another.</summary>
+    public const string JvmFramework = "jvm";
 
     internal GateProject(string path, int workers)
     {
@@ -226,8 +273,14 @@ public sealed class GateProject
         Workers = workers;
     }
 
-    /// <summary>The project file, as a full path.</summary>
+    /// <summary>The project file, as a full path; a JVM suite's directory.</summary>
     public string Path { get; }
+
+    /// <summary>The JVM suite this project is, or null for a .NET test project (bobcat#982).</summary>
+    public JvmTestSuite? JvmSuite { get; }
+
+    /// <summary>True for a JVM suite, whose units run under a <see cref="JUnitPlatformWorkerFactory"/>.</summary>
+    public bool IsJvm => JvmSuite is not null;
 
     /// <summary>The project's name: its file name without the extension, which is also the host's.</summary>
     public string Name { get; }
@@ -247,7 +300,10 @@ public sealed class GateProject
     /// </summary>
     public IReadOnlyList<string> DeclaredFrameworks => _frameworks ??= TargetFrameworks.Declared(Path);
 
-    /// <summary>This project's worker factory, when the default <see cref="MtpWorkerFactory"/> over the host will not do.</summary>
+    /// <summary>
+    /// This project's worker factory, when the default will not do: an <see cref="MtpWorkerFactory"/>
+    /// over the host, or a <see cref="JUnitPlatformWorkerFactory"/> over a JVM suite.
+    /// </summary>
     public Func<GateUnit, IWorkerFactory>? WorkerFactory { get; set; }
 
     /// <summary>This project's supervisor configuration. See <see cref="Supervise"/>.</summary>
@@ -312,6 +368,12 @@ public sealed record GateUnit(
 
     /// <summary>The run tag this unit publishes under for <paramref name="prefix"/>, or null for none.</summary>
     public string? RunTagUnder(string? prefix) => prefix is null ? null : $"{prefix}/{Name}";
+
+    /// <summary>
+    /// What the unit runs: the test host for a .NET project, the test classpath file for a JVM suite
+    /// (bobcat#982). The gate checks it exists after the build.
+    /// </summary>
+    public string Executable { get; init; } = Executable;
 
     /// <summary>
     /// Where the SDK puts the host: <c>{project dir}/bin/{configuration}/{framework}/{project}</c>,

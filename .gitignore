@@ -377,3 +377,8 @@ samples/**/*.db-shm
 # not land in an MIT repository.
 src/Bobcat.EventModel.FrontEnd/
 src/Bobcat.Monitor.FrontEnd/
+
+# The JVM worker's Gradle build (bobcat#982)
+jvm/.gradle/
+jvm/**/build/
+jvm/.kotlin/

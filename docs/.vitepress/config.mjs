@@ -72,6 +72,7 @@ export default defineConfig({
         items: [
           { text: 'Parallel-Ready Suites', link: '/parallel-ready-suites' },
           { text: 'Local Commit-and-Push Gates', link: '/local-gates' },
+          { text: 'Supervising JVM Test Suites', link: '/jvm-test-suites' },
           { text: 'What a Run Publishes', link: '/monitor-design' },
           { text: 'Warm Runs for Projected Suites', link: '/warm-projected-runs' }
         ]

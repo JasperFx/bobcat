@@ -119,6 +119,13 @@ public sealed class Gate
         if (!_declaration.SkipBuild) progress?.Done(BuildStepId);
 
         var missing = units.Where(u => !File.Exists(u.Executable)).ToArray();
+        if (missing.FirstOrDefault(u => u.Project.IsJvm) is { } jvm)
+        {
+            return finish(plan, [], preflight, budget, clock,
+                $"no test classpath at {jvm.Executable} ({jvm.Name}) — the JVM suite's build did not write it" +
+                (jvm.Project.JvmSuite!.Build is { } command ? $"; its build is {command}" : "; it has no build command, so write it before the gate runs"));
+        }
+
         if (missing.Length > 0)
         {
             return finish(plan, [], preflight, budget, clock,
@@ -235,12 +242,22 @@ public sealed class Gate
         if (_declaration.Build is { } custom)
         {
             await custom(request, ct);
-            return;
+        }
+        else
+        {
+            foreach (var step in DefaultBuildSteps(request.Solution, units))
+            {
+                await dotnetBuild(step, ct);
+            }
         }
 
-        foreach (var step in DefaultBuildSteps(request.Solution, units))
+        // The JVM suites build with their own tool, after the .NET build and whoever ran it
+        // (bobcat#982). One run per distinct command: two units of one suite never build it twice.
+        foreach (var suite in units.Select(u => u.Project.JvmSuite).OfType<JvmTestSuite>()
+                     .Where(s => s.Build is not null)
+                     .DistinctBy(s => s.Build))
         {
-            await dotnetBuild(step, ct);
+            await suite.RunBuild(log, ct);
         }
     }
 
@@ -267,6 +284,7 @@ public sealed class Gate
         if (solution is not null) return [new GateBuildStep(solution, null)];
 
         return units
+            .Where(u => !u.Project.IsJvm)
             .Select(u => new GateBuildStep(u.Project.Path, u.Framework))
             .Distinct()
             .ToArray();
@@ -370,7 +388,9 @@ public sealed class Gate
     private Supervisor supervisorFor(GateUnit unit, int workers, string? tag)
     {
         var factory = (unit.Project.WorkerFactory ?? _declaration.WorkerFactory)?.Invoke(unit)
-                      ?? new MtpWorkerFactory(unit.Executable);
+                      ?? (unit.Project.JvmSuite is { } suite
+                          ? new JUnitPlatformWorkerFactory(suite)
+                          : new MtpWorkerFactory(unit.Executable));
 
         var supervisor = new Supervisor(factory)
         {
