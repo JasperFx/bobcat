@@ -15,6 +15,9 @@ The code on this page is the compiled sample pair in the Bobcat repository,
 and [`src/Bobcat.Aspire.Samples`](https://github.com/JasperFx/bobcat/tree/main/src/Bobcat.Aspire.Samples),
 built against Aspire 13.6 and xUnit v3.
 
+For the application's side of Aspire (the AppHost, service defaults, startup and schema, the dashboard and
+CritterWatch), see the tutorial [The Critter Stack on .NET Aspire](https://jasperfx.net/tutorials/aspire/) on jasperfx.net.
+
 ## Step 1 -- an AppHost that owns the infrastructure
 
 An AppHost is a small executable project on the Aspire SDK. It plays the part `docker-compose.yml`
