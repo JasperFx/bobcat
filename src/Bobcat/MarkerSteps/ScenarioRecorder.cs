@@ -220,6 +220,26 @@ public static class ScenarioRecorder
     }
 
     /// <summary>
+    /// Run <paramref name="action"/> with a recording that is nobody's scenario (bobcat#983): what it records is
+    /// published and rendered nowhere, and is there for the caller to read. The scenario in progress is current
+    /// again afterwards.
+    /// </summary>
+    internal static T Probe<T>(Func<Recording, T> action)
+    {
+        var scenario = _current.Value;
+        var probe = new Recording("", "", null, Guid.Empty);
+        _current.Value = probe;
+        try
+        {
+            using (ScenarioReports.Open(probe)) return action(probe);
+        }
+        finally
+        {
+            _current.Value = scenario;
+        }
+    }
+
+    /// <summary>
     /// The keyword a <see cref="Note"/> is recorded under. Not a step keyword: a note is never
     /// promoted to <c>And</c>, never closes the block it sits in, and renders with no verdict.
     /// </summary>

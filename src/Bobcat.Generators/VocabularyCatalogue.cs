@@ -189,6 +189,11 @@ internal static class VocabularyCatalogue
         foreach (var assembly in StepCallCandidates.AssembliesThatCouldDeclareSteps(compilation))
         {
             ct.ThrowIfCancellationRequested();
+
+            // Bobcat's own API (AnyHistory, bobcat#983) says how it reads for the review, but it is in every
+            // project alike: not a vocabulary somebody chose, and it would open every listing
+            if (assembly.Name == "Bobcat") continue;
+
             foreach (var method in methodsIn(assembly.GlobalNamespace))
             {
                 // By name first, so that attributes are only decoded for a method that could be a helper
