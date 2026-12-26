@@ -146,6 +146,10 @@ fail every warm retry with the first attempt's leftovers, and a worker process h
 Add `[Trait("RetryWarm", "true")]` to retry in the same process instead, for a test you know leaves
 nothing behind.
 
+Measure before you add the trait. [`bobcat soak`](../bobcat-tool.md#soak) runs a specification a
+hundred times or more with retries off and says how often it fails and with what, in a line you can paste above the
+trait. The same soak after a fix is how you know the trait can go.
+
 Watch the pass-on-retry number, not the pass number. A retry budget will mask a rising failure
 count if nobody is looking at it.
 

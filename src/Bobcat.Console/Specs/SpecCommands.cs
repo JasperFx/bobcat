@@ -6,7 +6,8 @@ using Spectre.Console;
 namespace Bobcat.Console.Specs;
 
 /// <summary>
-/// The flags <c>run</c>, <c>preview</c>, <c>pick</c> and <c>watch</c> share.
+/// Which spec project, how it is built, and which of its specifications: the flags every command
+/// over a spec project takes.
 /// </summary>
 /// <remarks>
 /// <b>No short flag means two things (bobcat#785).</b> JasperFx gives every flag its first letter as
@@ -15,7 +16,7 @@ namespace Bobcat.Console.Specs;
 /// long-only (<c>FlagAlias(name, longAliasOnly: true)</c>); a short alias stays only where it is
 /// unique within its command. <c>Bobcat.Console.Tests</c> fails on a new collision.
 /// </remarks>
-public class SpecInput
+public class SpecTargetInput
 {
     [Description("The spec project: a .csproj, or a directory holding one. Found from the current directory when omitted")]
     public string Project { get; set; } = "";
@@ -60,6 +61,27 @@ public class SpecInput
     [Description("Use the last build as it is")]
     public bool NoBuildFlag { get; set; }
 
+    internal Task<SpecProject> ProjectAsync()
+        => SpecProject.ResolveAsync(Project.Length == 0 ? null : Project, FrameworkFlag, ConfigurationFlag);
+
+    /// <summary>
+    /// With <c>--json</c>, standard output is the JSON and nothing else, so an agent can pipe it
+    /// straight into a parser: every other line the tool writes goes to standard error.
+    /// </summary>
+    protected static void routeConsoleToStandardError()
+    {
+        AnsiConsole.Console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Out = new AnsiConsoleOutput(System.Console.Error)
+        });
+    }
+}
+
+/// <summary>
+/// The flags <c>run</c>, <c>preview</c>, <c>pick</c> and <c>watch</c> share.
+/// </summary>
+public class SpecInput : SpecTargetInput
+{
     [Description("Write the run's JSON results file (and its schema) into this directory -- BOBCAT_RESULTS for the host")]
     [FlagAlias("results", true)]
     public string? ResultsFlag { get; set; }
@@ -82,22 +104,11 @@ public class SpecInput
         HtmlFlag is { Length: > 0 } html ? Path.GetFullPath(html) : null,
         DocsFlag is { Length: > 0 } docs ? Path.GetFullPath(docs) : null);
 
-    /// <summary>
-    /// With <c>--json</c>, standard output is the results file and nothing else, so an agent can
-    /// pipe it straight into a parser: every other line the tool writes goes to standard error.
-    /// </summary>
+    /// <summary>With <c>--json</c>, standard output is the results file and nothing else.</summary>
     internal void RouteConsole()
     {
-        if (!JsonFlag) return;
-
-        AnsiConsole.Console = AnsiConsole.Create(new AnsiConsoleSettings
-        {
-            Out = new AnsiConsoleOutput(System.Console.Error)
-        });
+        if (JsonFlag) routeConsoleToStandardError();
     }
-
-    internal Task<SpecProject> ProjectAsync()
-        => SpecProject.ResolveAsync(Project.Length == 0 ? null : Project, FrameworkFlag, ConfigurationFlag);
 }
 
 public class SpecRunInput : SpecInput
@@ -215,13 +226,8 @@ public class SpecRunCommand : JasperFxAsyncCommand<SpecRunInput>
         LastRun? last = null;
         if (input.FailedFlag || input.RepeatFlag)
         {
-            last = LastRun.Read(LastRun.PathFor(project));
-            if (last is null)
-            {
-                AnsiConsole.MarkupLine($"[red]{Markup.Escape(project.Name)} has no last run to go back to[/] "
-                                       + $"[dim]({Markup.Escape(LastRun.PathFor(project))} is missing or unreadable). Run `bobcat run` first.[/]");
-                return false;
-            }
+            last = SpecSelectionFlow.LastRunOf(project);
+            if (last is null) return false;
         }
 
         if (input.RepeatFlag)
@@ -269,23 +275,8 @@ public class SpecRunCommand : JasperFxAsyncCommand<SpecRunInput>
         IReadOnlyList<string>? selection;
         if (input.FailedFlag)
         {
-            if (!last!.ResultsRead)
-            {
-                AnsiConsole.MarkupLine($"[red]The last run of {Markup.Escape(project.Name)} left no results[/] "
-                                       + $"[dim](the test host exited {last.ExitCode} before reporting), so what failed is not known. "
-                                       + "Run it again without --failed.[/]");
-                return false;
-            }
-
-            if (last.Failed.Count == 0)
-            {
-                var exited = last.ExitCode == 0 ? "" : $", though the test host exited {last.ExitCode}";
-                AnsiConsole.MarkupLine($"[green]Nothing failed in the last run of {Markup.Escape(project.Name)}[/] "
-                                       + $"[dim]({last.Timestamp.ToLocalTime():g}{Markup.Escape(exited)}), so there is nothing to rerun.[/]");
-                return true;
-            }
-
-            selection = last.Failed;
+            selection = SpecSelectionFlow.FailedIn(last!, project, out var answered);
+            if (selection is null) return answered;
         }
         else if (input.RepeatFlag)
         {
@@ -551,7 +542,7 @@ internal sealed record Chosen(IReadOnlyList<string> Identities, IReadOnlyList<st
 /// <summary>Turning flags or a menu into a framework filter, against the suite's own manifest.</summary>
 internal static class SpecSelectionFlow
 {
-    public static async Task<Chosen?> ChooseAsync(SpecProject project, SpecInput input)
+    public static async Task<Chosen?> ChooseAsync(SpecProject project, SpecTargetInput input)
     {
         var features = input.FeatureFlag.ToList();
         var scenarios = input.ScenarioFlag.ToList();
@@ -597,8 +588,47 @@ internal static class SpecSelectionFlow
         }
     }
 
+    /// <summary>The project's last run, or null (and said so) when there is none to go back to.</summary>
+    public static LastRun? LastRunOf(SpecProject project)
+    {
+        var last = LastRun.Read(LastRun.PathFor(project));
+        if (last is null)
+        {
+            AnsiConsole.MarkupLine($"[red]{Markup.Escape(project.Name)} has no last run to go back to[/] "
+                                   + $"[dim]({Markup.Escape(LastRun.PathFor(project))} is missing or unreadable). Run `bobcat run` first.[/]");
+        }
+
+        return last;
+    }
+
+    /// <summary>
+    /// What failed in <paramref name="last"/>. Null when there is nothing to run, and then
+    /// <paramref name="succeeded"/> is the command's answer: true when nothing failed, false when
+    /// what failed is not known.
+    /// </summary>
+    public static IReadOnlyList<string>? FailedIn(LastRun last, SpecProject project, out bool succeeded)
+    {
+        succeeded = false;
+
+        if (!last.ResultsRead)
+        {
+            AnsiConsole.MarkupLine($"[red]The last run of {Markup.Escape(project.Name)} left no results[/] "
+                                   + $"[dim](the test host exited {last.ExitCode} before reporting), so what failed is not known. "
+                                   + "Run it again without --failed.[/]");
+            return null;
+        }
+
+        if (last.Failed.Count > 0) return last.Failed;
+
+        var exited = last.ExitCode == 0 ? "" : $", though the test host exited {last.ExitCode}";
+        AnsiConsole.MarkupLine($"[green]Nothing failed in the last run of {Markup.Escape(project.Name)}[/] "
+                               + $"[dim]({last.Timestamp.ToLocalTime():g}{Markup.Escape(exited)}), so there is nothing to rerun.[/]");
+        succeeded = true;
+        return null;
+    }
+
     /// <summary>The Event Model coordinate and trait flags (bobcat#573) as one filter.</summary>
-    public static Bobcat.Runtime.SpecCoordinateFilter CoordinatesOf(SpecInput input) => new()
+    public static Bobcat.Runtime.SpecCoordinateFilter CoordinatesOf(SpecTargetInput input) => new()
     {
         Slices = input.SliceFlag.ToList(),
         Chapters = input.ChapterFlag.ToList(),

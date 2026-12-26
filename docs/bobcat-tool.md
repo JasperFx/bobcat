@@ -100,6 +100,7 @@ knows only the templates.
 | **[`preview`](#run-preview-pick-watch)** | show a spec project's specifications without running them |
 | **[`pick`](#run-preview-pick-watch)** | choose specifications from a menu, then run them |
 | **[`watch`](#run-preview-pick-watch)** | run a spec project, and again whenever its source changes |
+| **[`soak`](#soak)** | run chosen specifications many times with retries off, and report how often each one fails, how, and how sure that figure is |
 | **[`vocabulary`](#vocabulary)** | list the step helpers a spec project can call: its own and its references', with their text, keyword, parameters and class; `--usage` adds calls, specs and p95 |
 | **[`import-event-model`](#import-event-model)** | convert an eventmodelers.ai board export into **C#**: stub records and an `EventModelDefinition` per chapter (specifications per example moved to a Wolverine-side command in 1.0.0-rc.2) |
 | **[`results-html`](#results-page)** | write the self-contained HTML results page from results files already written |
@@ -473,6 +474,130 @@ is null (no chapter, a pattern nothing can tell) is left off rather than project
   a test runs, which is too late for a discovery-time filter. `bobcat run`'s coordinate flags don't
   cover it either: running an NUnit or MSTest suite by identity is refused until a filter spelling
   has been verified against a real host.
+
+## `soak` {#soak}
+
+How often does this specification fail? One red run in CI can't say, and neither can one green rerun.
+`bobcat soak` runs the specifications you choose many times, **with retries off**, and reports a rate.
+
+```bash
+bobcat soak --failed                                 # what the last `bobcat run` left red, 100 times each
+bobcat soak --scenario "confirms the order" --times 200
+bobcat soak --feature Shipping --fresh               # a new process for every repetition
+bobcat soak --feature Shipping --workers 4           # repetitions shared between four processes
+bobcat soak --failed --for 10m --stop-after 5        # ten minutes at most; five failures is enough
+bobcat soak --slice ShipOrder --json                 # the report as JSON on standard output
+```
+
+Below, a specification that fails only on its first run, from this repository's own test worker:
+
+```
+$ bobcat soak src/Bobcat.Supervisor.ProjectedWorker --scenario "flaky until" --times 50
+Soak: 1 test(s), 50 repetition(s) asked for, serial in one process, retries off, 3.5s
+
+  Bobcat.Supervisor.ProjectedWorker.Fussy.flaky_until_second_attempt
+    1 of 50 runs failed (2%, 95% range 0.4% to 10.5%)
+    x1 System.InvalidOperationException : flaky: attempt 1
+      repetition 1
+    median 1ms, p95 2ms, slowest 140ms (repetition 1)
+
+One line each, to paste beside a Retry trait or to justify removing one:
+  Bobcat.Supervisor.ProjectedWorker.Fussy.flaky_until_second_attempt
+    // Soaked 2026-12-26 at 4e699a9d: 1 of 50 runs failed (2%, 95% range 0.4% to 10.5%), serial in one process; System.InvalidOperationException x1
+```
+
+### Choosing what to soak
+
+The selection flags are `bobcat run`'s: `--feature`, `--scenario`, `--slice`, `--chapter`, `--domain`,
+`--pattern`, `--rule`, `--trait`, or `--failed` for what the last run left red. One of them is
+required, because a bare `bobcat soak` would be the whole suite a hundred times over. A soak doesn't
+write `last-run.json`, so `--failed` still means the last `bobcat run` afterwards.
+
+### Serial, fresh or parallel {#soak-modes}
+
+Each **repetition** runs every selected specification once.
+
+| | What it finds |
+|---|---|
+| serial, the default | races and timeouts, and a specification that its own leftovers break: a static, a table nobody truncates, a port still held |
+| `--fresh` | the same without leftovers in memory, because each repetition gets a new process. Slower: every repetition pays for the start. Fails serially but not here? State in the process is the cause |
+| `--workers N` | failures under load. The repetitions are shared, not multiplied: `--times 100 --workers 4` is still 100 runs of each specification |
+
+::: warning A failure only a parallel soak finds may be the soak's own doing
+With `--workers`, a specification runs **against copies of itself**, which an ordinary run never
+does. If the workers share a database, a queue or a port, the copies can collide. Give each worker
+its own first, or treat a parallel-only failure as unproven until a serial soak shows it too.
+The command line doesn't tell a worker which lane it is, so a database per lane needs either a suite
+that sets one up per process or [a host of your own](#soak-from-code).
+:::
+
+A specification with an `Isolated` trait is always soaked by itself, one at a time and in a fresh
+process, after the others.
+
+### Reading the range {#soak-range}
+
+The rate is what happened; the **95% range** is what it says about the true rate. It matters most when
+nothing failed:
+
+| No failures in | The true failure rate could still be up to |
+|---|---|
+| 20 runs | 16.1% |
+| 100 runs | 3.7% |
+| 200 runs | 1.9% |
+| 500 runs | 0.8% |
+
+So twenty green reruns are not evidence of a fix for something that fails one time in fifty. To check
+a fix, soak long enough that the top of the range is below the rate you measured before it.
+
+**Before adding a `Retry` trait, 100 serial runs plus 100 parallel ones is a reasonable amount of
+evidence.** Paste the line the report ends with above the trait, so the next reader knows what the
+retry is covering and can check whether it still is.
+
+Failures are grouped by exception type and message, with numbers, Guids and double-quoted text ignored, so a
+timeout naming a different order each time is one cause. The repetition numbers are worth a look:
+failures that begin at repetition 40 and never stop are something building up in the process, not
+flakiness.
+
+### What isn't counted
+
+- **A worker that dies** gives no verdict: reported as `no verdict`, left out of the rate, and the
+  soak carries on in a new process.
+- **A skipped specification** didn't run.
+- **A lost environment** (`SpecCatastrophicException`) stops the soak. Every later run would fail too,
+  and a broker that is down would read as a specification that fails 90% of the time.
+- **A hang is a failure.** After `--stall` (5 minutes unless you say otherwise) the worker is killed and
+  the run is counted under `Stalled`. Raise it for a specification that really takes longer.
+
+### Options
+
+| Flag | |
+|---|---|
+| `--times N` | runs of each specification; 100 by default |
+| `--fresh` | a new process for every repetition |
+| `--workers N` | share the repetitions between N processes; 1 by default |
+| `--for 10m` | start no further repetition after this long. What is running finishes, every specification gets at least one run, and the report says the budget ran out |
+| `--stop-after K` | stop repeating a specification once it has failed K times. Stopping on a failure makes the measured rate read a little high |
+| `--stall 5m` | how long a specification may be in flight before it counts as hung |
+| `--json` | the report as JSON on standard output, everything else on standard error |
+| `--out <file>` | also write the JSON report to a file |
+
+**Exit 0 means every run passed**, so a soak can be a gate step ("stable over 500 runs"). It is non-zero
+when anything failed, and also when the soak can't say: it was aborted or interrupted, a worker died,
+or nothing ran. A soak cut short by `--for` still exits 0 if nothing failed, so read how many runs it
+managed. The JSON's `exitCode` separates the two: 1 failed, 2 not established. Ctrl+C reports the
+repetitions finished so far.
+
+A soak doesn't publish to `bobcat ui`, writes no [results files](#results-file), and doesn't touch a
+[test ledger](tutorials/reliable-integration-testing.md): hundreds of deliberate repetitions would push
+the real runs out of its history and skew the durations that balance the lanes.
+
+### From code {#soak-from-code}
+
+`Soak`, in `Bobcat.Supervisor`, is the same thing for a supervisor host of your own. It takes the
+`MtpWorkerFactory` you already have, so [a database per lane](parallel-ready-suites.md) works as it does
+there, and `Filter` chooses tests in a suite that has no Bobcat specifications:
+
+<<< ../src/Bobcat.Supervisor.Tests/SoakTests.cs#soak-host{cs}
 
 ## `vocabulary` {#vocabulary}
 

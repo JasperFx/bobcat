@@ -66,7 +66,7 @@ public class ShortFlagTests
             "import-event-model", "resident", "ui", "watch-event-model", "generate-ui-contracts",
             "results-schema", "results-html", "results-docs", "list-runs", "run-status", "failing-tests", "failing-spec",
             "flaky-ledger", "event-model", "slice-coverage", "export-run", "await-run",
-            "run", "preview", "pick", "watch", "vocabulary"
+            "run", "preview", "pick", "watch", "vocabulary", "soak"
         ], ignoreOrder: true);
     }
 
@@ -121,6 +121,8 @@ public class ShortFlagTests
         { "run", "--distribution" },
         // --rule (bobcat#575): -r went long-only three ways over
         { "run", "--rule" },
+        // soak (bobcat#984): the selection flags' spellings, and -f / -s stay nobody's
+        { "soak", "--failed" }, { "soak", "--fresh" }, { "soak", "--for" }, { "soak", "--stall" }, { "soak", "--stop-after" },
         { "preview", "--framework" }, { "preview", "--feature" }, { "preview", "--configuration" }, { "preview", "--chapter" },
         { "watch", "--scenario" }, { "watch", "--slice" }, { "watch", "--results" },
         // results-schema: --baseline and --baseline-name were both -b

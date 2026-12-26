@@ -1085,23 +1085,7 @@ public sealed class Supervisor
                         + "to its tests (is it a Bobcat spec suite, and is ReadWorkerRecoveryHints on?)");
         }
 
-        var uidsByIdentity = SpecUidJoin.UidsByIdentity(manifest, tests);
-        var uids = new HashSet<string>(StringComparer.Ordinal);
-        var missing = new List<string>();
-
-        foreach (var identity in Specifications.Identities)
-        {
-            if (uidsByIdentity.TryGetValue(identity, out var joined) && joined.Count > 0) uids.UnionWith(joined);
-            else missing.Add(identity);
-        }
-
-        if (missing.Count > 0)
-        {
-            return ([], $"No discovered test runs {(missing.Count == 1 ? "the specification" : "these specifications")}: "
-                        + string.Join(", ", missing));
-        }
-
-        return (tests.Where(test => uids.Contains(test.Uid)).ToList(), null);
+        return SpecUidJoin.Select(manifest, tests, Specifications);
     }
 
     private async Task<(IReadOnlyList<WorkerTest> Tests, SpecManifest? Manifest)> discover(CancellationToken ct)
@@ -1882,7 +1866,10 @@ public sealed class Supervisor
             ? null
             : new WorkerFailureException(outcome.ErrorType, outcome.ErrorMessage ?? outcome.State.ToString());
 
-    private static bool isIsolated(IReadOnlyDictionary<string, string> traits)
+    private static bool isIsolated(IReadOnlyDictionary<string, string> traits) => IsIsolated(traits);
+
+    /// <summary>Whether a test asked for a process of its own (<see cref="ResilienceTags.Isolated"/>).</summary>
+    internal static bool IsIsolated(IReadOnlyDictionary<string, string> traits)
         => traits.TryGetValue(ResilienceTags.Isolated, out var value) &&
            value.Equals("true", StringComparison.OrdinalIgnoreCase);
 
