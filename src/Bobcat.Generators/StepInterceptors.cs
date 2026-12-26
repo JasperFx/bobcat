@@ -112,6 +112,9 @@ internal static class StepInterceptors
         /// </summary>
         public List<string> ParameterIdentifiers = new();
 
+        /// <summary>What each argument is passed on with: <c>"out "</c>, <c>"ref "</c>, <c>"in "</c> or nothing.</summary>
+        public List<string> ArgumentModifiers = new();
+
         /// <summary>
         /// Parameters whose <c>{placeholder}</c> the call site could not resolve at compile time,
         /// in template order — handed to the recorder so the RUNTIME value renders them
@@ -146,6 +149,15 @@ internal static class StepInterceptors
         /// the one before it — or "" for a bulleted (<c>*</c>) step, which claims no keyword.
         /// </summary>
         public string CommentKeyword = "";
+
+        /// <summary>
+        /// The helper is static, so its interceptor takes no receiver and calls it through its type. A
+        /// receiver here is CS9144 in the consumer's build, and CS0721 when the type is a static class.
+        /// </summary>
+        public bool IsStatic;
+
+        /// <summary>The helper is an extension method, so the interceptor's first parameter is <c>this</c> too.</summary>
+        public bool IsExtension;
 
         /// <summary>
         /// The <c>{Feature}/{Scenario}</c> identity of the test this call sits in, or null when it
@@ -218,6 +230,10 @@ internal static class StepInterceptors
         // asserts on a bool. The step reads as Then.
         var keyword = recognized.Keyword == "Check" ? "Then" : recognized.Keyword;
 
+        // `store.IsEmpty()` over an extension helper resolves to the REDUCED method, whose parameters leave
+        // the receiver out. The interceptor has to match the method as declared, receiver included.
+        var helper = method.GetConstructedReducedFrom() ?? method;
+
         // A helper declared on a GENERIC type (or nested in one) is intercepted by a generic
         // interceptor written against the helper's original definition (bobcat#601). Written against
         // the call's own symbol, a call made inside `Base<T>` named a receiver `Base<T>` with no `T`
@@ -225,8 +241,8 @@ internal static class StepInterceptors
         // receiver's type arguments, outermost type first, then the method's own, to an interceptor
         // whose arity is their sum, so the one generic form serves a call from inside the generic
         // type, from a generic subclass and from a closed one alike.
-        var containerTypeParameters = typeParametersOf(method.ContainingType);
-        var signature = containerTypeParameters.Count == 0 ? method : method.OriginalDefinition;
+        var containerTypeParameters = typeParametersOf(helper.ContainingType);
+        var signature = containerTypeParameters.Count == 0 ? helper : helper.OriginalDefinition;
         var typeParameters = containerTypeParameters.Count == 0
             ? new List<ITypeParameterSymbol>()
             : containerTypeParameters.Concat(signature.TypeParameters).ToList();
@@ -254,15 +270,17 @@ internal static class StepInterceptors
                 ? signature.TypeParameters.Length == 0
                     ? ""
                     : "<" + string.Join(", ", signature.TypeParameters.Select(t => t.Name)) + ">"
-                : method.TypeArguments.Length == 0
+                : helper.TypeArguments.Length == 0
                     ? ""
-                    : "<" + string.Join(", ", method.TypeArguments.Select(t => t.ToDisplayString(interceptorFormat))) + ">",
+                    : "<" + string.Join(", ", helper.TypeArguments.Select(t => t.ToDisplayString(interceptorFormat))) + ">",
             // bobcat#923: global::-qualified, type arguments included, like every other type an interceptor writes
             ReturnType = signature.ReturnsVoid ? "void" : signature.ReturnType.ToDisplayString(interceptorFormat),
             ReturnsTask = signature.ReturnType.Name is "Task" or "ValueTask",
             ReturnsVoid = signature.ReturnsVoid,
             ReturnsBool = returnsBool(signature.ReturnType),
             TypeParameters = typeParameters,
+            IsStatic = helper.IsStatic,
+            IsExtension = helper.IsExtensionMethod,
             Keyword = keyword,
             DeclaredIndex = commentIndex,
             CommentIndex = commentIndex,
@@ -270,21 +288,32 @@ internal static class StepInterceptors
             Uid = UidOf(invocation, model, ct),
             Line = invocation.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
             Location = invocation.GetLocation(),
-            Inaccessible = InaccessibilityOf(method, model.Compilation),
-            HelperId = VocabularyCatalogue.IdFor(method),
+            Inaccessible = InaccessibilityOf(helper, model.Compilation),
+            HelperId = VocabularyCatalogue.IdFor(helper),
             Declaration = method.Locations.FirstOrDefault(l => l.IsInSource)
         };
 
 
         foreach (var parameter in signature.Parameters)
         {
-            call.ParameterTypes.Add(parameter.Type.ToDisplayString(interceptorFormat));
+            // The modifier is part of the signature an interceptor has to match, and of the call it makes.
+            var (declared, passed) = parameter.RefKind switch
+            {
+                RefKind.Out => ("out ", "out "),
+                RefKind.Ref => ("ref ", "ref "),
+                RefKind.In => ("in ", "in "),
+                RefKind.RefReadOnlyParameter => ("ref readonly ", "in "),
+                _ => ("", "")
+            };
+
+            call.ParameterTypes.Add(declared + parameter.Type.ToDisplayString(interceptorFormat));
             call.ParameterNames.Add(parameter.Name);
             call.ParameterIdentifiers.Add(Identifier(parameter.Name));
+            call.ArgumentModifiers.Add(passed);
         }
 
         call.Template = template;
-        call.StepText = Render(template, method, invocation, call.RuntimeArguments, call.UnknownPlaceholders);
+        call.StepText = Render(template, helper, invocation, call.RuntimeArguments, call.UnknownPlaceholders);
 
         // A table is always handed over, whether or not the template names it. Every other argument
         // reaches the recorder because it is a word in the sentence; a StepTable is the step's DATA,
@@ -901,10 +930,15 @@ internal static class StepInterceptors
                 continue;
             }
 
-            var parameters = string.Join("", call.ParameterTypes
-                .Select((t, i) => $", {t} {call.ParameterIdentifiers[i]}"));
-            var arguments = string.Join(", ", call.ParameterIdentifiers);
-            var target = $"__bobcatReceiver.{call.MethodName}{call.TypeArguments}";
+            // An instance helper's receiver is the interceptor's own first parameter; a static one has none.
+            var declared = call.ParameterTypes.Select((t, i) => $"{t} {call.ParameterIdentifiers[i]}");
+            var parameters = string.Join(", ", call.IsStatic
+                ? declared
+                : new[] { $"{call.DeclaringTypeSyntax} __bobcatReceiver" }.Concat(declared));
+            var thisModifier = !call.IsStatic || call.IsExtension ? "this " : "";
+            var arguments = string.Join(", ", call.ParameterIdentifiers.Select((name, i) => call.ArgumentModifiers[i] + name));
+            var target = (call.IsStatic ? call.DeclaringTypeSyntax : "__bobcatReceiver")
+                         + $".{call.MethodName}{call.TypeArguments}";
 
             var typeParameters = call.TypeParameters.Count == 0
                 ? ""
@@ -912,7 +946,7 @@ internal static class StepInterceptors
 
             sb.AppendLine($"        {call.InterceptsLocation}");
             sb.AppendLine($"        internal static {call.ReturnType} __BobcatStep{index}{typeParameters}(");
-            sb.AppendLine($"            this {call.DeclaringTypeSyntax} __bobcatReceiver{parameters})");
+            sb.AppendLine($"            {thisModifier}{parameters})");
 
             foreach (var clause in constraintsOf(call.TypeParameters))
             {
