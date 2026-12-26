@@ -2,13 +2,13 @@
 import { computed, ref } from 'vue'
 import type { RunState } from '@/stores/runs-store'
 import type { RunnerView } from '@/lib/runners'
-import { runnerState, START_A_RUNNER } from '@/lib/runners'
+import { commandForRun, runnerState, START_A_RUNNER } from '@/lib/runners'
 import { commandLineOf, plannedHintOf } from '@/lib/liveProgress'
 import { useRunners } from '@/composables/useRunners'
 import { storeToRefs } from 'pinia'
 import { useRunnersStore } from '@/stores/runners-store'
 import { buildProblemFor, buildProblems } from '@/lib/builds'
-import { folderNameOf, HISTORY_LENGTH, nothingRanText, ranNothing, verdictToneOf, type SuiteGroup } from '@/lib/runBoard'
+import { folderNameOf, HISTORY_LENGTH, partialRunOf, verdictTextOf, verdictToneOf, type SuiteGroup } from '@/lib/runBoard'
 import HistoryStrip from '@/components/HistoryStrip.vue'
 import LiveRunProgress from '@/components/LiveRunProgress.vue'
 import RunCard from '@/components/RunCard.vue'
@@ -43,31 +43,25 @@ const { runners } = useRunners()
 const latest = computed(() => props.group.latest)
 const finished = computed(() => props.group.runs.filter((run) => run.finished || run.orphaned))
 
+/** The latest run was of only part of the suite, a one-spec re-run say; null when it was of all of it. */
+const partial = computed(() =>
+  partialRunOf(props.group.runs, (run) => {
+    const found = run.command ? commandForRun(runners.value, run.runId) : undefined
+    return found ? { specs: found.command.specs.length, of: found.runner.specs } : undefined
+  }),
+)
+
 /** The latest result, in words — the row's verdict when nothing is live. */
 const latestVerdict = computed(() => {
   const run = latest.value
   if (!run) return null
-  const tone = verdictToneOf(run)
   const age = formatRelative(run.finished ? run.finishedAt : run.startedAt, now.value)
-  switch (tone) {
-    case 'live':
-      return { tone, text: 'running' }
-    case 'orphaned':
-      return { tone, text: `orphaned${age ? ` · ${age}` : ''}` }
-    case 'failed':
-      return ranNothing(run)
-        ? { tone, text: `${nothingRanText(run)}, exit code ${run.exitCode}${age ? ` · ${age}` : ''}` }
-        : { tone, text: `${run.counts?.failed ?? '?'} failed${age ? ` · ${age}` : ''}` }
-    case 'empty':
-      // bobcat#906: exit 0 with nothing run is a filter that matched nothing, not a pass.
-      return { tone, text: `${nothingRanText(run)}${age ? ` · ${age}` : ''}` }
-    case 'retried':
-      return { tone, text: `${run.counts!.passed} passed, ${run.counts!.passedOnRetry} on retry${age ? ` · ${age}` : ''}` }
-    case 'passed':
-      return { tone, text: `${run.counts ? `${run.counts.passed} passed` : 'passed'}${age ? ` · ${age}` : ''}` }
-    default:
-      return { tone, text: age ?? 'no verdict' }
-  }
+  const tone = verdictToneOf(run)
+  if (tone === 'live') return { tone, text: 'running' }
+  if (tone === 'unknown') return { tone, text: age ?? 'no verdict' }
+  const text = [verdictTextOf(run), partial.value ? `only ${partial.value.ran} of ${partial.value.of} ran` : null, age].filter(Boolean).join(' · ')
+  // Part of the suite passing is not the suite passing: no green for it.
+  return { tone: partial.value && tone === 'passed' ? 'partial' : tone, text }
 })
 
 const runner = computed(() => props.group.runner)
@@ -131,6 +125,15 @@ function previousTo(run: RunState): RunState[] {
       <span v-else class="bm-suite-path" :title="group.repository" data-testid="repository-folder">{{ folderNameOf(group.repository) }}</span>
       <span v-if="latestVerdict" class="bm-suite-latest" :data-tone="latestVerdict.tone" data-testid="suite-latest">
         {{ latestVerdict.text }}
+        <router-link
+          v-if="partial?.full"
+          :to="{ name: 'run', params: { runId: partial.full.runId } }"
+          class="bm-suite-full"
+          :data-tone="verdictToneOf(partial.full)"
+          title="The latest run of the whole suite"
+          data-testid="suite-last-full"
+          >last full run: {{ verdictTextOf(partial.full) }}</router-link
+        >
       </span>
       <span v-else class="bm-suite-latest bm-suite-muted" data-testid="suite-latest">no runs yet</span>
       <span
@@ -302,8 +305,14 @@ function previousTo(run: RunState): RunState[] {
   color: var(--bm-state-retrying);
 }
 
-.bm-suite-latest[data-tone='failed'] {
+.bm-suite-latest[data-tone='failed'],
+.bm-suite-full[data-tone='failed'] {
   color: var(--bm-state-failed);
+}
+
+.bm-suite-full {
+  margin-left: 8px;
+  color: var(--bm-link);
 }
 
 .bm-suite-latest[data-tone='live'] {

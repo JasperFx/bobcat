@@ -118,6 +118,16 @@ describe('RunButton', () => {
 
     expect(wrapper.find('[data-testid="run-progress"]').text()).toContain('running')
     expect(wrapper.find('[data-testid="run-link"]').attributes('href')).toBe('/runs/run-9')
+
+    // The run ends, and the dialog says how: it used to say "running" for as long as it was open.
+    relayToStore({ type: 'run_started', data: { runId: 'run-9', suite: 'Stoat.Specs', repository: '/code/stoat', branch: 'main', mode: 'xunit', startedAt: '2026-09-01T12:00:00Z', totalScenarios: 1 } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="run-progress"]').text()).toContain('running')
+    relayToStore({ type: 'run_finished', data: { runId: 'run-9', exitCode: 1, passed: 0, failed: 1, passedOnRetry: 0, indeterminate: 0, finishedAt: '2026-09-01T12:00:01Z' } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="run-progress"]').text()).toContain('1 failed')
+    expect(wrapper.find('[data-testid="run-progress"]').text()).not.toContain('running')
+    expect(wrapper.find('[data-testid="run-progress"]').attributes('data-failed')).toBe('true')
     wrapper.unmount()
   })
 

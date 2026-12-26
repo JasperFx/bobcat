@@ -100,6 +100,11 @@ function isInput(cell: StepCell): boolean {
   return cell.value != null && cell.expected == null && cell.actual == null
 }
 
+/** An input is coloured as what it is: green on a value nothing checked read as a passed check. */
+function tintOf(cell: StepCell): string {
+  return isInput(cell) && verdictOf(cell) === 'passed' ? 'none' : verdictOf(cell)
+}
+
 function describe(cell: StepCell): string {
   const verdict = verdictOf(cell)
   // `value` is a cell nothing judged — a table literal's input column (bobcat#396, Bobcat 0.30.0).
@@ -136,12 +141,12 @@ function describe(cell: StepCell): string {
         v-for="(cell, i) in split.sentence"
         :key="`${cell.name}-${i}`"
         class="bm-cell"
-        :data-verdict="verdictOf(cell)"
+        :data-verdict="tintOf(cell)"
         data-testid="cell"
       >
         <!-- One line on purpose: Vue condenses whitespace across a newline between elements, and
              copied text should read "✓ Sum: …", not "✓Sum: …". -->
-        <span class="bm-glyph" aria-hidden="true">{{ verdictOf(cell) === 'passed' ? '✓' : '✗' }}</span> <span class="bm-cell-name">{{ cell.name }}:</span> {{ describe(cell) }}
+        <span class="bm-glyph" aria-hidden="true">{{ tintOf(cell) === 'none' ? '·' : verdictOf(cell) === 'passed' ? '✓' : '✗' }}</span> <span class="bm-cell-name">{{ cell.name }}:</span> {{ describe(cell) }}
         <span v-if="cell.note" class="bm-cell-note">{{ cell.note }}</span>
       </li>
     </ul>
@@ -169,7 +174,7 @@ function describe(cell: StepCell): string {
           <td
             v-for="(cell, i) in row.cells"
             :key="i"
-            :data-verdict="row.marker ? 'absent' : cell ? verdictOf(cell) : 'none'"
+            :data-verdict="row.marker ? 'absent' : cell ? tintOf(cell) : 'none'"
             :title="cell?.note ?? undefined"
           >
             <template v-if="row.marker">{{ rowValue(row.marker, cell) }}</template>

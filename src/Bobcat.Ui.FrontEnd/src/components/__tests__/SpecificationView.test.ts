@@ -89,6 +89,29 @@ describe('SpecificationView — cells (stoat#58)', () => {
     expect(wrapper.find('[data-testid="line-message"]').exists()).toBe(false)
   })
 
+  it('a value nothing checked is not coloured as a passed check', () => {
+    const cell = { status: 'ok', expected: null, actual: null, note: null, comparison: null }
+    const wrapper = render(
+      scenario({
+        steps: [
+          step({
+            stepId: 'given',
+            status: 'passed',
+            columns: ['City', 'Total'],
+            cells: [
+              { ...cell, name: 'City', value: 'Austin', rowIndex: 0 },
+              { ...cell, name: 'Total', status: 'success', expected: '3', actual: '3', value: null, rowIndex: 0 },
+            ],
+          }),
+        ],
+      }),
+    )
+    expect(wrapper.findAll('[data-testid="cell-grid"] td').map((td) => [td.text(), td.attributes('data-verdict')])).toEqual([
+      ['Austin', 'none'],
+      ['3', 'passed'],
+    ])
+  })
+
   it('renders a set verification as a grid, each cell coloured', () => {
     const wrapper = render(
       scenario({

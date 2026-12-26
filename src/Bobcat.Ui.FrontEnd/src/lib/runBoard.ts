@@ -155,6 +155,76 @@ export function nothingRanText(run: VerdictRun): string {
   return skipped > 0 ? `no tests ran (${skipped} skipped)` : 'no tests ran'
 }
 
+/** The result in words, without its age: `41 failed`, `115 passed, 2 on retry`, `no tests ran`. */
+export function verdictTextOf(run: VerdictRun): string {
+  const tone = verdictToneOf(run)
+  switch (tone) {
+    case 'live':
+      return 'running'
+    case 'failed':
+      return ranNothing(run) ? `${nothingRanText(run)}, exit code ${run.exitCode}` : `${run.counts ? run.counts.failed + run.counts.indeterminate : '?'} failed`
+    case 'empty':
+      return nothingRanText(run)
+    case 'retried':
+      return `${run.counts!.passed} passed, ${run.counts!.passedOnRetry} on retry`
+    case 'passed':
+      return run.counts ? `${run.counts.passed} passed` : 'passed'
+    case 'orphaned':
+      return 'orphaned'
+    default:
+      return 'no verdict'
+  }
+}
+
+/** How many tests a finished run accounted for, skipped ones included; null when it never said. */
+function sizeOf(run: VerdictRun): number | null {
+  const c = run.counts
+  if (!run.finished || run.orphaned || !c) return null
+  return c.passed + c.failed + c.passedOnRetry + c.indeterminate + (c.skipped ?? 0)
+}
+
+/** What a run was asked for, when a runner's command started it: how many specs, of how many it has. */
+export interface AskedFor {
+  specs: number
+  of: number
+}
+
+export interface PartialRun<TRun> {
+  /** How many tests the latest run ran, and how many the whole suite has. */
+  ran: number
+  of: number
+  /** The newest retained run of the whole suite, which is what still says how the suite stands. */
+  full: TRun | undefined
+}
+
+/**
+ * Whether a suite's latest run was of only part of it. Re-running one passing spec put a green
+ * "1 passed" on a suite whose last whole run had 41 failures, which reads as a fixed suite.
+ *
+ * A run a runner's command started is judged on what the command asked for. Any other run says
+ * nothing about its filter, so it is partial only when it ran under half of the largest retained run,
+ * and that run was of ten tests or more: a suite that lost a few tests since is not a partial run.
+ */
+export function partialRunOf<TRun extends VerdictRun>(
+  runs: readonly TRun[],
+  askedFor: (run: TRun) => AskedFor | undefined,
+): PartialRun<TRun> | null {
+  const latest = runs[0]
+  const ran = latest ? sizeOf(latest) : null
+  if (!latest || ran === null || ranNothing(latest)) return null
+
+  const largest = Math.max(...runs.map((run) => sizeOf(run) ?? 0))
+  const isPartial = (run: TRun): boolean => {
+    const asked = askedFor(run)
+    return asked && asked.of > 0 ? asked.specs < asked.of : largest >= 10 && (sizeOf(run) ?? 0) * 2 < largest
+  }
+  if (!isPartial(latest)) return null
+
+  const full = runs.slice(1).find((run) => (sizeOf(run) ?? 0) > ran && !isPartial(run))
+  const of = full ? sizeOf(full)! : Math.max(largest, askedFor(latest)?.of ?? 0)
+  return of > ran ? { ran, of, full } : null
+}
+
 /**
  * The last segment of a checkout path (bobcat#906): what a repository chip shows when the server
  * could not resolve a slug — a checkout with no git remote — with the whole path as its tooltip.
