@@ -16,6 +16,9 @@ internal static class DiagnosticLinks
     /// <summary>The section of <see cref="DocsPage"/> for <paramref name="id"/>, such as <c>BOBCAT037</c>.</summary>
     public static string For(string id) => DocsPage + "#" + id.ToLowerInvariant();
 
+    /// <summary>Where an application log line that can't be placed on a specification is explained (bobcat#551).</summary>
+    public const string LogCapture = "See https://bobcat.jasperfx.net/app-logs#not-placed";
+
     /// <summary><c>See {link}</c> for <paramref name="id"/>.</summary>
     public static string SeeLine(string id) => BobcatErrorReference.SeeLine(For(id));
 

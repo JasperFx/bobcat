@@ -116,6 +116,7 @@ public static class ScenarioRecorder
         // The same scenario, as the ambient report sink (issue #408), so a grammar helper in another
         // package reports here through one static surface without being handed anything.
         recording.OpenReporting();
+        SpecTrace.Opened(recording);
         return recording;
     }
 
@@ -419,6 +420,24 @@ public static class ScenarioRecorder
         public StepLog Log { get; } = new();
 
         internal void WriteLog(string line) => (OpenStep?.Log ?? Log).Add(line);
+
+        /// <summary>The trace this scenario runs in, once a harness captures logs (bobcat#551); null otherwise.</summary>
+        internal SpecTrace.Scope? Trace { get; set; }
+
+        /// <summary>What the application logged while this was the only scenario open.</summary>
+        internal UntracedAppLogs UntracedLogs { get; } = new(DateTimeOffset.UtcNow);
+
+        private readonly TracedAppLogs _tracedLogs = new(DateTimeOffset.UtcNow);
+
+        /// <summary>
+        /// A line the application logged in this scenario: onto the step in progress, whichever thread
+        /// it came from, or into a report when no step is open.
+        /// </summary>
+        internal void WriteAppLog(AppLogLine line)
+        {
+            if (OpenStep is { } step) step.Log.AddFromApp(line.ToLogText(), (int)line.Level);
+            else _tracedLogs.Add(line);
+        }
 
         private readonly List<RecordedAttachment> _attachments = new();
 
@@ -1015,6 +1034,13 @@ public static class ScenarioRecorder
             BobcatClock.ScenarioClosed(this);
             _reportScope?.Dispose();
             _reportScope = null;
+
+            // Before anything reads the reports, and after the last line that could join them
+            SpecTrace.Closed(this);
+            foreach (var log in new AppLogReport[] { _tracedLogs, UntracedLogs })
+            {
+                if (log.Cells.Count > 0) AttachReport(log);
+            }
 
             // A withdrawn scenario made no claim, so it has no duration to report either.
             if (_cancelled) return;

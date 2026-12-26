@@ -12,6 +12,9 @@ specification fails** and costs a passing one nothing:
 | Something too long to read inline: a transcript, a dump, a screenshot | an attachment, `SpecAttachment` or an `IFailureCapture` | a file, linked from the step |
 | A claim | a check, `SpecAssert.Check` | a cell on the step, which is what fails it |
 
+What the application already writes to `ILogger` needs none of these: one call in the test harness puts it on
+the specification that caused it ([Your Application's Logs](app-logs.md)).
+
 Step logs and attachments are covered in [Writing Specifications](marker-steps.md#step-logs)
 and [Failure evidence](marker-steps.md#attachments). This page covers scenario reports and the one rule
 that catches every producer of telemetry: **where the telemetry is produced from.** It starts with all

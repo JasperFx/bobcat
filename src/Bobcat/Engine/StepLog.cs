@@ -13,6 +13,11 @@ namespace Bobcat.Engine;
 /// and turned every unreported test indeterminate.
 /// </para>
 /// <para>
+/// <b>The application's own lines (bobcat#551) have a cap of the same size to themselves</b>, so a chatty
+/// application cannot push out what the specification chose to say. Past it the least severe goes first:
+/// the error that explains a failure usually comes last.
+/// </para>
+/// <para>
 /// <b>Locked</b>, because a step can log from a task it started and is awaiting in parallel.
 /// </para>
 /// </remarks>
@@ -21,7 +26,8 @@ public sealed class StepLog
     /// <summary>How many lines one step (or the scenario) keeps.</summary>
     public const int MaxLines = 100;
 
-    private readonly List<string> _lines = new();
+    // Severity is null for a line SpecLog.Write wrote
+    private readonly List<(string Text, int? Severity)> _lines = new();
     private int _suppressed;
 
     /// <summary>The lines kept, in the order they were written.</summary>
@@ -29,7 +35,7 @@ public sealed class StepLog
     {
         get
         {
-            lock (_lines) return _lines.ToList();
+            lock (_lines) return _lines.Select(x => x.Text).ToList();
         }
     }
 
@@ -55,8 +61,24 @@ public sealed class StepLog
     {
         lock (_lines)
         {
-            if (_lines.Count >= MaxLines) _suppressed++;
-            else _lines.Add(line);
+            if (_lines.Count(x => x.Severity is null) >= MaxLines) _suppressed++;
+            else _lines.Add((line, null));
+        }
+    }
+
+    internal void AddFromApp(string line, int severity)
+    {
+        lock (_lines)
+        {
+            if (_lines.Count(x => x.Severity is not null) >= MaxLines)
+            {
+                _suppressed++;
+                var least = _lines.Where(x => x.Severity is not null).Min(x => x.Severity!.Value);
+                if (least >= severity) return;
+                _lines.RemoveAt(_lines.FindIndex(x => x.Severity == least));
+            }
+
+            _lines.Add((line, severity));
         }
     }
 

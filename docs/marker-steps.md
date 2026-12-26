@@ -494,8 +494,8 @@ covers both, and the logs this step writes.
   says `…and N more lines`, never a silent truncation.
 - **Writing can never fail a test.** It is static and `AsyncLocal`-backed like `SpecAssert`, so a
   vocabulary in another package can call it without being handed anything, and parallel tests never
-  log into each other. Your application's own `ILogger` output is **not** captured; that is still
-  post-1.0.
+  log into each other. Your application's own `ILogger` output joins these lines when the test harness
+  [asks for it](app-logs.md).
 
 ## When the environment is gone, stop -- `SpecCatastrophicException` (bobcat#539) {#environment-lost}
 
@@ -1264,9 +1264,8 @@ a skip, so Bobcat reports it failed too.
   there is no step object for a comparison to attach to. A narrated test's finest available verdict
   is its own exception -- one failure, with no expected/actual pair. A decorated helper reporting
   through `SpecAssert.Check` is what gets the cell.
-- **Your application's own `ILogger` output is not captured.** A step can say what the system did
-  with [`SpecLog.Write`](#step-logs); capturing the app's
-  logs is post-1.0.
+- **Your application's own `ILogger` output is captured only when the test harness asks**, with
+  [`services.CaptureLogs()`](app-logs.md).
 - **Test methods are matched by attribute name** -- `Fact`, `Theory`, `Test`, `TestCase`,
   `TestMethod`, `DataTestMethod`, `BobcatSpec`, `BobcatTheory` -- so the
   generator needs no reference to a runner it is trying to stay neutral about.
