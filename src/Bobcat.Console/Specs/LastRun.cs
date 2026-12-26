@@ -154,4 +154,7 @@ internal sealed class LastRunArguments
 
     /// <summary><c>lazy</c> when the run was <c>--distribution lazy</c> (bobcat#577); null for the default (eager). Additive.</summary>
     public string? Distribution { get; set; }
+
+    /// <summary>The <c>--counts</c> file the run was checked against (bobcat#992), as a full path; null otherwise. Whether it was being recorded is not kept: a repeat checks. Additive.</summary>
+    public string? Counts { get; set; }
 }
