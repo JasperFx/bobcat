@@ -204,6 +204,22 @@ public class RunFailedAndRepeatTests : IDisposable
         result.Output.ShouldContain("no last run");
     }
 
+    [Fact]
+    public async Task a_refusal_is_printed_when_the_terminal_type_has_no_width()
+    {
+        // TERM=linux with no terminal: .NET reports a console width of -1, and Spectre printed nothing
+        var environment = new Dictionary<string, string> { ["TERM"] = "linux" };
+
+        var result = await bobcat(environment, "--failed");
+        result.ExitCode.ShouldNotBe(0);
+        result.Output.ShouldContain("no last run");
+
+        // --json moves every message to standard error, through a console of its own
+        var json = await bobcat(environment, "--failed", "--json");
+        json.ExitCode.ShouldNotBe(0);
+        json.Error.ShouldContain("no last run");
+    }
+
     private static Dictionary<string, string> flakyState(out string path)
     {
         path = Path.Combine(Path.GetTempPath(), $"bobcat-flaky-{Guid.NewGuid():N}");

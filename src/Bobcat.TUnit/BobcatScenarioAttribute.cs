@@ -137,6 +137,14 @@ public sealed class BobcatScenarioAttribute : Attribute, ITestStartEventReceiver
             context.Execution.OverrideResult(TestState.Skipped, reason);
         }
 
+        // A wrong the steps gathered without throwing (a SpecAssert.Check that failed): the body returned, so TUnit
+        // holds a pass. The xUnit, NUnit and MSTest adapters throw it; here TUnit's override turns the pass into the
+        // failure, with every gathered wrong as its reason, and the run exits non-zero
+        else if (closed.Rethrow is { } failure && context.Execution.Result is not { IsOverridden: true })
+        {
+            context.Execution.OverrideResult(TestState.Failed, reasonFor(failure));
+        }
+
         _output.Value?.Dispose();
         _output.Value = null;
         _attachments.Value?.Dispose();
@@ -155,6 +163,10 @@ public sealed class BobcatScenarioAttribute : Attribute, ITestStartEventReceiver
         if (close) MarkerStepRun.CloseRun();
         return default;
     }
+
+    // OverrideResult refuses an empty reason
+    private static string reasonFor(Exception failure)
+        => string.IsNullOrWhiteSpace(failure.Message) ? failure.GetType().FullName ?? "Bobcat specification failed" : failure.Message;
 
     public ValueTask OnLastTestInTestSession(TestSessionContext current, TestContext testContext)
     {

@@ -11,7 +11,7 @@ public class CommandLineRenderer
 
     // Resolved per write, not captured at construction: tests (and Spectre's own test console) swap
     // AnsiConsole.Console after a renderer already exists.
-    private IAnsiConsole output => _explicitConsole ?? AnsiConsole.Console;
+    private IAnsiConsole output => (_explicitConsole ?? AnsiConsole.Console).WithUsableWidth();
 
     /// <summary>
     /// Whether <see cref="Render(SpecRender)"/> draws the scenario's reports. Off for a caller that

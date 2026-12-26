@@ -1,4 +1,9 @@
 using Bobcat.Console;
+using Bobcat.Rendering;
+using Spectre.Console;
+
+// Before anything writes: under TERM=linux with no terminal the console reports no width, and every line would be blank
+AnsiConsole.Console.WithUsableWidth();
 
 // The `bobcat` tool is a command host. One command, `ui` (bobcat#524), serves a web console until
 // Ctrl+C; nothing else starts a server. The commands are registered in `BobcatCommands`, explicitly

@@ -88,6 +88,14 @@ public sealed class Gate
         var plan = GateScheduler.Order(units, durations.Predict, budget);
         declareProgress(plan);
 
+        // 0. Every test project is either declared or left out with a reason (bobcat#989). Read
+        //    from project files alone, so it costs nothing, and a failure is said before the build.
+        _coverage = checkCoverage();
+        if (_coverage?.Failure is { } uncovered)
+        {
+            return finish(plan, [], [], budget, clock, uncovered);
+        }
+
         // 1. Preflight, by track, before anything is built or launched: a stopped container is
         //    reported in seconds and by name, not ten minutes in as a thousand identical failures.
         var preflight = await runPreflight(units, ct);
@@ -185,8 +193,84 @@ public sealed class Gate
             }
         }
 
+        // 6. Set each unit's counts against its last run (bobcat#989).
+        checkCounts(results);
+
         return finish(plan, results, preflight, budget, clock, abortReason: null);
     }
+
+    // ------------------------------------------------------------------ bobcat#989
+
+    private GateCoverage? _coverage;
+    private IReadOnlyList<GateCountChange> _countChanges = [];
+    private IReadOnlyList<string> _unusedCountReasons = [];
+
+    private GateCoverage? checkCoverage()
+    {
+        if (_declaration.UngatedProjects == GateCheck.Off) return null;
+
+        var source = _declaration.TestProjectsIn ?? _declaration.Solution
+                     ?? throw new InvalidOperationException(
+                         $"UngatedProjects is {_declaration.UngatedProjects}, but the gate has nowhere to read its test projects from. " +
+                         "Set TestProjectsIn (a solution or a directory) or Solution, or turn the check off.");
+
+        var coverage = GateCoverage.Check(_declaration, source);
+        if (!coverage.Clean) log(coverage.ToText().TrimEnd());
+        return coverage;
+    }
+
+    private void checkCounts(IReadOnlyList<GateUnitResult> results)
+    {
+        if (_declaration.CountChanges == GateCheck.Off) return;
+
+        var record = _declaration.CountsPath is { } path ? GateCounts.Load(path) : GateCounts.Empty();
+        var changes = new List<GateCountChange>();
+        var explainedUnits = new HashSet<GateUnit>();
+
+        foreach (var result in results.OrderBy(r => r.Unit.Name, StringComparer.Ordinal))
+        {
+            if (result.Results is null || UnitCounts.Of(result.Results) is not { } current) continue;
+
+            var reason = _declaration.CountReasonFor(result.Unit);
+            var change = GateCountChange.Compare(result.Unit.Name, record.For(result.Unit.Name), current,
+                _declaration.DiscoveredDropTolerance, _declaration.SkippedRiseTolerance, reason);
+
+            if (change is not null)
+            {
+                changes.Add(change);
+                if (change.Explained) explainedUnits.Add(result.Unit);
+            }
+
+            // Under Fail an unexplained change keeps the old record: running the gate again must
+            // not turn it green. Explained, or only warned about, the record moves.
+            if (change is { Explained: false } && _declaration.CountChanges == GateCheck.Fail) continue;
+            record.Record(result.Unit.Name, current);
+        }
+
+        _countChanges = changes;
+
+        // A reason that explained nothing this run is stale once the record has moved past it.
+        var ran = results.Where(r => r.Results is not null).Select(r => r.Unit).ToList();
+        _unusedCountReasons = _declaration.CountChangeReasons.Keys
+            .Where(name => ran.Any(u => matches(u, name)) && !explainedUnits.Any(u => matches(u, name)))
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (_declaration.CountsPath is { } countsPath)
+        {
+            try
+            {
+                record.Save(countsPath);
+            }
+            catch (Exception e)
+            {
+                log($"Could not write the gate's count record to {countsPath}: {e.Message}");
+            }
+        }
+    }
+
+    private static bool matches(GateUnit unit, string name)
+        => unit.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || unit.Project.Name.Equals(name, StringComparison.OrdinalIgnoreCase);
 
     private GateResults finish(
         IReadOnlyList<GateUnit> plan,
@@ -216,7 +300,11 @@ public sealed class Gate
             Plan = plan,
             AbortReason = abortReason,
             WorkerBudget = budget,
-            Duration = clock.Elapsed
+            Duration = clock.Elapsed,
+            Coverage = _coverage,
+            CountCheck = _declaration.CountChanges,
+            CountChanges = _countChanges,
+            UnusedCountReasons = _unusedCountReasons
         };
 
         log(results.ToText());
