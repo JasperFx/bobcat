@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import RunnerView from '../RunnerView.vue'
 import { relayToStore } from '@/messages/relayToStore'
 import type { RunnerSpecView, RunnerView as Runner } from '@/lib/runners'
@@ -10,8 +11,6 @@ import type { RunnerSpecView, RunnerView as Runner } from '@/lib/runners'
  * runner list on every change, and the page takes its runner from each push; a runner that has
  * registered again (a rebuild) has its specifications loaded again, since they may have changed.
  */
-const routerLinkStub = { template: '<a :href="to"><slot /></a>', props: ['to'] }
-
 function runner(overrides: Partial<Runner> = {}): Runner {
   return {
     runnerId: 'r1', repository: '/code/bank', repositorySlug: 'JasperFx/bank', branch: 'main', suite: 'Bank.Tests',
@@ -41,7 +40,8 @@ describe('RunnerView follows the pushed runner list', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('shows the pushed state without asking again, and reloads the specs when the runner registers again', async () => {
-    const wrapper = mount(RunnerView, { props: { runnerId: 'r1' }, global: { stubs: { RouterLink: routerLinkStub, teleport: true } } })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: RunnerView }] })
+    const wrapper = mount(RunnerView, { props: { runnerId: 'r1' }, global: { plugins: [router], stubs: { teleport: true } } })
     await flushPromises()
     expect(wrapper.find('[data-testid="runner-page"]').text()).toContain('rebuilding')
     expect(specRequests).toBe(1)

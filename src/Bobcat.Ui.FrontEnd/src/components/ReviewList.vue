@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import ReviewSpec from '@/components/ReviewSpec.vue'
-import { grouped, type ReviewedSpec } from '@/lib/specReview'
+import { grouped, sliceAnchor, type ReviewedSpec } from '@/lib/specReview'
 
 /**
  * bobcat#967: specifications grouped as an Event Model reads them, chapter, slice, then rule, each spec in
  * the order it sits in its file. The Specifications tab and the static review page (`bobcat preview --html`)
  * both render through this, so the two cannot disagree.
  */
-const props = defineProps<{ specs: ReviewedSpec[] }>()
+const props = defineProps<{ specs: ReviewedSpec[]; linked?: string | null }>()
+
+/** What the console puts beside a slice or a specification: results, run buttons, links. The static page puts nothing. */
+defineSlots<{ slice?(props: { specs: ReviewedSpec[] }): unknown; spec?(props: { item: ReviewedSpec }): unknown }>()
 
 const chapters = computed(() => grouped(props.specs))
 </script>
@@ -17,14 +20,17 @@ const chapters = computed(() => grouped(props.specs))
   <div class="bm-review-list" data-testid="review-list">
     <section v-for="chapter in chapters" :key="chapter.chapter ?? ''" class="bm-review-chapter" data-testid="review-chapter">
       <h2 v-if="chapter.chapter">Chapter: {{ chapter.chapter }}</h2>
-      <section v-for="slice in chapter.slices" :key="slice.name" class="bm-review-slice" data-testid="review-slice" :data-slice="slice.name">
+      <section v-for="slice in chapter.slices" :key="slice.name" class="bm-review-slice" :id="sliceAnchor(chapter.chapter, slice.name)" data-testid="review-slice" :data-slice="slice.name">
         <h3>
           {{ slice.name }}
           <span v-if="slice.pattern" class="bm-pattern">{{ slice.pattern }}</span>
+          <slot name="slice" :specs="slice.rules.flatMap((x) => x.specs)" />
         </h3>
         <div v-for="rule in slice.rules" :key="rule.rule ?? ''" class="bm-review-rule" data-testid="review-rule">
           <p v-if="rule.rule" class="bm-rule"><strong>Rule:</strong> {{ rule.rule }}</p>
-          <ReviewSpec v-for="item in rule.specs" :key="item.spec.id" :item="item" />
+          <ReviewSpec v-for="item in rule.specs" :key="item.spec.id" :item="item" :linked="item.spec.id === linked">
+            <slot name="spec" :item="item" />
+          </ReviewSpec>
         </div>
       </section>
     </section>
