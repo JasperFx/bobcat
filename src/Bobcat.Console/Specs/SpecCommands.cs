@@ -1,3 +1,4 @@
+using Bobcat.Rendering;
 using Bobcat.Monitoring;
 using Bobcat.Supervisor;
 using JasperFx.CommandLine;
@@ -93,7 +94,7 @@ public class SpecInput
         AnsiConsole.Console = AnsiConsole.Create(new AnsiConsoleSettings
         {
             Out = new AnsiConsoleOutput(System.Console.Error)
-        });
+        }).WithUsableWidth();
     }
 
     internal Task<SpecProject> ProjectAsync()
