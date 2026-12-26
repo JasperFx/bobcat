@@ -13,6 +13,7 @@
  * console's preferred model: the newest pushed from a repository with runs on the board, else the
  * newest of all. The renderer is the shared package's and knows nothing of this; it is all page.
  */
+import { usePageTitle } from '@/composables/pageTitle'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -468,6 +469,8 @@ function onViewportChange(viewport: ViewportState) {
 }
 
 onBeforeUnmount(dropHeldViewport)
+
+usePageTitle(() => 'Event Model')
 </script>
 
 <template>

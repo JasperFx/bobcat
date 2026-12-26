@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import RunButton from '@/components/RunButton.vue'
 import { loadRunner, loadRunnerSpecs, runnerState, tableFor, type RunnerSpecView, type RunnerView } from '@/lib/runners'
+import { usePageTitle } from '@/composables/pageTitle'
 import { useRunnersStore } from '@/stores/runners-store'
 
 /**
@@ -54,6 +55,8 @@ const hasSteps = computed(() => (specs.value ?? []).some((s) => s.steps.length >
 function where(found: RunnerView): string {
   return [found.repositorySlug ?? found.repository, found.branch ? `@ ${found.branch}` : null].filter(Boolean).join(' ')
 }
+
+usePageTitle(() => `Runner · ${runner.value?.suite ?? props.runnerId}`)
 </script>
 
 <template>

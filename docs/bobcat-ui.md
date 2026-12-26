@@ -126,6 +126,12 @@ failed and skipped counts, when it started and how long it took) and, when
 a [resident runner](#run-buttons) is attached for the suite, the runner's state and its `▶ Run all ·
 cold` button. Suites with a live run sort first, then the rest by their most recent run; a runner
 whose suite has not run yet still has a row, so there is something to press before anything has run.
+
+When the latest run was of only part of the suite, the row says so and keeps the last run of all of it in
+view: `1 passed · only 1 of 117 ran · last full run: 41 failed`, never a plain green. A run a Run button
+started is judged on the specifications it asked for. Any other run says nothing about its filter, so it
+counts as partial when it ran under half as many tests as the largest run kept, for suites of ten or more.
+
 The page states what the UI keeps (`keeps 5 runs per suite · 14 days of archive`, read from
 `GET /api/retention`, so it says what *this* UI is configured with).
 
@@ -236,7 +242,8 @@ and the agent session if any. Summary tiles count passed, failed, running, no re
 on retry, and while the run is live the same overall progress bar the board's suite row shows:
 done of the planned total, elapsed and an estimate, green until the first failure and red after it. Down the side is a **table of contents**: the suite tree, suite › feature › scenario,
 with a live status on every node and the counts per feature. A tile or a chip filters it and the
-page by status, clicking a node scrolls to it, **Go to running** scrolls the running scenario into
+page by status (an acceptance specification not yet passing has a tile and a chip of its own,
+`?status=acceptance`, and is not among the failed), clicking a node scrolls to it, **Go to running** scrolls the running scenario into
 view, and **follow** keeps it there as the run advances. A passed scenario is folded to its line;
 a failed or running one is open on its specification, and any of them opens with a click.
 
@@ -308,7 +315,8 @@ A runner registers what its suite specifies, and the buttons send it the identit
 (a fresh test host on the current code) or **warm** (a test host kept open between runs). Every
 button says which it will send -- `▶ Run again · warm` -- from the choice remembered in your browser,
 which the Cold / Warm switch in the dialog changes for every button at once; a runner with no warm
-host gets a cold run, and the dialog says so. With no runner attached, the button says how to start
+host gets a cold run, and the dialog says so. The dialog follows the run to its result, `1 passed` or
+`1 failed`, with a link to it. With no runner attached, the button says how to start
 one.
 
 The board gives every attached runner a row for its suite, before anything has run, with its state

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import RunSession from '@/components/RunSession.vue'
-import { folderNameOf, nothingRanText, ranNothing } from '@/lib/runBoard'
+import { folderNameOf, nothingRanText, ranNothing, verdictTextOf, verdictToneOf } from '@/lib/runBoard'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 import ScenarioProgress from '@/components/ScenarioProgress.vue'
@@ -17,6 +17,7 @@ import { storeToRefs } from 'pinia'
 import { useRunnersStore } from '@/stores/runners-store'
 import { buildProblemFor, buildProblems } from '@/lib/builds'
 import { formatAbsolute, formatDuration, formatRelative, useNow } from '@/composables/time'
+import { titleMark, usePageTitle } from '@/composables/pageTitle'
 import { ensureRunEvents } from '@/messages/hydrate'
 import { commandForRun, describeCommand, rebuiltSince } from '@/lib/runners'
 import { commandLineOf, plannedHintOf } from '@/lib/liveProgress'
@@ -61,6 +62,11 @@ const route = useRoute()
 const router = useRouter()
 const run = computed(() => runs.runById(props.runId))
 const { runners } = useRunners()
+
+usePageTitle(() => {
+  const r = run.value
+  return r ? `${titleMark(verdictToneOf(r))}${verdictTextOf(r)} · ${r.suite}` : 'Run'
+})
 const now = useNow(1000)
 
 // bobcat#784: the board hydrates from a summary per run; this page is where a run's events are
@@ -535,9 +541,9 @@ function durationOf(scenario: ScenarioState): string | null {
       <div v-if="summary.passedOnRetry > 0" class="bm-tile" data-status="retried" data-testid="tile-retried">
         <span class="bm-tile-count">{{ summary.passedOnRetry }}</span><span class="bm-tile-label">passed on retry</span>
       </div>
-      <div v-if="summary.acceptanceFailing > 0" class="bm-tile" data-status="retried" data-testid="tile-acceptance">
+      <button v-if="summary.acceptanceFailing > 0" type="button" class="bm-tile" data-status="retried" data-testid="tile-acceptance" :data-active="filter === 'acceptance' || undefined" @click="toggleFilter('acceptance')">
         <span class="bm-tile-count">{{ summary.acceptanceFailing }}</span><span class="bm-tile-label">acceptance not yet passing</span>
-      </div>
+      </button>
     </div>
     <LiveRunProgress
       v-if="live"
@@ -575,7 +581,7 @@ function durationOf(scenario: ScenarioState): string | null {
         </p>
 
         <p v-if="sections.length === 0 && filter && tree.features.length > 0" class="bm-run-empty" data-testid="nothing-filtered">
-          Nothing {{ filter === 'pending' ? 'without a result' : filter }} {{ zoom ? 'in this part of the run' : 'in this run' }}.
+          Nothing {{ filter === 'pending' ? 'without a result' : filter === 'acceptance' ? 'waiting on acceptance' : filter }} {{ zoom ? 'in this part of the run' : 'in this run' }}.
         </p>
 
         <section
@@ -615,6 +621,7 @@ function durationOf(scenario: ScenarioState): string | null {
             </button>
             <span class="bm-feature-counts">
               <span v-if="feature.counts.failed" class="bm-count-failed">{{ feature.counts.failed }} failed</span>
+              <span v-if="feature.counts.acceptance" class="bm-count-acceptance">{{ feature.counts.acceptance }} acceptance not yet passing</span>
               <span v-if="feature.counts.running" class="bm-count-running">{{ feature.counts.running }} running</span>
               <span v-if="feature.counts.pending" class="bm-count-pending">{{ feature.counts.pending }} to go</span>
               <span v-if="feature.counts.passed" class="bm-count-passed">{{ feature.counts.passed }} passed</span>
@@ -863,6 +870,10 @@ button.bm-tile:hover,
   display: inline-flex;
   gap: 10px;
   font-size: 12px;
+}
+
+.bm-count-acceptance {
+  color: var(--bm-state-retrying);
 }
 
 .bm-count-failed {

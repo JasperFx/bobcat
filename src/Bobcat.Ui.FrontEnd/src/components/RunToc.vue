@@ -41,6 +41,7 @@ const emit = defineEmits<{
 const LABELS: Record<TocStatus, string> = {
   running: 'running',
   failed: 'failed',
+  acceptance: 'acceptance not yet passing',
   pending: 'no result yet',
   passed: 'passed',
 }
@@ -48,6 +49,7 @@ const LABELS: Record<TocStatus, string> = {
 const GLYPHS: Record<TocStatus, string> = {
   running: '▶',
   failed: '✗',
+  acceptance: '◌',
   pending: '○',
   passed: '✓',
 }
@@ -249,6 +251,13 @@ function rollupOf(counts: RunTree['counts']): string {
 
 .bm-toc-chip[data-status='failed'] {
   color: var(--bm-state-failed);
+}
+
+.bm-toc-chip[data-status='acceptance'],
+.bm-toc-count[data-status='acceptance'],
+[data-status='acceptance'] > .bm-toc-node > .bm-toc-glyph,
+.bm-toc-suite[data-status='acceptance'] > .bm-toc-glyph {
+  color: var(--bm-state-retrying);
 }
 
 .bm-toc-chip[data-status='passed'] {

@@ -142,6 +142,16 @@ describe('DashboardView', () => {
       expect(rows[1]!.find('[data-testid="suite-build"]').exists()).toBe(false)
     })
 
+    it('a one-spec re-run does not turn a failing suite green', async () => {
+      finishedRun(store, 'full', 'Bank.Tests', '2026-09-01T11:00:00Z', '/repo', 41)
+      finishedRun(store, 'one', 'Bank.Tests', '2026-09-01T11:55:00Z')
+
+      const latest = render().find('[data-testid="suite-latest"]')
+      expect(latest.attributes('data-tone')).toBe('partial')
+      expect(latest.text()).toContain('1 passed · only 1 of 42 ran')
+      expect(latest.find('[data-testid="suite-last-full"]').text()).toBe('last full run: 41 failed')
+    })
+
     it('shows one row per suite with its latest result, however many runs it has', async () => {
       finishedRun(store, 'r1', 'Busy.Suite', '2026-09-01T11:40:00Z')
       finishedRun(store, 'r2', 'Busy.Suite', '2026-09-01T11:50:00Z', '/repo', 2)

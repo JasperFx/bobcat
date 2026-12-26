@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePageTitle } from '@/composables/pageTitle'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { storeToRefs } from 'pinia'
@@ -243,6 +244,8 @@ async function ejectMany(unfiltered: BulkScope): Promise<void> {
 }
 
 const ejectableCount = computed(() => runs.allRuns.filter((run) => ejectable(run) && matchesRepository(run)).length)
+
+usePageTitle(() => 'Runs')
 </script>
 
 <template>
