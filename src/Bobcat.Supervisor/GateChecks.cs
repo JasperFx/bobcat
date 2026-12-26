@@ -344,17 +344,21 @@ public sealed class GateCounts
     {
         try
         {
-            if (!File.Exists(path)) return Empty();
-
-            var read = JsonSerializer.Deserialize<Dictionary<string, UnitCounts>>(File.ReadAllText(path));
-            return read is null
-                ? Empty()
-                : new GateCounts(new Dictionary<string, UnitCounts>(read, StringComparer.Ordinal));
+            return File.Exists(path) ? Read(path) : Empty();
         }
         catch
         {
             return Empty();
         }
+    }
+
+    /// <summary>Load, throwing when the file is missing or is not a count record: for a caller to whom that is a problem (<see cref="CountCheck"/>).</summary>
+    public static GateCounts Read(string path)
+    {
+        var read = JsonSerializer.Deserialize<Dictionary<string, UnitCounts>>(File.ReadAllText(path));
+        return read is null
+            ? Empty()
+            : new GateCounts(new Dictionary<string, UnitCounts>(read, StringComparer.Ordinal));
     }
 
     /// <summary>The last recorded counts of <paramref name="unitName"/>, or null when it has none.</summary>
@@ -367,13 +371,14 @@ public sealed class GateCounts
         return this;
     }
 
-    /// <summary>Write, creating the directory.</summary>
+    /// <summary>Write, creating the directory. Sorted by name, so a committed file changes only where a count did.</summary>
     public void Save(string path)
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(path));
         if (directory is not null) Directory.CreateDirectory(directory);
 
-        File.WriteAllText(path, JsonSerializer.Serialize(_units, options));
+        var sorted = new SortedDictionary<string, UnitCounts>(_units, StringComparer.Ordinal);
+        File.WriteAllText(path, JsonSerializer.Serialize(sorted, options) + "\n");
     }
 
     /// <summary>The unit names with a record.</summary>
