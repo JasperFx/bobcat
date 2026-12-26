@@ -60,6 +60,9 @@ public static class BobcatCommands
         factory.RegisterCommand<Specs.SpecPickCommand>();
         factory.RegisterCommand<Specs.SpecWatchCommand>();
 
+        // How often a specification fails, over many runs with retries off (bobcat#984)
+        factory.RegisterCommand<Specs.SoakCommand>();
+
         // What those specifications are written in (bobcat#552): every step helper the project can call
         factory.RegisterCommand<Specs.VocabularyCommand>();
 

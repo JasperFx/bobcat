@@ -1,0 +1,227 @@
+using Bobcat.Rendering;
+using Bobcat.Runtime;
+using Bobcat.Supervisor;
+using JasperFx.CommandLine;
+using Spectre.Console;
+
+namespace Bobcat.Console.Specs;
+
+public class SoakInput : SpecTargetInput
+{
+    [Description("Soak the specifications that failed or errored in this project's last `bobcat run`")]
+    [FlagAlias("failed", true)]
+    public bool FailedFlag { get; set; }
+
+    [Description("How many times to run each specification; 100 by default")]
+    [FlagAlias("times", true)]
+    public int TimesFlag { get; set; } = 100;
+
+    [Description("Share the repetitions between N worker processes; 1 (serial) by default. Specifications then run against copies of themselves")]
+    public int WorkersFlag { get; set; } = 1;
+
+    [Description("Start a new process for every repetition, instead of repeating in one")]
+    [FlagAlias("fresh", true)]
+    public bool FreshFlag { get; set; }
+
+    [Description("Start no further repetition after this long (90s, 10m, 1h)")]
+    [FlagAlias("for", true)]
+    public string? ForFlag { get; set; }
+
+    [Description("Stop repeating a specification once it has failed this many times")]
+    [FlagAlias("stop-after", true)]
+    public int? StopAfterFlag { get; set; }
+
+    [Description("Count a specification in flight longer than this as a failure and kill its worker (90s, 5m, 1h); 5m by default")]
+    [FlagAlias("stall", true)]
+    public string? StallFlag { get; set; }
+
+    [Description("Print the report as JSON on standard output; everything else goes to standard error")]
+    public bool JsonFlag { get; set; }
+
+    [Description("Also write the JSON report to this file")]
+    public string? OutFlag { get; set; }
+
+    internal void RouteConsole()
+    {
+        if (JsonFlag) routeConsoleToStandardError();
+    }
+
+    /// <summary>The flag that is wrong, in a sentence; null when none is.</summary>
+    internal string? Refusal(out TimeSpan? budget, out TimeSpan stall)
+    {
+        budget = null;
+        stall = Supervision.DefaultStall;
+
+        if (TimesFlag < 1) return "--times must be 1 or more.";
+        if (WorkersFlag < 1) return "--workers must be 1 or more.";
+        if (StopAfterFlag is < 1) return "--stop-after must be 1 or more.";
+
+        if (ForFlag is not null)
+        {
+            if (!Supervision.TryParseDuration(ForFlag, out var limit)) return notADuration("--for", ForFlag);
+            budget = limit;
+        }
+
+        if (StallFlag is not null && !Supervision.TryParseDuration(StallFlag, out stall))
+        {
+            return notADuration("--stall", StallFlag);
+        }
+
+        var narrowed = FeatureFlag.Any() || ScenarioFlag.Any() || SpecSelectionFlow.CoordinatesOf(this).NarrowsAnything;
+        if (FailedFlag && narrowed)
+        {
+            return "--failed chooses what to soak from the last run; it cannot be combined with --feature, --scenario, "
+                   + "--slice, --chapter, --domain, --pattern, --rule or --trait.";
+        }
+
+        // A bare `bobcat soak` would be the whole suite a hundred times over, which nobody types on purpose.
+        return FailedFlag || narrowed
+            ? null
+            : "Say what to soak: --failed, --feature, --scenario, --slice, --chapter, --domain, --pattern, --rule or --trait.";
+    }
+
+    private static string notADuration(string flag, string value)
+        => $"{flag} '{value}' is not a duration; write it as 90s, 5m, 1h, 500ms or 00:05:00.";
+}
+
+/// <summary>
+/// <c>bobcat soak</c> — run chosen specifications many times with retries off and say how often each
+/// fails, how, and how sure that figure is (bobcat#984, <see cref="Soak"/>).
+/// </summary>
+/// <remarks>
+/// It leaves <c>obj/bobcat/last-run.json</c> alone, so <c>--failed</c> means the same thing before and
+/// after it, and publishes nothing to a console: a hundred repetitions would be a hundred run cards.
+/// </remarks>
+[Description("Run chosen specifications many times and report how often each one fails", Name = "soak")]
+public class SoakCommand : JasperFxAsyncCommand<SoakInput>
+{
+    public SoakCommand()
+    {
+        Usage("Soak the spec project found from the current directory").NoArguments();
+        Usage("Soak a spec project").Arguments(x => x.Project);
+    }
+
+    public override async Task<bool> Execute(SoakInput input)
+    {
+        input.RouteConsole();
+
+        if (input.Refusal(out var budget, out var stall) is { } refusal)
+        {
+            AnsiConsole.MarkupLine($"[red]{Markup.Escape(refusal)}[/]");
+            return false;
+        }
+
+        var project = await input.ProjectAsync();
+
+        IReadOnlyList<string>? failed = null;
+        if (input.FailedFlag)
+        {
+            if (SpecSelectionFlow.LastRunOf(project) is not { } last) return false;
+
+            failed = SpecSelectionFlow.FailedIn(last, project, out var answered);
+            if (failed is null) return answered;
+        }
+
+        if (!await project.BuildAsync(input.NoBuildFlag)) return false;
+
+        var chosen = failed is null
+            ? await SpecSelectionFlow.ChooseAsync(project, input)
+            : await SpecSelectionFlow.IdentitiesAsync(project, failed);
+        if (chosen is null) return false;
+
+        // Blank is unset to each of these. The host inherits this process's environment, and a results
+        // file, a render or a run card per repetition is not what a CI job that sets them meant.
+        var factory = new MtpWorkerFactory(project.HostPath, new Dictionary<string, string>
+        {
+            ["BOBCAT_MONITOR"] = "0",
+            [ResultsFile.EnvironmentVariable] = "",
+            [ProjectedSpecConsole.EnvironmentVariable] = "0"
+        });
+
+        var soak = new Soak(factory)
+        {
+            Times = input.TimesFlag,
+            MaxParallelWorkers = input.WorkersFlag,
+            FreshProcesses = input.FreshFlag,
+            TimeBudget = budget,
+            StopAfterFailures = input.StopAfterFlag,
+            StallThreshold = stall,
+            Specifications = SpecSelection.Of(chosen.Identities),
+            Commit = await commitOf(project.Directory)
+        };
+
+        // Ctrl+C reports what was learned so far rather than losing an hour of repetitions.
+        using var interrupt = new CancellationTokenSource();
+        ConsoleCancelEventHandler onCancel = (_, e) =>
+        {
+            e.Cancel = true;
+            interrupt.Cancel();
+        };
+        System.Console.CancelKeyPress += onCancel;
+
+        SoakResults results;
+        try
+        {
+            var name = Markup.Escape(project.Name);
+            if (AnsiConsole.Profile.Capabilities.Interactive && !System.Console.IsOutputRedirected)
+            {
+                results = await AnsiConsole.Status().StartAsync($"Soaking {name}…", context =>
+                {
+                    soak.Progress = (finished, times) => context.Status($"Soaking {name}: {finished} of {times} repetitions");
+                    return soak.Run(interrupt.Token);
+                });
+            }
+            else
+            {
+                // A log keeps every line, so it gets a line per tenth rather than one per repetition.
+                soak.Progress = (finished, times) =>
+                {
+                    if (finished * 10 / times > (finished - 1) * 10 / times)
+                    {
+                        AnsiConsole.MarkupLine($"[dim]Soaking {name}: {finished} of {times} repetitions[/]");
+                    }
+                };
+                results = await soak.Run(interrupt.Token);
+            }
+        }
+        finally
+        {
+            System.Console.CancelKeyPress -= onCancel;
+        }
+
+        var json = SoakReport.ToJson(results);
+        System.Console.WriteLine(input.JsonFlag ? json : SoakReport.ToText(results));
+
+        if (input.OutFlag is { Length: > 0 } file)
+        {
+            var path = Path.GetFullPath(file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, json);
+            AnsiConsole.MarkupLine($"[dim]report: {Markup.Escape(path)}[/]");
+        }
+
+        return results.ExitCode == 0;
+    }
+
+    /// <summary>The short commit the project was built from; null outside a git checkout or without git.</summary>
+    private static async Task<string?> commitOf(string directory)
+    {
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("git", ["-C", directory, "rev-parse", "--short", "HEAD"])
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+
+            using var git = System.Diagnostics.Process.Start(start)!;
+            var output = await git.StandardOutput.ReadToEndAsync();
+            await git.WaitForExitAsync();
+            return git.ExitCode == 0 && output.Trim() is { Length: > 0 } commit ? commit : null;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+}
