@@ -5,6 +5,8 @@ processes, and the failure modes to expect on the way. Written from four real su
 `PersistenceTests` and `Redis.Tests`, Polecat's `Polecat.Tests`, and Bobcat's own -- so the list is
 what actually broke, not what might.
 
+[Introducing the Bobcat Supervisor for Reliable .NET Integration Suites](https://jasperfx.net/news/introducing-bobcat-supervisor) is the short introduction to the supervisor itself.
+
 ## Measured so far
 
 | Suite | Tests | Sequential | 4 workers | Result |

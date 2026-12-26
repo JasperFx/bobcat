@@ -21,6 +21,7 @@ export default defineConfig({
       { text: 'Tutorials', link: '/tutorials/' },
       { text: 'Guides', link: '/getting-started' },
       { text: 'Supervising', link: '/parallel-ready-suites' },
+      { text: 'Support Plans', link: 'https://jasperfx.net/support-plans/' },
       { text: 'Join Chat', link: 'https://discord.gg/WMxrvegf8H' }
     ],
     sidebar: [
