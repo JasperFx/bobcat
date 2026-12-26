@@ -401,6 +401,13 @@ public sealed class MonitorRunRegistry : IDisposable
     /// Ordering is by start, and a run with no <c>run_started</c> at all sorts oldest: it has
     /// no claim to a slot ahead of one that announced itself.
     /// </para>
+    /// <para>
+    /// <strong>The suite's last whole run is kept beside them</strong>, when the runs inside the cap
+    /// are all re-runs of a part of it. Five one-spec re-runs used to eject the run whose failures
+    /// they were re-running, and the board then had nothing that said how the suite stood. A whole
+    /// run is one within a tenth of the largest on the board, so a suite that lost a few tests since
+    /// does not hold on to its old, larger run. At most one run over the cap.
+    /// </para>
     /// </remarks>
     public IReadOnlyList<Guid> SweepRetainedRuns()
     {
@@ -412,14 +419,26 @@ public sealed class MonitorRunRegistry : IDisposable
                 .Select(e => e.Projection)
                 .Where(p => p.Finished || p.Orphaned)
                 .GroupBy(p => (p.RepositorySlug ?? p.Repository, p.Suite))
-                .SelectMany(job => job
-                    .OrderByDescending(p => p.StartedAt ?? DateTimeOffset.MinValue)
-                    .Skip(_retainedRuns))
+                .SelectMany(job =>
+                {
+                    var newestFirst = job.OrderByDescending(p => p.StartedAt ?? DateTimeOffset.MinValue).ToList();
+                    var whole = lastWholeRun(newestFirst);
+                    return newestFirst.Skip(_retainedRuns).Where(p => p != whole);
+                })
                 .Select(p => p.RunId)
                 .ToList();
 
             return doomed.Where(Remove).ToList();
         }
+    }
+
+    private static RunProjection? lastWholeRun(IReadOnlyList<RunProjection> newestFirst)
+    {
+        var finished = newestFirst.Where(p => p.Finished && p.ScenarioCount > 0).ToList();
+        if (finished.Count == 0) return null;
+
+        var largest = finished.Max(p => p.ScenarioCount);
+        return finished.First(p => p.ScenarioCount * 10 >= largest * 9);
     }
 
     public string ArchiveFileFor(Guid runId) => Path.Combine(_dataPath, $"{runId}.ndjson");

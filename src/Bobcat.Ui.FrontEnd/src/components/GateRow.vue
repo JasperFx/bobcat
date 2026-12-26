@@ -36,6 +36,7 @@ const VERDICT_TEXT: Record<GateGroup<RunState>['tone'], string> = {
   live: 'running',
   passed: 'passed',
   retried: 'passed on retry',
+  acceptance: 'acceptance not yet passing',
   failed: 'failed',
   empty: 'a unit ran no tests',
   orphaned: 'a unit was orphaned',
@@ -160,6 +161,7 @@ const verdict = computed(() => VERDICT_TEXT[props.gate.tone])
 }
 
 [data-tone='retried'],
+[data-tone='acceptance'],
 [data-tone='empty'],
 [data-tone='orphaned'] {
   color: var(--bm-state-retrying);
