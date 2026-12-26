@@ -32,6 +32,7 @@ public class ResultsFileReaderTests
         {
             Title = "refuses an empty order",
             FeatureTitle = "Orders",
+            SharedGroup = "Placing orders",
             Succeeded = false,
             Counts = new Counts(1, 2, 1),
             DurationMs = 120,

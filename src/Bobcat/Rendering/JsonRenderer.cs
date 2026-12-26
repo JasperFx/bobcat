@@ -85,6 +85,7 @@ public static class JsonRenderer
             Id = spec.FeatureTitle is null ? null : $"{spec.FeatureTitle}/{spec.Title}",
             Title = spec.Title,
             Feature = spec.FeatureTitle,
+            SharedGroup = spec.SharedGroup,
             Succeeded = spec.Succeeded,
             Verdict = spec.Verdict,
             SpecLifecycle = spec.Lifecycle == Lifecycle.Acceptance ? "acceptance" : null,
@@ -308,6 +309,13 @@ internal class JsonScenarioOutput
 
     public string Title { get; set; } = "";
     public string? Feature { get; set; }
+
+    /// <summary>
+    /// The feature title of the shared base class the specification was written on, when the test class
+    /// inherits it (bobcat#988). Absent otherwise.
+    /// </summary>
+    public string? SharedGroup { get; set; }
+
     public bool Succeeded { get; set; }
 
     /// <summary>

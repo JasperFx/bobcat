@@ -462,7 +462,8 @@ public class BobcatGenerator : IIncrementalGenerator
                         claim.Where ?? Microsoft.CodeAnalysis.Location.None,
                         others.Select(x => x.Where).Where(x => x is not null).Cast<Microsoft.CodeAnalysis.Location>(),
                         duplicate.Identity,
-                        string.Join(", ", others.Select(x => x.Describe()))));
+                        string.Join(", ", others.Select(x => x.Describe())),
+                        duplicate.Fix));
                 }
             }
 
@@ -710,10 +711,7 @@ internal static class Diagnostics
         "BOBCAT036",
         "Two projected specifications share one spec identity",
         "The spec identity '{0}' is also claimed by {1}. Identity filtering, the resident runner, the " +
-        "flake/duration ledger and the Event Model would treat them as one specification. Rename one of " +
-        "the test methods, or give one an explicit scenario name with [BobcatSpec(Name = \"...\")]. For two " +
-        "data rows of one method, change or remove the repeated row, or give it its own label with " +
-        "[BobcatExample(\"...\", ...)].",
+        "flake/duration ledger and the Event Model would treat them as one specification. {2}",
         "Bobcat",
         DiagnosticSeverity.Error,
         true,
