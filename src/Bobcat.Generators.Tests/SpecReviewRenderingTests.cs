@@ -203,4 +203,51 @@ public class SpecReviewRenderingTests
     {
         run().Result.Diagnostics.Where(x => x.Id == "BOBCAT047").ShouldBeEmpty();
     }
+
+    /// <summary>bobcat#987: two Givens can read alike and arrange different things, so the review says what the words leave out.</summary>
+    [Fact]
+    public void an_argument_the_text_leaves_out_is_in_the_review()
+    {
+        var outcome = GeneratorHarness.Run("""
+            using System;
+            using System.Threading;
+            using Bobcat;
+
+            namespace Bobcat.Xunit { public class BobcatSpecAttribute : global::Xunit.FactAttribute { } }
+
+            namespace Hotel
+            {
+                using Bobcat.Xunit;
+
+                public record RoomBooked(int RoomNumber);
+
+                [BobcatFeature("Unstated")]
+                public class Specs
+                {
+                    [Given("room {room} has already recorded these events")]
+                    public void Recorded(int room, CancellationToken ct, string note = "", params object[] events) { }
+
+                    [Given("{rows:count} rows")]
+                    public void Rows(int rows, Func<int> later) { }
+
+                    [BobcatSpec]
+                    public void a_spec()
+                    {
+                        Recorded(7, CancellationToken.None, events: new object[] { new RoomBooked(101), new RoomBooked(102) });
+                        Recorded(7, CancellationToken.None, "late");
+                        Rows(3, () => 1);
+                    }
+                }
+            }
+            """);
+        outcome.CompilationErrors.ShouldBeEmpty();
+
+        var steps = SpecReviewTests.Read(outcome.GeneratedSource("BobcatSpecReview")).GetProperty("specs")[0].GetProperty("steps");
+        steps.EnumerateArray().Select(x => x.GetProperty("unstated").GetRawText()).ShouldBe(
+        [
+            """[{"name":"events","value":"[RoomBooked(RoomNumber: 101), RoomBooked(RoomNumber: 102)]"}]""",
+            """[{"name":"note","value":"\u0022late\u0022"}]""".Replace("\\u0022", "\\\""),
+            """[{"name":"later"}]"""
+        ]);
+    }
 }

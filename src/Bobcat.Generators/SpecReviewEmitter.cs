@@ -112,6 +112,8 @@ internal static class SpecReviewEmitter
 
         if (step.Table is not null) sb.Append(",\"table\":").Append(json(step.Table));
         if (step.Unreadable.Count > 0) sb.Append(",\"unreadable\":[").Append(string.Join(",", step.Unreadable.Select(json))).Append(']');
+        if (step.Unstated.Count > 0)
+            sb.Append(",\"unstated\":[").Append(string.Join(",", step.Unstated.Select(a => "{\"name\":" + json(a.Name) + (a.Value is null ? "" : ",\"value\":" + json(a.Value)) + "}"))).Append(']');
         sb.Append('}');
     }
 

@@ -356,9 +356,16 @@ public class SpecRunCommand : JasperFxAsyncCommand<SpecRunInput>
     }
 }
 
+public class SpecPreviewInput : SpecInput
+{
+    [Description("Draw the specifications that start from the same Given as branches under it, with the Given shown once")]
+    [FlagAlias("tree", true)]
+    public bool TreeFlag { get; set; }
+}
+
 /// <summary><c>bobcat preview</c> — what a spec project specifies, without running it.</summary>
 [Description("Show a spec project's specifications without running them", Name = "preview")]
-public class SpecPreviewCommand : JasperFxAsyncCommand<SpecInput>
+public class SpecPreviewCommand : JasperFxAsyncCommand<SpecPreviewInput>
 {
     public SpecPreviewCommand()
     {
@@ -366,7 +373,7 @@ public class SpecPreviewCommand : JasperFxAsyncCommand<SpecInput>
         Usage("Preview a spec project").Arguments(x => x.Project);
     }
 
-    public override async Task<bool> Execute(SpecInput input)
+    public override async Task<bool> Execute(SpecPreviewInput input)
     {
         // --json: the review document is the only thing on standard output (bobcat#967)
         input.RouteConsole();
@@ -384,7 +391,7 @@ public class SpecPreviewCommand : JasperFxAsyncCommand<SpecInput>
                 return true;
             }
 
-            return SpecReviewPreview.Render(review, input) == 0;
+            return SpecReviewPreview.Render(review, input, input.TreeFlag) == 0;
         }
 
         return await SpecHost.PreviewAsync(project) == 0;
