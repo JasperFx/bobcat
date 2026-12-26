@@ -327,7 +327,8 @@ The board gives every attached runner a row for its suite, before anything has r
 and a **Run all** button that runs its whole project; the status strip names the runner on every
 page. The row's `runner` link opens its page, at
 `/runners/{runnerId}`: every specification it can run, by feature, with the steps each one plans,
-and a run button for each feature and each specification. It is the UI's `bobcat preview`, and like
+and a run button for each feature and each specification. An outline, a search box and a **#** link beside each
+specification work as they do on the [Specifications tab](#the-specifications-tab). It is the UI's `bobcat preview`, and like
 it shows templates (`{amount}`) rather than values, because nothing has run — except a table written
 as a constant at the call site (a raw string literal, or a `nameof` interpolation), which is a build
 fact like the template and is drawn as a grid under its step, with no verdict column (bobcat#827). A
@@ -369,8 +370,9 @@ Every card exports its run, and so does `GET /api/runs/{runId}/export?format=…
 ## The Specifications tab
 
 The **Specifications** tab shows every specification of the spec projects the UI was pointed at, Given/When/Then
-with its values, [read from their builds](reviewing-specifications.md) with nothing run. There is no verdict, no
-timing and no run button. It is for reading a suite and reviewing it, which a database that isn't up can't hold back.
+with its values, [read from their builds](reviewing-specifications.md) with nothing run. As it opens there is no
+verdict, no timing and no run button. It is for reading a suite and reviewing it, which a database that isn't up can't
+hold back.
 
 - Specifications are grouped as an Event Model reads: chapter, slice (or feature, for a spec bound to no slice),
   then rule. Each spec keeps the order it has in its file.
@@ -381,6 +383,14 @@ timing and no run button. It is for reading a suite and reviewing it, which a da
 - Each spec links to its file and line through a `vscode://` link, which VS Code and Cursor open.
 - A search box narrows by title, rule or step text. **Print** gives a clean page: the header, the status line and the
   controls are left off.
+- The outline on the left lists each slice and its specifications, and goes to the one you click.
+- The search, the chosen project and the results switch are in the page's address, so the page as it stands can be
+  shared. **#** beside a specification is a link to that specification.
+
+**Results**, off unless switched on, adds how each specification last ran, with a link to that run's page for it, and
+a link from a slice to the Event Model when the model has it. It reads the runs on the board that were of the same
+checkout; a theory reads as its worst row, and a result from before the last build says so. With a
+[resident runner](resident-runner.md) of the suite attached, each specification and each slice has a run button.
 
 The UI reads each project's newest `bin/*/*/<project>.dll` and reads it again when it is rebuilt, so **Reload** after a
 build is enough. It never loads or runs the assembly. With no spec project found, the tab says where it looked; start
