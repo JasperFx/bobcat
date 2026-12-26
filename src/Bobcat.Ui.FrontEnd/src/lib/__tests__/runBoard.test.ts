@@ -10,7 +10,7 @@ import {
   nothingRanText,
   folderNameOf,
   type GroupableRun,
-  type GroupableRunner, partialRunOf
+  type GroupableRunner, partialRunOf, verdictTextOf
 } from '../runBoard'
 
 /**
@@ -210,5 +210,23 @@ describe('partialRunOf', () => {
     expect(partialRunOf([{ ...ran(1), finished: false }, ran(117)], none)).toBeNull()
     expect(partialRunOf([ran(0), ran(117)], none)).toBeNull()
     expect(partialRunOf([], none)).toBeNull()
+  })
+})
+
+describe('a run of acceptance specs alone', () => {
+  const run = (passed: number, failed = 0) => ({
+    finished: true, orphaned: false, exitCode: 0,
+    counts: { passed, failed, passedOnRetry: 0, indeterminate: 0, skipped: 0, acceptanceFailing: 1 },
+  })
+
+  it('is not an empty run, and not a pass', () => {
+    expect(ranNothing(run(0))).toBe(false)
+    expect(verdictToneOf(run(0))).toBe('acceptance')
+    expect(verdictTextOf(run(0))).toBe('1 acceptance not yet passing')
+  })
+
+  it('takes nothing from a run that also passed or failed', () => {
+    expect(verdictToneOf(run(3))).toBe('passed')
+    expect(verdictToneOf(run(0, 1))).toBe('failed')
   })
 })

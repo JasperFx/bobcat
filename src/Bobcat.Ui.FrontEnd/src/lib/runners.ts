@@ -206,7 +206,7 @@ export function describeCommand(command: RunnerCommandView, runner: RunnerView):
   return `${what} · ${command.mode} · from ${command.requestedBy}`
 }
 
-function samePath(a: string | null | undefined, b: string | null | undefined): boolean {
+export function samePath(a: string | null | undefined, b: string | null | undefined): boolean {
   const normalize = (path: string | null | undefined) => (path ?? '').replace(/\\/g, '/').replace(/\/+$/, '')
   return normalize(a) === normalize(b)
 }

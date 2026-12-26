@@ -114,21 +114,21 @@ export interface VerdictRun {
   finished: boolean
   orphaned: boolean
   exitCode: number | null
-  counts: { passed: number; failed: number; indeterminate: number; passedOnRetry: number; skipped?: number | null } | null
+  counts: { passed: number; failed: number; indeterminate: number; passedOnRetry: number; skipped?: number | null; acceptanceFailing?: number | null } | null
 }
 
-export type VerdictTone = 'live' | 'passed' | 'retried' | 'failed' | 'empty' | 'orphaned' | 'unknown'
+export type VerdictTone = 'live' | 'passed' | 'retried' | 'failed' | 'acceptance' | 'empty' | 'orphaned' | 'unknown'
 
 /**
  * Whether a finished run ran nothing (bobcat#906): no test passed, failed, passed on retry or came
  * back indeterminate. In practice a test filter that matched nothing, which exits 0 — and a board
  * that called that green showed something that looks like proof and is not. Skipped tests are not
- * tests that ran.
+ * tests that ran; an acceptance spec not yet passing is one that did.
  */
 export function ranNothing(run: VerdictRun): boolean {
   const counts = run.counts
   if (!run.finished || run.orphaned || !counts) return false
-  return counts.passed + counts.failed + counts.passedOnRetry + counts.indeterminate === 0
+  return counts.passed + counts.failed + counts.passedOnRetry + counts.indeterminate + (counts.acceptanceFailing ?? 0) === 0
 }
 
 /**
@@ -146,6 +146,8 @@ export function verdictToneOf(run: VerdictRun): VerdictTone {
   // not start): red says that better than amber.
   if (ranNothing(run)) return run.exitCode !== null && run.exitCode !== 0 ? 'failed' : 'empty'
   if (run.counts.passedOnRetry > 0) return 'retried'
+  // Nothing but acceptance specs not yet passing: "0 passed" in green would call that a pass.
+  if (run.counts.passed === 0) return 'acceptance'
   return 'passed'
 }
 
@@ -167,6 +169,8 @@ export function verdictTextOf(run: VerdictRun): string {
       return nothingRanText(run)
     case 'retried':
       return `${run.counts!.passed} passed, ${run.counts!.passedOnRetry} on retry`
+    case 'acceptance':
+      return `${run.counts!.acceptanceFailing} acceptance not yet passing`
     case 'passed':
       return run.counts ? `${run.counts.passed} passed` : 'passed'
     case 'orphaned':
@@ -180,7 +184,7 @@ export function verdictTextOf(run: VerdictRun): string {
 function sizeOf(run: VerdictRun): number | null {
   const c = run.counts
   if (!run.finished || run.orphaned || !c) return null
-  return c.passed + c.failed + c.passedOnRetry + c.indeterminate + (c.skipped ?? 0)
+  return c.passed + c.failed + c.passedOnRetry + c.indeterminate + (c.skipped ?? 0) + (c.acceptanceFailing ?? 0)
 }
 
 /** What a run was asked for, when a runner's command started it: how many specs, of how many it has. */

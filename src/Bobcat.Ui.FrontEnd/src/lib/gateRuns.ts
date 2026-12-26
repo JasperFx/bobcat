@@ -63,6 +63,7 @@ const TONE_RANK: Record<VerdictTone, number> = {
   unknown: 3,
   live: 2,
   retried: 1,
+  acceptance: 1,
   passed: 0,
 }
 

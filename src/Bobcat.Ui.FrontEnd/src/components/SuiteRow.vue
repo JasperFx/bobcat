@@ -300,6 +300,7 @@ function previousTo(run: RunState): RunState[] {
 }
 
 .bm-suite-latest[data-tone='retried'],
+.bm-suite-latest[data-tone='acceptance'],
 .bm-suite-latest[data-tone='empty'],
 .bm-suite-latest[data-tone='orphaned'] {
   color: var(--bm-state-retrying);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { RunState } from '@/stores/runs-store'
-import { HISTORY_LENGTH, nothingRanText, ranNothing, verdictToneOf } from '@/lib/runBoard'
+import { HISTORY_LENGTH, nothingRanText, ranNothing, verdictTextOf, verdictToneOf } from '@/lib/runBoard'
 import { formatAbsolute, formatDuration, formatRelative, useNow } from '@/composables/time'
 
 /**
@@ -26,6 +26,8 @@ function verdictOf(run: RunState): string {
       return 'orphaned'
     case 'failed':
       return ranNothing(run) ? `failed (${nothingRanText(run)}, exit code ${run.exitCode})` : `failed (${run.counts?.failed ?? '?'} failed)`
+    case 'acceptance':
+      return verdictTextOf(run)
     case 'empty':
       return nothingRanText(run)
     case 'retried':
@@ -107,6 +109,7 @@ function titleOf(run: RunState): string {
   background: var(--bm-state-passed);
 }
 
+.bm-history-segment[data-tone='acceptance'],
 .bm-history-segment[data-tone='retried'] {
   background: var(--bm-state-retrying);
 }

@@ -340,6 +340,7 @@ export interface RunSummary {
   passedOnRetry?: number | null
   indeterminate?: number | null
   skipped?: number | null
+  acceptanceFailing?: number | null
   lastEventAt?: string | null
 }
 
@@ -440,6 +441,8 @@ export interface RunCounts {
   indeterminate: number
   // Skipped tests (bobcat#655): never folded into passed. Null from a publisher that does not say.
   skipped: number | null
+  // Acceptance specs not yet passing (bobcat#545): neither passed nor failed. Absent from an older publisher.
+  acceptanceFailing?: number
 }
 
 export interface RunState {
@@ -679,6 +682,7 @@ export const useRunsStore = defineStore('runs', () => {
           passedOnRetry: s.passedOnRetry ?? 0,
           indeterminate: s.indeterminate ?? 0,
           skipped: s.skipped ?? null,
+          acceptanceFailing: s.acceptanceFailing ?? undefined,
         }
       }
     }
@@ -706,6 +710,7 @@ export const useRunsStore = defineStore('runs', () => {
       passedOnRetry: e.passedOnRetry,
       indeterminate: e.indeterminate,
       skipped: e.skipped ?? null,
+      acceptanceFailing: e.acceptanceFailing ?? undefined,
     }
   }
 

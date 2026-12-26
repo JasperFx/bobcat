@@ -316,6 +316,28 @@ export function pathToScenario(tree: Pick<RunTree, 'features'>, uid: string): Su
   return search(tree.features, [])
 }
 
+/** The failures either side of one scenario, in the order the run page lists them. */
+export interface FailuresAround {
+  previous: string | null
+  next: string | null
+  /** This scenario's place among the failures, from one; null when it is not one of them. */
+  position: number | null
+  total: number
+}
+
+export function failuresAround(tree: Pick<RunTree, 'features'>, uid: string): FailuresAround {
+  const all = allNodes(tree).flatMap((node) => node.scenarios)
+  const at = all.findIndex((s) => s.uid === uid)
+  const failed = all.map((s, index) => ({ ...s, index })).filter((s) => s.status === 'failed')
+  const position = failed.findIndex((s) => s.uid === uid)
+  return {
+    previous: failed.filter((s) => s.index < at).pop()?.uid ?? null,
+    next: failed.find((s) => s.index > at)?.uid ?? null,
+    position: position < 0 ? null : position + 1,
+    total: failed.length,
+  }
+}
+
 /** Every scenario uid at or beneath a node. */
 export function uidsUnder(node: SuiteNode): Set<string> {
   const uids = new Set<string>()
