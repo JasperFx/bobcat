@@ -98,4 +98,30 @@ internal static class SpecUidJoin
 
         return map;
     }
+
+    /// <summary>
+    /// The discovered tests that run <paramref name="selection"/>, or why some of it cannot be run.
+    /// Named rather than dropped: a selection of three that quietly ran two reads as a pass.
+    /// </summary>
+    public static (List<WorkerTest> Selected, string? Missing) Select(
+        SpecManifest manifest, IReadOnlyList<WorkerTest> discovered, SpecSelection selection)
+    {
+        var uidsByIdentity = UidsByIdentity(manifest, discovered);
+        var uids = new HashSet<string>(StringComparer.Ordinal);
+        var missing = new List<string>();
+
+        foreach (var identity in selection.Identities)
+        {
+            if (uidsByIdentity.TryGetValue(identity, out var joined) && joined.Count > 0) uids.UnionWith(joined);
+            else missing.Add(identity);
+        }
+
+        if (missing.Count > 0)
+        {
+            return ([], $"No discovered test runs {(missing.Count == 1 ? "the specification" : "these specifications")}: "
+                        + string.Join(", ", missing));
+        }
+
+        return (discovered.Where(test => uids.Contains(test.Uid)).ToList(), null);
+    }
 }

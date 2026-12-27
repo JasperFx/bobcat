@@ -43,8 +43,12 @@ public class RunFailedAndRepeatTests : IDisposable
     private static Task<(int ExitCode, string Output, string Error)> bobcat(params string[] arguments)
         => bobcat(new Dictionary<string, string>(), arguments);
 
-    private static async Task<(int ExitCode, string Output, string Error)> bobcat(
+    private static Task<(int ExitCode, string Output, string Error)> bobcat(
         IReadOnlyDictionary<string, string> environment, params string[] arguments)
+        => command("run", environment, arguments);
+
+    private static async Task<(int ExitCode, string Output, string Error)> command(
+        string name, IReadOnlyDictionary<string, string> environment, params string[] arguments)
     {
         var start = new ProcessStartInfo(tool)
         {
@@ -53,7 +57,7 @@ public class RunFailedAndRepeatTests : IDisposable
             UseShellExecute = false
         };
 
-        foreach (var argument in (string[])["run", project, "--no-build", "--configuration", configuration, .. arguments])
+        foreach (var argument in (string[])[name, project, "--no-build", "--configuration", configuration, .. arguments])
         {
             start.ArgumentList.Add(argument);
         }
@@ -152,6 +156,89 @@ public class RunFailedAndRepeatTests : IDisposable
         {
             if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// bobcat#984: <c>bobcat soak</c> over the real worker. The flaky probe fails its first execution
+    /// only, so ten repetitions in one process are exactly one failure in ten.
+    /// </summary>
+    [Fact]
+    public async Task soak_measures_how_often_a_specification_fails()
+    {
+        var directory = Directory.CreateTempSubdirectory("bobcat-soak-").FullName;
+        try
+        {
+            var environment = new Dictionary<string, string>
+            {
+                ["BOBCAT_FLAKY_STATE"] = Path.Combine(directory, "flaky"),
+                ["BOBCAT_RESULTS"] = Path.Combine(directory, "results")
+            };
+            var file = Path.Combine(directory, "reports", "soak.json");
+
+            var soak = await command("soak", environment, "--scenario", "flaky until", "--times", "10", "--json", "--out", file);
+
+            soak.ExitCode.ShouldNotBe(0, soak.Error);
+            var test = JsonNode.Parse(soak.Output)!["tests"]!.AsArray().ShouldHaveSingleItem()!;
+            test["runs"]!.GetValue<int>().ShouldBe(10, soak.Output);
+            test["failed"]!.GetValue<int>().ShouldBe(1, soak.Output);
+            test["failures"]![0]!["errorType"]!.GetValue<string>().ShouldBe("System.InvalidOperationException");
+            File.ReadAllText(file).ShouldBe(soak.Output.TrimEnd());
+
+            // No results file per repetition, though the environment asked for them, and no last run
+            Directory.Exists(environment["BOBCAT_RESULTS"]).ShouldBeFalse();
+            File.Exists(lastRun).ShouldBeFalse();
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task soak_failed_soaks_what_the_last_run_left_red_and_leaves_that_record_alone()
+    {
+        await bobcat("--feature", "Basics");
+        var before = File.ReadAllText(lastRun);
+
+        var soak = await command("soak", new Dictionary<string, string>(), "--failed", "--times", "3", "--workers", "2");
+
+        soak.ExitCode.ShouldNotBe(0, soak.Error);
+        soak.Output.ShouldContain("Soak: 1 test(s)");
+        soak.Output.ShouldContain("Basics.always_fails");
+        soak.Output.ShouldContain("3 of 3 runs failed");
+        File.ReadAllText(lastRun).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task soak_counts_a_real_hang_and_a_real_crash_for_what_they_are()
+    {
+        var armed = new Dictionary<string, string> { ["BOBCAT_HANG"] = "true", ["BOBCAT_CRASH"] = "true" };
+
+        var hang = command("soak", armed, "--scenario", "hangs when armed", "--times", "5", "--stop-after", "1", "--stall", "1s", "--json");
+        var crash = command("soak", armed, "--scenario", "kills the worker", "--times", "2", "--json");
+
+        var hung = JsonNode.Parse((await hang).Output)!["tests"]![0]!;
+        hung["failed"]!.GetValue<int>().ShouldBe(1);
+        hung["stoppedEarly"]!.GetValue<bool>().ShouldBeTrue();
+        hung["failures"]![0]!["example"]!.GetValue<string>().ShouldStartWith("Stalled");
+
+        var crashed = JsonNode.Parse((await crash).Output)!["tests"]![0]!;
+        crashed["runs"]!.GetValue<int>().ShouldBe(0);
+        crashed["noVerdict"]!.GetValue<int>().ShouldBe(2);
+        crashed["failureRate"].ShouldBeNull();
+        (await crash).ExitCode.ShouldNotBe(0);
+    }
+
+    [Fact]
+    public async Task soak_refuses_a_whole_suite_and_a_flag_that_makes_no_sense()
+    {
+        var bare = await command("soak", new Dictionary<string, string>());
+        bare.ExitCode.ShouldNotBe(0);
+        bare.Output.ShouldContain("Say what to soak");
+
+        var zero = await command("soak", new Dictionary<string, string>(), "--scenario", "passes", "--times", "0");
+        zero.ExitCode.ShouldNotBe(0);
+        zero.Output.ShouldContain("--times must be 1 or more");
     }
 
     [Fact]
