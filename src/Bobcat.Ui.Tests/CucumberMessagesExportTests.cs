@@ -243,6 +243,59 @@ public class CucumberMessagesExportTests
         result.GetProperty("duration").GetProperty("nanos").GetInt64().ShouldBe(12_000_000);
     }
 
+    // A Cucumber reporter takes a test case's status from its steps and nothing else
+    private static List<JsonElement> resultsOf(string outcome, string stepStatus)
+        => ofKind(envelopes(CucumberMessagesExport.Render(audit(outcome, stepStatus, t0))), "testStepFinished")
+            .Select(x => x.GetProperty("testStepResult")).ToList();
+
+    private static RunProjection audit(string outcome, string stepStatus, DateTimeOffset t0)
+    {
+        var run = new RunProjection(runId);
+        foreach (var e in new MonitorEvent[]
+                 {
+                     new RunStarted(runId, "Wallet.Specs", "/repo", null, "in-process", t0, 1),
+                     new ScenarioStarted(runId, "Wallet/audit", "Wallet", "audit", 1, t0),
+                     new StepStarted(runId, "Wallet/audit", "s1", "Given", "a wallet"),
+                     new StepFinished(runId, "Wallet/audit", "s1", stepStatus, 3, null),
+                     new ScenarioFinished(runId, "Wallet/audit", outcome, 1, 9, "NotImplementedException: audit", At: t0.AddSeconds(1)),
+                 }) run.Apply(e, t0);
+
+        foreach (var line in CucumberMessagesExport.Render(run).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            schema.Value.Evaluate(JsonDocument.Parse(line).RootElement).IsValid.ShouldBeTrue(line);
+        return run;
+    }
+
+    // Allure's duration chart throws on a test that took a fraction of a millisecond
+    [Fact]
+    public void every_timestamp_is_a_whole_millisecond()
+    {
+        var stamps = envelopes(CucumberMessagesExport.Render(audit("CleanPass", "Passed", t0.AddTicks(1234))))
+            .Select(one).Where(x => x.TryGetProperty("timestamp", out _))
+            .Select(x => x.GetProperty("timestamp").GetProperty("nanos").GetInt32()).ToList();
+
+        stamps.ShouldNotBeEmpty();
+        stamps.ShouldAllBe(x => x % 1_000_000 == 0);
+    }
+
+    [Theory]
+    [InlineData("Failed", "FAILED")]
+    [InlineData("Aborted", "FAILED")]
+    [InlineData("AcceptanceFailing", "SKIPPED")]
+    public void a_failure_outside_every_step_is_a_step_of_its_own(string outcome, string status)
+    {
+        var results = resultsOf(outcome, "Passed");
+        results.Select(x => x.GetProperty("status").GetString()).ShouldBe(["PASSED", status]);
+        results[1].GetProperty("message").GetString().ShouldBe("NotImplementedException: audit");
+    }
+
+    [Fact]
+    public void a_failing_step_needs_no_other_and_fails_no_acceptance_spec()
+    {
+        resultsOf("Failed", "Failed").ShouldHaveSingleItem().GetProperty("status").GetString().ShouldBe("FAILED");
+        resultsOf("AcceptanceFailing", "Failed").ShouldHaveSingleItem().GetProperty("status").GetString().ShouldBe("SKIPPED");
+        resultsOf("CleanPass", "Passed").ShouldHaveSingleItem().GetProperty("status").GetString().ShouldBe("PASSED");
+    }
+
     [Fact]
     public void the_export_is_deterministic()
     {

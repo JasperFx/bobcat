@@ -101,6 +101,30 @@ as `tag`, with the branch and repository the run reported, so a reporter can be 
 A scenario that recorded no steps -- a test the supervisor forwarded from a plain xUnit suite, say --
 gets one `*` step named for itself carrying the verdict, because Cucumber derives a test case's status
 from its steps and a case with none shows nothing.
+For the same reason a scenario that failed outside its steps gets one more, `* the specification failed
+outside its steps`, and an [acceptance](marker-steps.md#acceptance) specification that isn't passing yet is
+`SKIPPED`, not failed.
+
+### A Bobcat run in Allure {#allure}
+
+[Allure](https://allurereport.org) 3 reads the Cucumber Messages file, so there is no separate Allure export. With a
+`bobcat ui` that holds the run:
+
+```bash
+bobcat export-run --format cucumber-messages --output allure-results/run.ndjson
+```
+
+```bash
+npx allure generate allure-results --output allure-report
+```
+
+You get every specification under its feature, with its steps, timings, failure messages and logs. Know these limits:
+
+- **A table is a `cells.json` attachment**, not a grid. The failure message still names what differed.
+- **Attachments are left out**, such as screenshots and files added with `SpecAttachment`.
+- **It needs a running `bobcat ui`.** A results file on its own can't be converted.
+
+For a report with the tables and attachments in it, use Bobcat's own [HTML results page](bobcat-tool.md#results-page).
 
 ## What comes back
 

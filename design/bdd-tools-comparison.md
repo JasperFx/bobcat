@@ -349,6 +349,9 @@ Append-only. One entry per discussion: date, candidate ids, who decided, what, a
   `SpecRender` plus C2's attachments. A one-way projection from the same model the JSON/HTML read.
 - CTRF considered (simple, GitHub Actions reporters; a note already in `SupervisorRunPublisher.cs`);
   its step support was not verified. Second in line.
+- **Closed 2026-12-27 without a native Allure writer (#579, Jeremy).** The Cucumber Messages export that shipped since
+  (#848) opens in Allure 3 (tried with 3.34.1), so the route is documented instead (`docs/agent-queries.md#allure`).
+  If someone asks for grids and attachments, a native writer should read the results file, so it works without the UI.
 
 ### 2026-10-16 — C11, data-driven examples (Jeremy) — **1.0, inline pipe tables, not CSV**
 

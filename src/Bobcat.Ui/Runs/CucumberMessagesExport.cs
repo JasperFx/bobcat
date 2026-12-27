@@ -136,8 +136,10 @@ public static class CucumberMessagesExport
 
             writer.Add(new { testStepStarted = new { testCaseStartedId, testStepId = step.TestStepId, timestamp = timestamp(clock) } });
 
-            var durationMs = step.Synthetic ? scenario.Projection.DurationMs ?? 0 : ran?.DurationMs ?? 0;
-            var status = step.Synthetic ? statusOf(outcome) : stepStatus(ran);
+            var durationMs = step.Synthetic && recorded.Count == 0 ? scenario.Projection.DurationMs ?? 0 : ran?.DurationMs ?? 0;
+            var status = step.Synthetic
+                ? recorded.Any(failed) ? "SKIPPED" : statusOf(outcome)
+                : outcome == AcceptanceFailing && failed(ran) ? statusOf(outcome) : stepStatus(ran);
             var message = step.Synthetic ? errorMessage : ran?.ErrorMessage;
             var exception = ran?.Exception;
 
@@ -154,7 +156,7 @@ public static class CucumberMessagesExport
                     {
                         status,
                         duration = duration(durationMs),
-                        message = status is "FAILED" or "UNDEFINED" ? message : null,
+                        message = status is "FAILED" or "UNDEFINED" || outcome == AcceptanceFailing ? message : null,
                         exception = exception is null ? null : new { type = exception.Type ?? "Exception", message = exception.Message, stackTrace = exception.StackTrace },
                     },
                     timestamp = timestamp(clock),
@@ -282,20 +284,27 @@ public static class CucumberMessagesExport
         _ => "FAILED",
     };
 
-    /// <summary>A scenario's RunOutcome as a step status, for the one synthetic step a step-less scenario gets.</summary>
+    private static bool failed(StepProjection? step) => stepStatus(step) is "FAILED" or "UNDEFINED";
+
+    // bobcat#545: a specification of behaviour that is not finished, which fails no run
+    private const string AcceptanceFailing = "AcceptanceFailing";
+
+    /// <summary>A scenario's RunOutcome as a step status, for a synthetic step.</summary>
     private static string statusOf(string? outcome) => outcome switch
     {
         "CleanPass" or "PassOnRetry" => "PASSED",
         "Failed" or "Aborted" => "FAILED",
         // bobcat#545: a failing Acceptance spec is what the test platform reported it, a skip
-        "AcceptanceFailing" => "SKIPPED",
+        AcceptanceFailing => "SKIPPED",
         _ => "UNKNOWN",
     };
 
     private static object timestamp(DateTimeOffset at)
     {
-        var ticks = at.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks;
-        return new { seconds = ticks / TimeSpan.TicksPerSecond, nanos = (int)(ticks % TimeSpan.TicksPerSecond * 100) };
+        // Whole milliseconds, like every duration here: Allure 3.34's duration chart throws on a test that
+        // took a fraction of one, which start and finish times to the tick give at random
+        var milliseconds = at.ToUnixTimeMilliseconds();
+        return new { seconds = milliseconds / 1000, nanos = (int)(milliseconds % 1000 * 1_000_000) };
     }
 
     private static object duration(long milliseconds)
@@ -309,6 +318,8 @@ public static class CucumberMessagesExport
     }
 
     /// <summary>One feature: its synthesised Gherkin text with the document and pickles that point into it.</summary>
+    private const string OutsideAStep = "the specification failed outside its steps";
+
     private sealed class FeatureDocument
     {
         public string Uri { get; }
@@ -356,6 +367,15 @@ public static class CucumberMessagesExport
                     text.Append("    ").Append(keyword).Append(recorded[i].Text).Append('\n');
                     line++;
                     steps.Add(new StepDocument($"{scenarioId}-step-{i + 1}", keyword, keywordType, recorded[i].Text, line, Synthetic: false));
+                }
+
+                // A test case's status comes from its steps alone. One that failed between them, in the test body or its
+                // setup, would read as passed, so the failure gets a step of its own.
+                if (recorded.Count > 0 && !recorded.Any(failed) && (projection.Outcome is "Failed" or "Aborted" or AcceptanceFailing))
+                {
+                    text.Append("    * ").Append(OutsideAStep).Append('\n');
+                    line++;
+                    steps.Add(new StepDocument($"{scenarioId}-step-{recorded.Count + 1}", "* ", "Unknown", OutsideAStep, line, Synthetic: true));
                 }
 
                 children.Add(new
