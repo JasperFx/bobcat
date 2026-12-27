@@ -1,3 +1,4 @@
+using Bobcat.Engine;
 using Bobcat.Engine.Verification;
 using Shouldly;
 
@@ -63,6 +64,44 @@ public class BuiltInCheckerTests
     public void dateonly_checker()
     {
         CellCheck.Check(new DateOnly(2026, 6, 5), "2026-06-05").Outcome.ShouldBe(CheckOutcome.Match);
+    }
+
+    [Fact]
+    public void a_relative_time_against_a_datetimeoffset_keeps_its_token_as_the_note()
+    {
+        // bobcat#1011: DateTime and DateOnly carried the token, DateTimeOffset fell back and lost it
+        var now = new DateTimeOffset(2026, 12, 26, 23, 26, 19, TimeSpan.Zero);
+        BobcatClock.Set(new ControllableTimeProvider(now));
+        try
+        {
+            var result = CellCheck.Check(now, "NOW");
+            result.Outcome.ShouldBe(CheckOutcome.Match);
+            result.Note.ShouldBe("NOW");
+            result.Expected.ShouldBe(CheckFormat.Of(now));
+
+            // The same instant at another offset is the same time
+            CellCheck.Check(now.ToOffset(TimeSpan.FromHours(-5)), "NOW").Outcome.ShouldBe(CheckOutcome.Match);
+
+            var earlier = CellCheck.Check(now, "TODAY-2");
+            earlier.Outcome.ShouldBe(CheckOutcome.Mismatch);
+            earlier.Note.ShouldBe("TODAY-2");
+            earlier.Expected.ShouldBe(CheckFormat.Of(new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.Zero)));
+
+            CellCheck.Check(now, "NOW - 30 minutes").Outcome.ShouldBe(CheckOutcome.Mismatch);
+        }
+        finally
+        {
+            BobcatClock.Reset();
+        }
+    }
+
+    [Fact]
+    public void datetimeoffset_checker_reads_a_literal_as_before()
+    {
+        var actual = new DateTimeOffset(2026, 6, 5, 10, 30, 0, TimeSpan.Zero);
+        CellCheck.Check(actual, "2026-06-05T10:30:00+00:00").Outcome.ShouldBe(CheckOutcome.Match);
+        CellCheck.Check(actual, "2026-06-06T10:30:00+00:00").Outcome.ShouldBe(CheckOutcome.Mismatch);
+        CellCheck.Check(actual, "not-a-date").Outcome.ShouldBe(CheckOutcome.Invalid);
     }
 
     [Fact]

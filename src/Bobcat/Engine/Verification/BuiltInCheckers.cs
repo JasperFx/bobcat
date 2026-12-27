@@ -171,6 +171,28 @@ internal sealed class DateTimeChecker : IValueChecker<DateTime>
     }
 }
 
+/// <summary>
+/// bobcat#1011: a relative time against a <see cref="DateTimeOffset"/> carries its token as the note, as
+/// <see cref="DateTimeChecker"/> and <see cref="DateOnlyChecker"/> do. The token resolves in UTC, and two offsets
+/// are equal when they are the same instant. A literal reads exactly as it did through the fallback.
+/// </summary>
+internal sealed class DateTimeOffsetChecker : IValueChecker<DateTimeOffset>
+{
+    private static readonly FallbackChecker<DateTimeOffset> literal = new();
+
+    public CheckResult Check(DateTimeOffset actual, string expectedText, CheckOptions options)
+    {
+        if (!RelativeTimeResolver.TryResolve(expectedText, BobcatClock.Current, out var token, out var tokenNote))
+            return literal.Check(actual, expectedText, options);
+
+        var actualText = CheckFormat.Of(actual);
+        var expected = new DateTimeOffset(DateTime.SpecifyKind(token, DateTimeKind.Utc), TimeSpan.Zero);
+        return expected == actual
+            ? CheckResult.Match(CheckFormat.Of(expected), actualText, tokenNote)
+            : CheckResult.Mismatch(CheckFormat.Of(expected), actualText, tokenNote);
+    }
+}
+
 internal sealed class DateOnlyChecker : IValueChecker<DateOnly>
 {
     public CheckResult Check(DateOnly actual, string expectedText, CheckOptions options)
