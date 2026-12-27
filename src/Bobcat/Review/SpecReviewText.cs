@@ -198,8 +198,18 @@ public static class SpecReviewText
         {
             var indent = new string(' ', 2 * step.Depth);
             var keyword = step.Keyword.Length > 0 ? step.Keyword : step.Kind;
-            var text = step.Origin == "marker" ? "_" + escape(step.Text) + "_" : escape(step.Text);
+            // A value spanning lines follows the sentence as a fenced block (bobcat#1007)
+            var sentence = StepTemplateSyntax.SentenceOf(step.Text, out var block);
+            var text = step.Origin == "marker" ? "_" + escape(sentence) + "_" : escape(sentence);
             sb.AppendLine($"{indent}- {(keyword.Length > 0 ? "**" + keyword + "** " : "")}{text}");
+
+            if (block is not null)
+            {
+                var fence = new string('`', Math.Max(3, longestBackticks(block) + 1));
+                sb.AppendLine().AppendLine($"{indent}  {fence}");
+                foreach (var line in block.Split('\n')) sb.AppendLine($"{indent}  {line.TrimEnd()}".TrimEnd());
+                sb.AppendLine($"{indent}  {fence}").AppendLine();
+            }
 
             if (step.Grid is { } grid)
             {
@@ -220,6 +230,9 @@ public static class SpecReviewText
 
         sb.AppendLine();
     }
+
+    private static int longestBackticks(string text)
+        => System.Text.RegularExpressions.Regex.Matches(text, "`+").Select(m => m.Length).DefaultIfEmpty(0).Max();
 
     // bobcat#979: a long values cell reads one member per line
     private static string cell(string value) => string.Join("<br>", ValueLines.Of(value).Select(x => escape(x).Replace("|", "\\|")));

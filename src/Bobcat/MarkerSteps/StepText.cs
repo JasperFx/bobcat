@@ -103,7 +103,26 @@ public static class StepText
         var text = new StringBuilder(template.Length);
         var values = new List<StepTextSpan>();
         renderParts(StepTemplateSyntax.Parse(template), arguments, text, values);
-        return new RenderedStepText(text.ToString(), values);
+        return blocksBelow(text.ToString(), values);
+    }
+
+    /// <summary>
+    /// bobcat#1007: a value that spans lines leaves the sentence and follows it on lines of its own, which a renderer
+    /// prints as an indented block under the step, as Gherkin prints a doc string. Left in place, its lines broke the
+    /// step apart in every renderer.
+    /// </summary>
+    private static RenderedStepText blocksBelow(string text, List<StepTextSpan> values)
+    {
+        var sentence = StepTemplateSyntax.BlocksBelow(text, values.Select(x => (x.Start, x.Length)).ToList(), out var starts);
+        if (ReferenceEquals(sentence, text)) return new RenderedStepText(text, values);
+
+        var kept = new List<StepTextSpan>(values.Count);
+        for (var i = 0; i < values.Count; i++)
+        {
+            if (starts[i] >= 0) kept.Add(values[i] with { Start = starts[i] });
+        }
+
+        return new RenderedStepText(sentence, kept);
     }
 
     // One pass over the parsed template; a clause renders its own parts into the same sentence (bobcat#971)

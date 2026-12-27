@@ -240,17 +240,20 @@ public static class MarkdownSpecText
                 }
             };
 
-            var sentence = Escape(step.StepText);
+            // A value spanning lines follows the sentence as a fenced block inside the list item (bobcat#1007)
+            var sentence = Escape(StepTemplateSyntax.SentenceOf(step.StepText, out var block));
 
             if (step.NotRun)
             {
                 _lines.Add($"{indent}- ○ {keyword}{sentence} — *not run*");
+                blockBelow(block, inner);
                 return;
             }
 
             if (step.IsNarrative && step.Status == ResultStatus.ok)
             {
                 _lines.Add($"{indent}- · {keyword}{sentence} — *declared*");
+                blockBelow(block, inner);
                 return;
             }
 
@@ -265,6 +268,7 @@ public static class MarkdownSpecText
 
             var duration = step.DurationMs > 0 ? $" *({Duration(step.DurationMs)})*" : "";
             _lines.Add($"{indent}- {glyph} {keyword}{sentence}{duration}");
+            blockBelow(block, inner);
 
             if (step.Status == ResultStatus.failed && step.ErrorMessage is { Length: > 0 } wrong)
             {
@@ -520,6 +524,19 @@ public static class MarkdownSpecText
 
                 _lines.Add("");
             }
+        }
+
+        /// <summary>
+        /// bobcat#1007: what follows a step's sentence, fenced so that Markdown in it is not read as Markdown, and
+        /// indented to stay inside the step's list item.
+        /// </summary>
+        private void blockBelow(string? block, string indent)
+        {
+            if (block is null) return;
+
+            _lines.Add("");
+            fenced([block], 0, indent);
+            _lines.Add("");
         }
 
         /// <summary>

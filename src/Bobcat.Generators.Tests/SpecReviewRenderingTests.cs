@@ -127,6 +127,13 @@ public class SpecReviewRenderingTests
                 [Given("the following groceries")]
                 internal void TheGroceries(StepTable groceries) { }
 
+                // bobcat#1007: a value that spans lines leaves the sentence and follows it, as it does at run time
+                [BobcatSpec]
+                public void a_multi_line_value_follows_its_sentence() => TheShoppingList("milk\nbread\ncoffee");
+
+                [Given("the following shopping list: {list}")]
+                internal void TheShoppingList(string list) { }
+
                 // A [StepText] in the spec project's own source is checked for BOBCAT047 with the forms it may use
                 [StepText("{items:count} {items:plural(item,items)} with {note?:a note of {note}|no note}")]
                 public void ThenItems(object[] items, string? note = null) { }
@@ -216,6 +223,18 @@ public class SpecReviewRenderingTests
         step.GetProperty("text").GetString().ShouldBe("the following groceries");
         step.TryGetProperty("table", out var table).ShouldBeTrue();
         table.GetString().ShouldBe("| name | price |\n| milk | 9     |");
+    }
+
+    [Fact]
+    public void a_multi_line_value_leaves_the_sentence_and_follows_it_as_at_run_time()
+    {
+        var review = SpecReviewTests.Read(run().GeneratedSource("BobcatSpecReview"));
+        var spec = review.GetProperty("specs").EnumerateArray()
+            .Single(x => x.GetProperty("id").GetString() == "Rendering/a multi line value follows its sentence");
+        var step = spec.GetProperty("steps").EnumerateArray().Single();
+
+        step.GetProperty("text").GetString().ShouldBe("the following shopping list:\nmilk\nbread\ncoffee");
+        (step.TryGetProperty("values", out var values) ? values.GetArrayLength() : 0).ShouldBe(0);
     }
 
     [Fact]

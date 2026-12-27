@@ -232,6 +232,111 @@ internal static class StepTemplateSyntax
         return -1;
     }
 
+    /// <summary>
+    /// bobcat#1007: a value that spans lines is Gherkin's doc string, not a word in a sentence. Each value in
+    /// <paramref name="values"/> (<c>[start, length]</c> in <paramref name="text"/>) that holds a line break leaves the
+    /// sentence, which closes up around where it was, and follows it on lines of its own. The run time and the review
+    /// render a step the same way through this one method.
+    /// </summary>
+    /// <param name="starts">Where each of <paramref name="values"/> starts in the answer; -1 for one that moved below.</param>
+    /// <returns>The sentence, then each moved value after a line break. <paramref name="text"/> when nothing moved.</returns>
+    public static string BlocksBelow(string text, IReadOnlyList<(int Start, int Length)> values, out int[] starts)
+    {
+        starts = new int[values.Count];
+        var order = new List<int>();
+        for (var i = 0; i < values.Count; i++)
+        {
+            starts[i] = values[i].Start;
+            if (values[i].Start >= 0 && values[i].Length > 0 && values[i].Start + values[i].Length <= text.Length) order.Add(i);
+        }
+
+        order.Sort((a, b) => values[a].Start.CompareTo(values[b].Start));
+
+        var moves = false;
+        foreach (var i in order)
+        {
+            if (text.IndexOfAny(lineBreaks, values[i].Start, values[i].Length) >= 0) moves = true;
+        }
+
+        if (!moves) return text;
+
+        // Each kept value is placed again below; one that can't be placed is dropped rather than left pointing elsewhere
+        for (var i = 0; i < starts.Length; i++) starts[i] = -1;
+
+        var sentence = new System.Text.StringBuilder(text.Length);
+        var blocks = new List<string>();
+        var at = 0;
+        var closeUp = false;
+
+        // A value kept in the sentence is never trimmed into
+        var floor = 0;
+
+        void copy(int end)
+        {
+            var piece = text.Substring(at, end - at);
+            if (closeUp && piece.Length > 0)
+            {
+                closeUp = false;
+                if (sentence.Length == 0) piece = piece.TrimStart();
+            }
+
+            sentence.Append(piece);
+            at = end;
+        }
+
+        foreach (var i in order)
+        {
+            var (start, length) = values[i];
+            if (start < at)
+            {
+                starts[i] = -1;
+                continue;
+            }
+
+            if (text.IndexOfAny(lineBreaks, start, length) < 0)
+            {
+                copy(start);
+                starts[i] = sentence.Length;
+                sentence.Append(text, start, length);
+                at = start + length;
+                floor = sentence.Length;
+                continue;
+            }
+
+            copy(start);
+            while (sentence.Length > floor && sentence[sentence.Length - 1] == ' ') sentence.Length--;
+            blocks.Add(text.Substring(start, length).Replace("\r\n", "\n").Replace('\r', '\n').Trim('\n'));
+            starts[i] = -1;
+            at = start + length;
+            closeUp = true;
+        }
+
+        copy(text.Length);
+        while (sentence.Length > floor && char.IsWhiteSpace(sentence[sentence.Length - 1])) sentence.Length--;
+
+        foreach (var block in blocks) sentence.Append('\n').Append(block);
+        return sentence.ToString();
+    }
+
+    /// <summary>
+    /// A rendered step's sentence, its first line, and what follows it as the block printed under the step
+    /// (<see cref="BlocksBelow"/>), or null when the text is one line.
+    /// </summary>
+    public static string SentenceOf(string text, out string? block)
+    {
+        var lineBreak = text.IndexOf('\n');
+        if (lineBreak < 0)
+        {
+            block = null;
+            return text;
+        }
+
+        block = text.Substring(lineBreak + 1).Replace("\r", "");
+        return text.Substring(0, lineBreak).TrimEnd('\r', ' ');
+    }
+
+    private static readonly char[] lineBreaks = ['\r', '\n'];
+
     /// <summary>The word a count reads as under a format: <c>times</c> is <c>once</c> or <c>3 times</c>, <c>count</c> the number.</summary>
     public static string? CountWords(Placeholder placeholder, long count)
     {

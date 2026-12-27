@@ -347,6 +347,21 @@ public class CommandLineRenderer
         if (suppressed > 0) output.MarkupLine($"{indent}  [dim]{Markup.Escape(StepLog.MoreLine(suppressed))}[/]");
     }
 
+    /// <summary>
+    /// bobcat#1007: what follows a step's sentence (a value that spans lines, Gherkin's doc string), indented under
+    /// the step's text, each line as it was written.
+    /// </summary>
+    private void renderBlock(StepRender step, string indent)
+    {
+        StepTemplateSyntax.SentenceOf(step.StepText, out var block);
+        if (block is null) return;
+
+        foreach (var line in block.Split('\n'))
+        {
+            output.MarkupLine($"{indent}      {Markup.Escape(line.TrimEnd())}");
+        }
+    }
+
     public void RenderStep(StepRender step)
     {
         var icon = step.Status switch
@@ -395,6 +410,7 @@ public class CommandLineRenderer
         {
             // Greyed out whole, Storyteller's rendering for a step the run never reached.
             output.MarkupLine($"{indent}[dim]{icon} {kindLabel}{sentenceMarkup} — not run[/]");
+            renderBlock(step, indent);
             return;
         }
 
@@ -404,10 +420,12 @@ public class CommandLineRenderer
             // the run never reached — in a green scenario that glyph made the narrative read as
             // partly skipped (bobcat#688).
             output.MarkupLine($"{indent}[dim]· {kindLabel}{sentenceMarkup} — declared[/]");
+            renderBlock(step, indent);
             return;
         }
 
         output.MarkupLine($"{indent}{icon} {kindLabel}{sentenceMarkup}{duration}");
+        renderBlock(step, indent);
 
         if (step.Status == ResultStatus.failed && step.ErrorMessage != null)
         {
@@ -523,7 +541,10 @@ public class CommandLineRenderer
     private static (string Markup, HashSet<string> Inline) sentence(StepRender step)
     {
         var inline = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (step.ValueSpans.Count == 0) return (Markup.Escape(step.StepText), inline);
+
+        // The first line: a value spanning lines follows the sentence as a block (bobcat#1007)
+        var text = StepTemplateSyntax.SentenceOf(step.StepText, out _);
+        if (step.ValueSpans.Count == 0) return (Markup.Escape(text), inline);
 
         // Only a scalar comparison competes for a place in the sentence. A grid's cells belong to a
         // row (RowIndex >= 0) and an input echo carries no verdict, so neither is a candidate.
@@ -538,11 +559,11 @@ public class CommandLineRenderer
 
         foreach (var span in step.ValueSpans.OrderBy(x => x.Start))
         {
-            if (span.Start < at || span.Start + span.Length > step.StepText.Length) continue;
+            if (span.Start < at || span.Start + span.Length > text.Length) continue;
 
-            markup.Append(Markup.Escape(step.StepText[at..span.Start]));
+            markup.Append(Markup.Escape(text[at..span.Start]));
 
-            var written = step.StepText.Substring(span.Start, span.Length);
+            var written = text.Substring(span.Start, span.Length);
 
             if (span.Name is { Length: > 0 } name
                 && verdicts.TryGetValue(name, out var cell))
@@ -567,7 +588,7 @@ public class CommandLineRenderer
             at = span.Start + span.Length;
         }
 
-        markup.Append(Markup.Escape(step.StepText[at..]));
+        markup.Append(Markup.Escape(text[at..]));
         return (markup.ToString(), inline);
     }
 

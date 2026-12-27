@@ -556,7 +556,7 @@ internal static partial class ReviewSteps
             step.Values.Clear();
             var sb = new StringBuilder();
             fillParts(parts, sb);
-            return sb.ToString();
+            return blocksBelow(sb.ToString(), step.Values);
         }
 
         void fillParts(List<StepTemplateSyntax.Part> items, StringBuilder sb)
@@ -732,6 +732,23 @@ internal static partial class ReviewSteps
     }
 
     private static bool isStrongTypedId(Obj obj) => obj.Members.Count == 1 && obj.Members[0].Key == "Value";
+
+    // bobcat#1007: a value that spans lines follows the sentence, as the run time's StepText renders it
+    private static string blocksBelow(string text, List<(int Start, int Length)> values)
+    {
+        var sentence = StepTemplateSyntax.BlocksBelow(text, values, out var starts);
+        if (ReferenceEquals(sentence, text)) return text;
+
+        var kept = new List<(int Start, int Length)>();
+        for (var i = 0; i < values.Count; i++)
+        {
+            if (starts[i] >= 0) kept.Add((starts[i], values[i].Length));
+        }
+
+        values.Clear();
+        values.AddRange(kept);
+        return sentence;
+    }
 
     private static void addGrid(Step step, IEnumerable<Argument> arguments, string? gridName)
     {

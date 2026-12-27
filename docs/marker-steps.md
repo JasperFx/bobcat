@@ -184,6 +184,29 @@ specification stated (a `decimal?` rate of `null`, a `NULL` cell in an examples 
 there rather than reporting on a line underneath (bobcat#826). A `{name}` that survives in a rendered
 step is therefore always a placeholder nothing filled, never a null.
 
+**A value that spans lines is printed under the step** (bobcat#1007). Multi-line text, such as
+Gherkin's doc string, works best as a raw string argument. Its value leaves the sentence, and the
+sentence closes up around where it was. The text then appears as an indented block under the step,
+the way a table does. Markdown puts it in a fenced block, so Markdown inside it stays plain text.
+
+```cs
+TheShoppingList("""
+    milk
+    bread
+    coffee
+    """);
+
+[Given("the following shopping list: {list}")]
+internal void TheShoppingList(string list) => _shoppingList = list;
+```
+
+```
+✓ Given the following shopping list:
+      milk
+      bread
+      coffee
+```
+
 **A placeholder that names no parameter is a warning** -- BOBCAT027, once per helper -- so a
 template typo can't render as `{thread}` forever with nothing reported.
 
