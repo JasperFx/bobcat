@@ -7,6 +7,12 @@ and catching drift between the design and the code -- is written down end to end
 **[Event Modeling with the Critter Stack](https://wolverinefx.net/tutorials/event-modeling.html)**, in
 the Wolverine documentation.
 
+[From an Event Model board to running specs](https://jasperfx.net/news/event-model-board-to-running-specs) shows the loop on a real board, and the [shared JasperFx documentation](https://shared-libs.jasperfx.net/event-modeling/) covers the model itself.
+
+The live stream below is a loose demonstration of these tools, Bobcat included, recorded in October 2026 while some were still in development:
+
+<iframe style="width: 100%; aspect-ratio: 16 / 9; border: 0;" src="https://www.youtube.com/embed/cGLAy2BS5kQ" title="Event Modeling the Critter Stack Way" loading="lazy" allowfullscreen></iframe>
+
 ## Bobcat's part, and where it is documented
 
 | | |

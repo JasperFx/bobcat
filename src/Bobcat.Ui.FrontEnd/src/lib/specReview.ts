@@ -178,6 +178,10 @@ export interface ChapterGroup {
   slices: SliceGroup[]
 }
 
+/** Where a slice and a specification are on the page: the outline and a link go there. */
+export const sliceAnchor = (chapter: string | null, slice: string) => `slice:${chapter ?? ''}/${slice}`
+export const specAnchor = (id: string) => `spec:${id}`
+
 const byText = (a: string, b: string) => a.localeCompare(b)
 
 /**

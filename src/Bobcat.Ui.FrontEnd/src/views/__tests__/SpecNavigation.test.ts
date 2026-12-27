@@ -195,3 +195,71 @@ describe('slice → its specifications', () => {
     expect(target.params).toEqual({ runId: RUN, uid: UID })
   })
 })
+
+describe('the spec page after a re-run', () => {
+  const LATER = '11111111-1111-1111-1111-111111111062'
+
+  function finished(runId: string, uid: string, outcome: string, at: string) {
+    const [feature, scenario] = uid.split('/') as [string, string]
+    const runs = useRunsStore()
+    runs.handleScenarioStarted({ runId, uid, feature, scenario, attempt: 1, at })
+    runs.handleScenarioFinished({ runId, uid, outcome, attempts: 1, durationMs: 1, errorMessage: null, at })
+  }
+
+  function laterRun(repository = '/repo') {
+    useRunsStore().handleRunStarted({
+      runId: LATER, suite: 'Wallets', repository, branch: 'main', mode: 'xunit', startedAt: '2026-09-29T11:00:00Z', totalScenarios: 1,
+    })
+    finished(LATER, UID, 'CleanPass', '2026-09-29T11:00:01Z')
+  }
+
+  it('says what the specification did in a later run, with a link, as soon as it has', async () => {
+    seed()
+    const wrapper = await mountAt(specHref(RUN, UID))
+    expect(wrapper.find('[data-testid="newer-result"]').exists()).toBe(false)
+
+    laterRun()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="newer-result"]').text()).toContain('Newer result: passed')
+    expect(router.resolve(wrapper.find('[data-testid="newer-link"]').attributes('href')!).params).toEqual({ runId: LATER, uid: UID })
+  })
+
+  it('says nothing of a later run in another checkout: that is other code', async () => {
+    seed()
+    laterRun('/repo-worktree')
+    const wrapper = await mountAt(specHref(RUN, UID))
+    expect(wrapper.find('[data-testid="newer-result"]').exists()).toBe(false)
+  })
+
+  it('Run again pressed here moves the page to the new result', async () => {
+    seed()
+    const wrapper = await mountAt(specHref(RUN, UID))
+    wrapper.findComponent({ name: 'RunButton' }).vm.$emit('started', LATER)
+    await flushPromises()
+    expect(router.currentRoute.value.params.runId).toBe(RUN)
+
+    laterRun()
+    await flushPromises()
+    expect(router.currentRoute.value.params).toEqual({ runId: LATER, uid: UID })
+  })
+
+  it('goes to the next and previous failure by link and by key, past what passed', async () => {
+    seed()
+    finished(RUN, 'Wallet/passes', 'CleanPass', '2026-09-29T10:00:03Z')
+    finished(RUN, 'Wallet/debiting', 'Failed', '2026-09-29T10:00:04Z')
+    const wrapper = await mountAt(specHref(RUN, UID))
+
+    expect(wrapper.find('[data-testid="failure-position"]').text()).toBe('failure 1 of 2')
+    expect(wrapper.find('[data-testid="previous-failure"]').exists()).toBe(false)
+    expect(router.resolve(wrapper.find('[data-testid="next-failure"]').attributes('href')!).params.uid).toBe('Wallet/debiting')
+
+    const page = globalThis as unknown as { dispatchEvent(e: unknown): void; KeyboardEvent: new (type: string, init: object) => unknown }
+    page.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'n', ctrlKey: true }))
+    await flushPromises()
+    expect(router.currentRoute.value.params.uid).toBe(UID)
+    page.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'n' }))
+    await flushPromises()
+    expect(router.currentRoute.value.params.uid).toBe('Wallet/debiting')
+    wrapper.unmount()
+  })
+})

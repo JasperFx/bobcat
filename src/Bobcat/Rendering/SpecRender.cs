@@ -11,6 +11,13 @@ public class SpecRender
 {
     public string Title { get; init; } = "";
     public string? FeatureTitle { get; init; }
+
+    /// <summary>
+    /// The shared base class this specification was written on, by its feature title, when the test class
+    /// inherits it (bobcat#988); else null. <see cref="FeatureTitle"/> is still the test class's own.
+    /// </summary>
+    public string? SharedGroup { get; init; }
+
     public bool Succeeded { get; init; }
 
     /// <summary>
@@ -159,6 +166,7 @@ public class SpecRender
         {
             Title = recording.Scenario,
             FeatureTitle = recording.Feature,
+            SharedGroup = recording.SharedGroup,
             Succeeded = succeeded,
             Lifecycle = recording.Lifecycle,
             AcceptanceFailing = !succeeded && recording.Lifecycle == Lifecycle.Acceptance

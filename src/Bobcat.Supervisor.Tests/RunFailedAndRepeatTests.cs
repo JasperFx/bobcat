@@ -291,6 +291,22 @@ public class RunFailedAndRepeatTests : IDisposable
         result.Output.ShouldContain("no last run");
     }
 
+    [Fact]
+    public async Task a_refusal_is_printed_when_the_terminal_type_has_no_width()
+    {
+        // TERM=linux with no terminal: .NET reports a console width of -1, and Spectre printed nothing
+        var environment = new Dictionary<string, string> { ["TERM"] = "linux" };
+
+        var result = await bobcat(environment, "--failed");
+        result.ExitCode.ShouldNotBe(0);
+        result.Output.ShouldContain("no last run");
+
+        // --json moves every message to standard error, through a console of its own
+        var json = await bobcat(environment, "--failed", "--json");
+        json.ExitCode.ShouldNotBe(0);
+        json.Error.ShouldContain("no last run");
+    }
+
     private static Dictionary<string, string> flakyState(out string path)
     {
         path = Path.Combine(Path.GetTempPath(), $"bobcat-flaky-{Guid.NewGuid():N}");
@@ -648,5 +664,68 @@ public class RunFailedAndRepeatTests : IDisposable
         refused.ExitCode.ShouldNotBe(0);
         refused.Error.ShouldContain("--results <dir>");
         File.Exists(lastRun).ShouldBeFalse();
+    }
+
+    /// <summary>bobcat#992: the gate's count check for a <c>bobcat run</c> in CI, against a file kept in the repository.</summary>
+    [Fact]
+    public async Task counts_are_recorded_then_checked_and_a_drop_fails()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "bobcat-run-counts", Guid.NewGuid().ToString("N"));
+        var counts = Path.Combine(directory, "test-counts.json");
+        const string unit = "Bobcat.Supervisor.ProjectedWorker.net10.0";
+        try
+        {
+            // The worker is red on purpose, and its counts are good all the same
+            var record = await bobcat("--counts", counts, "--record-counts");
+            record.Output.ShouldContain($"Counts recorded: {unit} discovered ");
+            var recordedCounts = GateCounts.Read(counts).For(unit).ShouldNotBeNull();
+
+            var same = await bobcat("--counts", counts);
+            same.Output.ShouldContain($"Counts passed: {unit} discovered {recordedCounts.Discovered}, skipped {recordedCounts.Skipped}, as recorded.");
+
+            GateCounts.Empty().Record(unit, recordedCounts with { Discovered = recordedCounts.Discovered + 5 }).Save(counts);
+
+            // --repeat checks again, though what it replays is the run before
+            var dropped = await bobcat("--repeat");
+            dropped.ExitCode.ShouldNotBe(0);
+            dropped.Output.ShouldContain($"COUNTS FAILED: {unit} discovered {recordedCounts.Discovered + 5} → {recordedCounts.Discovered} (5 fewer)");
+
+            // One leg judges the whole suite, not its own share of it
+            var leg = await bobcat("--counts", counts, "--shard", "1/2");
+            leg.Output.ShouldContain($"COUNTS FAILED: {unit} discovered {recordedCounts.Discovered + 5} → {recordedCounts.Discovered} (5 fewer)");
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("--feature", "Basics", "--counts is about the whole suite")]
+    [InlineData("--trait", "Retry=2", "--counts is about the whole suite")]
+    [InlineData("--retries", "1", "There is no count record at")]
+    public async Task counts_are_refused_before_anything_runs(string flag, string value, string message)
+    {
+        var counts = Path.Combine(Path.GetTempPath(), "bobcat-run-counts", Guid.NewGuid().ToString("N"), "test-counts.json");
+
+        var refused = await bobcat("--counts", counts, flag, value);
+
+        refused.ExitCode.ShouldNotBe(0);
+        refused.Output.ShouldContain(message);
+        File.Exists(lastRun).ShouldBeFalse();
+        File.Exists(counts).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task recording_counts_needs_the_file_and_the_whole_suite()
+    {
+        var refused = await bobcat("--record-counts");
+
+        refused.ExitCode.ShouldNotBe(0);
+        refused.Output.ShouldContain("--record-counts needs --counts <file>");
+
+        var leg = await bobcat("--counts", "unused.json", "--record-counts", "--shard", "1/2");
+        leg.ExitCode.ShouldNotBe(0);
+        leg.Output.ShouldContain("--record-counts can't record from one leg");
     }
 }

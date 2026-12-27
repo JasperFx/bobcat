@@ -101,6 +101,21 @@ add 4" is not a Given, a When or a Then:
 An empty keyword renders no label, and it is never promoted to `And`, because `And` is a word the
 author never wrote.
 
+### Static helpers and extension methods {#static-helpers}
+
+A step helper can be static, on a static class or an ordinary one, so a set of shared steps needs no
+base class and no instance. It can be an extension method too, and a placeholder can name the value it
+extends:
+
+<<< ../src/Bobcat.Projected.Acceptance.Tests/StaticStepHelperTests.cs#static-step-helpers{cs}
+
+`store.Holds(3)` renders as "Then main holds 3 orders", and `StoreSteps.Holds(store, 3)` renders the same.
+`out`, `ref` and `in` parameters work on any helper. A placeholder can't show an `out` or `ref` parameter,
+because the sentence is written before the helper runs.
+
+Before Bobcat 1.6, each of these stopped the build with errors in `BobcatStepInterceptors.g.cs` (CS0721,
+CS0176, CS1620 or CS9144). Upgrade, or make the helper an instance method without `out` or `ref`.
+
 ### A decorated helper cannot be `protected`
 
 A C# interceptor must be an extension method, and an extension method cannot see a `protected`
@@ -109,6 +124,20 @@ This is a language rule rather than a Bobcat design choice, and it is the one re
 helpers -- widening eight helpers on `DaemonContext` is exactly what Marten's PR did. A `protected` or
 `private` helper, or one on a type the assembly can't reach, is [BOBCAT039](diagnostics.md#bobcat039)
 at the helper, and its calls record no step. Marker comments have no such constraint.
+
+### Sharing a Given between specifications {#sharing-a-given}
+
+When several specifications start from the same place, put it in one `[Given]` helper and call it on the first
+line of each:
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/SharedGivenSpecs.cs#shared-given{cs}
+
+Every specification then shows where it starts, and each one still runs on its own. The steps inside the
+helper are indented under it in the run's output.
+
+Don't move the call to the constructor or `InitializeAsync`. That setup runs before the specification starts,
+so the Given would be missing and a failed check in it would pass. The build warns about it:
+[BOBCAT048](diagnostics.md#bobcat048).
 
 ### A placeholder binds from the value, not from the syntax (issue #339)
 
@@ -408,6 +437,7 @@ show its *first* disagreement, with every later step unrun.
 | `SpecAssert.Fact(condition, because)` | a boolean verdict with no pair of values |
 | `SpecAssert.Fail(message)` | a failure the step describes itself |
 | `await SpecAssert.EventuallyAsync(...)` | poll until a value matches, a condition comes true, or an action stops throwing. See [below](#waiting-for-an-answer-that-arrives-later) |
+| `await SpecAssert.ContinuallyAsync(...)` | check that a value, a condition or an action holds for a whole window of time. See [below](#checking-that-something-stays-true) |
 | `SpecAssert.Gather(action)` | run an assertion that *does* throw -- Shouldly, xUnit, NUnit -- and record it as this step's failure instead of ending the test. **Only an assertion** is gathered; anything else is rethrown unchanged, because swallowing a `NullReferenceException` would turn a broken test into a merely red one |
 
 The scenario vocabularies report the same way: every `Then…` on `CritterStackSpec` and `WolverineSpec`
@@ -472,6 +502,28 @@ There is no `[WaitFor]` or `[Approx]` attribute any more: both were Gherkin-lane
 with it in 0.50.0, along with BOBCAT035, which warned that they did nothing on a helper a C# test
 calls. The poll goes in the helper, as above, and a tolerance goes in `options:`.
 
+### Checking that something stays true
+
+Some claims are that nothing happens: a redelivered command adds no second event, a scheduled message
+doesn't fire early, a cancelled timeout never arrives. A sleep followed by one check misses anything
+that went wrong and came back. `ContinuallyAsync` checks throughout a window instead:
+
+<<< ../src/Bobcat.Xunit.Samples/Grammars/QueueSteps.cs#continually{cs}
+
+It has the same forms as `EventuallyAsync`: a value that keeps matching, a condition that stays true
+(with `because:`), and an action that never throws, each with an asynchronous form.
+
+- **The window is required.** Every passing run waits all of it, so how long is long enough is yours to
+  say. It counts toward the spec's duration.
+- **It checks at once, every 100ms** (`DefaultContinuallyInterval`, or `interval:`), **and once when the
+  window closes.** Something that comes and goes between two checks isn't seen, so prefer a check that
+  accumulates: count the events so far rather than asking whether one is being handled now.
+- **The first violation ends it**, as one failed cell with the value seen and a
+  `violated after 120ms of 3000ms (check 2)` note. A window that holds gets one passing cell,
+  `held for 3000ms (31 checks)`.
+- **An exception is a violation here**, where `EventuallyAsync` reads one as "not ready yet". If the
+  thing being read may not exist yet, wait for it with `EventuallyAsync` first.
+
 ### Saying what the system did -- `SpecLog.Write` (bobcat#547) {#step-logs}
 
 When a spec goes red the next question is "what did the system do?". A step helper answers it
@@ -494,8 +546,8 @@ covers both, and the logs this step writes.
   says `…and N more lines`, never a silent truncation.
 - **Writing can never fail a test.** It is static and `AsyncLocal`-backed like `SpecAssert`, so a
   vocabulary in another package can call it without being handed anything, and parallel tests never
-  log into each other. Your application's own `ILogger` output is **not** captured; that is still
-  post-1.0.
+  log into each other. Your application's own `ILogger` output joins these lines when the test harness
+  [asks for it](app-logs.md).
 
 ## When the environment is gone, stop -- `SpecCatastrophicException` (bobcat#539) {#environment-lost}
 
@@ -1254,7 +1306,9 @@ a skip, so Bobcat reports it failed too.
   bracket, so the timing summary reports it as not measured rather than as zero. See
   [Where the time went](#timing).
 - **A step outside a scenario is silent.** Decorated helpers get called from plenty of places that
-  are not specifications, and reporting from them would be noise.
+  are not specifications, and reporting from them would be noise. The build warns about the one case that
+  is always a mistake, a step in a specification class's own setup
+  ([BOBCAT048](diagnostics.md#bobcat048)).
 - **An exception ends the test, so the steps after it are never judged.** This is the one
   irreducible difference between a spec engine and a test method. It is a design decision rather
   than a bug -- a continue-past-an-exception step bracket would have to
@@ -1264,9 +1318,8 @@ a skip, so Bobcat reports it failed too.
   there is no step object for a comparison to attach to. A narrated test's finest available verdict
   is its own exception -- one failure, with no expected/actual pair. A decorated helper reporting
   through `SpecAssert.Check` is what gets the cell.
-- **Your application's own `ILogger` output is not captured.** A step can say what the system did
-  with [`SpecLog.Write`](#step-logs); capturing the app's
-  logs is post-1.0.
+- **Your application's own `ILogger` output is captured only when the test harness asks**, with
+  [`services.CaptureLogs()`](app-logs.md).
 - **Test methods are matched by attribute name** -- `Fact`, `Theory`, `Test`, `TestCase`,
   `TestMethod`, `DataTestMethod`, `BobcatSpec`, `BobcatTheory` -- so the
   generator needs no reference to a runner it is trying to stay neutral about.
@@ -1278,7 +1331,7 @@ The generator reports what it can see at build time: a template placeholder nami
 a stale table column (BOBCAT032), duplicate identities (BOBCAT036), interceptors not enabled
 (BOBCAT037), an unreachable step helper (BOBCAT039), a constant table that doesn't fit what reads it — a
 theory's examples or a `TableRunner` row method (BOBCAT042), a Task-returning step that is never awaited (BOBCAT043), a member check that is not one assertion
-on one member (BOBCAT044), and the Event Model ones (BOBCAT023, 024, 034, 038, 040, 041). Each has its
+on one member (BOBCAT044), a step called from a specification's setup (BOBCAT048), and the Event Model ones (BOBCAT023, 024, 034, 038, 040, 041). Each has its
 symptom, cause and fix on the [Diagnostics](diagnostics.md) page, along with the ids retired with the
 Gherkin lane.
 

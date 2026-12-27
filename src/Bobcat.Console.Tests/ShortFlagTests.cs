@@ -119,6 +119,8 @@ public class ShortFlagTests
         { "run", "--shard" }, { "run", "--ledger" },
         // --distribution (bobcat#577) likewise: -d is --domain
         { "run", "--distribution" },
+        // --counts and --record-counts (bobcat#992): -c and -r already went long-only
+        { "run", "--counts" }, { "run", "--record-counts" },
         // --rule (bobcat#575): -r went long-only three ways over
         { "run", "--rule" },
         // soak (bobcat#984): the selection flags' spellings, and -f / -s stay nobody's

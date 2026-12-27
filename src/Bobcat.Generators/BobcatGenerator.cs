@@ -259,6 +259,21 @@ public class BobcatGenerator : IIncrementalGenerator
             spc.ReportDiagnostic(Diagnostic.Create(
                 Diagnostics.UnawaitedStep, finding.Location, finding.Method, finding.ReturnType)));
 
+        // 3f''. BOBCAT048 (bobcat#987): a step called from a specification class's constructor or
+        //       InitializeAsync, which runs before the scenario opens, so it is in no specification and a
+        //       wrong SpecAssert inside it fails nothing.
+        var setupSteps = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                predicate: (node, _) => SetupSteps.IsCandidate(node),
+                transform: SetupSteps.Check)
+            .WithTrackingName("SetupSteps")
+            .Where(f => f != null)
+            .Select((f, _) => f!.Value);
+
+        context.RegisterSourceOutput(setupSteps, (spc, finding) =>
+            spc.ReportDiagnostic(Diagnostic.Create(
+                Diagnostics.StepInSetup, finding.Location, finding.Method, finding.Setup)));
+
         // 3c''''. BOBCAT044 (bobcat#624): a member check the runtime cannot read as one assertion on one
         //         member (chained Shouldly, mostly), refused at the lambda instead of thrown at run time.
         var memberChecks = context.SyntaxProvider
@@ -462,7 +477,8 @@ public class BobcatGenerator : IIncrementalGenerator
                         claim.Where ?? Microsoft.CodeAnalysis.Location.None,
                         others.Select(x => x.Where).Where(x => x is not null).Cast<Microsoft.CodeAnalysis.Location>(),
                         duplicate.Identity,
-                        string.Join(", ", others.Select(x => x.Describe()))));
+                        string.Join(", ", others.Select(x => x.Describe())),
+                        duplicate.Fix));
                 }
             }
 
@@ -548,7 +564,7 @@ internal static class Diagnostics
     /// <summary>The help link for <paramref name="id"/>: its section on <see cref="DocsPage"/>.</summary>
     public static string HelpLink(string id) => DocsPage + "#" + id.ToLowerInvariant();
 
-    // Ids are never renumbered or reused; the next new one is BOBCAT048 (047 is bobcat#967's, 040 is bobcat#610's, 041 bobcat#615's, 042 bobcat#570's, 043 bobcat#623's, 044 bobcat#624's, 045 bobcat#681's, 046 bobcat#552's). BOBCAT001-022, 030, 031 and 035 belonged to the Gherkin
+    // Ids are never renumbered or reused; the next new one is BOBCAT049 (048 is bobcat#987's, 047 is bobcat#967's, 040 is bobcat#610's, 041 bobcat#615's, 042 bobcat#570's, 043 bobcat#623's, 044 bobcat#624's, 045 bobcat#681's, 046 bobcat#552's). BOBCAT001-022, 030, 031 and 035 belonged to the Gherkin
     // lane and were retired with it (bobcat#471); 025/026 went with the spec-ownership manifest
     // (issue #406); 033 is an MSBuild warning (buildTransitive/Bobcat.Generators.targets). A
     // diagnostic id a consumer has suppressed or searched for must keep meaning one thing.
@@ -710,10 +726,7 @@ internal static class Diagnostics
         "BOBCAT036",
         "Two projected specifications share one spec identity",
         "The spec identity '{0}' is also claimed by {1}. Identity filtering, the resident runner, the " +
-        "flake/duration ledger and the Event Model would treat them as one specification. Rename one of " +
-        "the test methods, or give one an explicit scenario name with [BobcatSpec(Name = \"...\")]. For two " +
-        "data rows of one method, change or remove the repeated row, or give it its own label with " +
-        "[BobcatExample(\"...\", ...)].",
+        "flake/duration ledger and the Event Model would treat them as one specification. {2}",
         "Bobcat",
         DiagnosticSeverity.Error,
         true,
@@ -926,6 +939,25 @@ internal static class Diagnostics
         DiagnosticSeverity.Warning,
         true,
         helpLinkUri: HelpLink("BOBCAT047"));
+
+    /// <summary>
+    /// bobcat#987: a step called from a specification class's own setup. The scenario isn't open yet, so the
+    /// step is recorded nowhere and a wrong <c>SpecAssert</c> inside it fails nothing.
+    /// </summary>
+    /// <remarks>
+    /// A warning rather than an error, because an arrangement that only throws when it fails still works
+    /// there: the specification is the poorer for it, but no build has to stop.
+    /// </remarks>
+    public static readonly DiagnosticDescriptor StepInSetup = new(
+        "BOBCAT048",
+        "A step is called from a specification's setup",
+        "The step '{0}' is called from {1}, which runs before the specification starts. The step is missing from " +
+        "the specification, and a failed SpecAssert in it doesn't fail the test. Call it from the test instead: a " +
+        "[Given] helper on the first line of each test that needs it.",
+        "Bobcat",
+        DiagnosticSeverity.Warning,
+        true,
+        helpLinkUri: HelpLink("BOBCAT048"));
 
     public static readonly DiagnosticDescriptor SliceBindingConflict = new(
         "BOBCAT023",

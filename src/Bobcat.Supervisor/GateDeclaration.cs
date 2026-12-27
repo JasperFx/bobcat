@@ -132,6 +132,104 @@ public sealed class GateDeclaration
     /// </summary>
     public Action<GateUnit, Supervisor>? Configure { get; set; }
 
+    // ------------------------------------------------------------------ bobcat#989
+
+    private readonly Dictionary<string, string> _notGated = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _countReasons = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether the gate checks that every test project in <see cref="TestProjectsIn"/> (else
+    /// <see cref="Solution"/>) is declared or left out with a reason through <see cref="NotGated"/>
+    /// (bobcat#989). <see cref="GateCheck.Off"/> by default, because a gate that runs a slice of the
+    /// repository — one suite by name, the suites a change reaches — declares only that slice and
+    /// would report every other project. Under <see cref="GateCheck.Fail"/> a finding aborts the
+    /// gate before the build, exit code 2.
+    /// </summary>
+    public GateCheck UngatedProjects { get; set; } = GateCheck.Off;
+
+    /// <summary>
+    /// The solution (<c>.sln</c> or <c>.slnx</c>) or directory whose test projects
+    /// <see cref="UngatedProjects"/> sets against the declaration. Null, the default, reads
+    /// <see cref="Solution"/>; with neither, the check cannot run and says so.
+    /// </summary>
+    public string? TestProjectsIn { get; set; }
+
+    /// <summary>
+    /// Which project files are test projects, for <see cref="UngatedProjects"/>. Defaults to
+    /// <see cref="GateCoverage.LooksLikeTestProject"/>, which reads the project file alone; replace
+    /// it when test projects take their framework from a props file the project file does not name.
+    /// </summary>
+    public Func<string, bool> IsTestProject { get; set; } = GateCoverage.LooksLikeTestProject;
+
+    /// <summary>The test projects left out of the gate on purpose, by name, with the reason each was given.</summary>
+    public IReadOnlyDictionary<string, string> NotGatedProjects => _notGated;
+
+    /// <summary>
+    /// Leave a test project out of the gate on purpose (bobcat#989): <paramref name="project"/> is
+    /// its name (the project file's name without the extension) and <paramref name="reason"/> is
+    /// what the report shows for it — the workflow it runs in instead, or why it runs nowhere.
+    /// </summary>
+    public GateDeclaration NotGated(string project, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(project)) throw new ArgumentException("Name the project.", nameof(project));
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException($"Say why {project} is left out of the gate: the report shows the reason.", nameof(reason));
+        if (_projects.Any(p => p.Name.Equals(project, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException($"Project '{project}' is declared, so it cannot also be left out of the gate.", nameof(project));
+
+        _notGated[project.Trim()] = reason.Trim();
+        return this;
+    }
+
+    /// <summary>
+    /// Whether the gate compares each unit's test counts with its last recorded run (bobcat#989):
+    /// a unit whose discovered count fell by more than <see cref="DiscoveredDropTolerance"/>, whose
+    /// skipped count rose by more than <see cref="SkippedRiseTolerance"/>, or that ran no test at
+    /// all is reported unless <see cref="ExplainCountChange"/> gave a reason.
+    /// <see cref="GateCheck.Warn"/> by default, which reports and leaves the exit code alone;
+    /// <see cref="GateCheck.Fail"/> makes an unexplained change fail the gate (exit code at least 1).
+    /// </summary>
+    public GateCheck CountChanges { get; set; } = GateCheck.Warn;
+
+    /// <summary>
+    /// The gate's record of each unit's last counts, relative to the working directory; null keeps
+    /// no record, and only a unit that runs nothing is then reported. Written after every run.
+    /// Under <see cref="GateCheck.Fail"/> a unit with an unexplained change keeps its old record, so
+    /// running the gate again does not turn it green.
+    /// </summary>
+    public string? CountsPath { get; set; } = Path.Combine(".bobcat", "gate-counts.json");
+
+    /// <summary>How many fewer tests a unit may discover than last time before it is reported. Zero by default.</summary>
+    public int DiscoveredDropTolerance { get; set; }
+
+    /// <summary>How many more tests a unit may skip than last time before it is reported. Zero by default.</summary>
+    public int SkippedRiseTolerance { get; set; }
+
+    /// <summary>The reasons given for count changes, by project or unit name.</summary>
+    public IReadOnlyDictionary<string, string> CountChangeReasons => _countReasons;
+
+    /// <summary>
+    /// Say why a unit's counts move in this run (bobcat#989): <paramref name="projectOrUnit"/> is a
+    /// project name (every framework) or a unit name (<c>{project}.{framework}</c>), and
+    /// <paramref name="reason"/> is what the report shows beside the change. The change is then
+    /// explained: it never fails the gate, and the record moves to the new counts. A reason for a
+    /// unit whose counts did not move is reported as unused, so it can be removed.
+    /// </summary>
+    public GateDeclaration ExplainCountChange(string projectOrUnit, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(projectOrUnit)) throw new ArgumentException("Name the project or unit.", nameof(projectOrUnit));
+        if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Give the reason the report shows.", nameof(reason));
+
+        _countReasons[projectOrUnit.Trim()] = reason.Trim();
+        return this;
+    }
+
+    /// <summary>The reason given for <paramref name="unit"/>'s counts moving: its own, else its project's.</summary>
+    internal string? CountReasonFor(GateUnit unit)
+        => _countReasons.TryGetValue(unit.Name, out var own) ? own
+            : _countReasons.TryGetValue(unit.Project.Name, out var project) ? project
+            : null;
+
     /// <summary>The declared projects, in declaration order.</summary>
     public IReadOnlyList<GateProject> Projects => _projects;
 
@@ -146,6 +244,8 @@ public sealed class GateDeclaration
 
         if (_projects.Any(p => p.Name.Equals(project.Name, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException($"Project '{project.Name}' is declared twice.", nameof(path));
+        if (_notGated.ContainsKey(project.Name))
+            throw new ArgumentException($"Project '{project.Name}' is left out of the gate with NotGated, so it cannot also be declared.", nameof(path));
 
         _projects.Add(project);
         return project;

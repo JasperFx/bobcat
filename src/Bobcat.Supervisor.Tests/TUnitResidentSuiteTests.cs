@@ -90,7 +90,9 @@ public class TUnitResidentSuiteTests : IDisposable
                 "Halt after a scenario/loses the database", "Halt after a scenario/a later scenario",
                 // bobcat#545's Acceptance specs, which list like any other.
                 "Acceptance on TUnit/the behaviour throws because it does not exist yet",
-                "Acceptance on TUnit/an acceptance spec that passes is ready to promote"
+                "Acceptance on TUnit/an acceptance spec that passes is ready to promote",
+                // The gathered-wrong probes (TUnitGatheredWrongTests), [Explicit] like the Halt/ ones
+                "Arithmetic/two plus two is five", "Arithmetic, right/two plus two is four"
             ],
             ignoreOrder: true);
         suite.Modes.ShouldBe([RunnerWire.ColdMode]);

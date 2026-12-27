@@ -168,6 +168,23 @@ tutorial: [Reliable Integration Testing](reliable-integration-testing.md).
 - `FailOnCollapsed` is off by default too. Its `RUN FAILED` line names each collapsed theory and the
   fix, and lists every row; see [theory data the framework cannot serialize](../parallel-ready-suites.md#theory-data-the-framework-cannot-serialize).
 
+### Fail when a suite stops testing {#count-check-host}
+
+`FailWhenNoTests` catches a suite that ran nothing. One that lost half its tests is still green, so keep the
+counts in the repository and check them on every build. From the tool:
+
+```bash
+bobcat run --counts test-counts.json                   # add --record-counts to write the file
+```
+
+In a host of your own, give `CountCheck` the results of a run of the whole suite:
+
+<<< ../../src/Bobcat.Supervisor.Tests/CountCheckTests.cs#count-check-host{cs}
+
+What counts as a failure, how it works with `--shard` and why the file is committed are in
+[A suite that quietly stopped testing](../bobcat-tool.md#counts). A [local gate](../local-gates.md#suites-that-stopped-testing)
+has the same check built in, with its record kept per machine.
+
 ## 7. Segment a heavy pipeline
 
 A large suite in one job hits timeouts that have nothing to do with your diff -- a loaded runner looks

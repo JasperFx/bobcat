@@ -48,24 +48,29 @@ function scenario(uid: string, status: ScenarioStatus, overrides: Partial<Scenar
 }
 
 describe('tocStatusOf', () => {
-  it('folds the store’s seven statuses into the rail’s four', () => {
+  it('folds the store’s seven statuses into the rail’s five', () => {
     expect(tocStatusOf('running')).toBe('running')
     expect(tocStatusOf('retry-scheduled')).toBe('running')
     expect(tocStatusOf('failed')).toBe('failed')
     expect(tocStatusOf('aborted')).toBe('failed')
-    expect(tocStatusOf('acceptance-failing')).toBe('failed')
+    expect(tocStatusOf('acceptance-failing')).toBe('acceptance')
     expect(tocStatusOf('passed')).toBe('passed')
     expect(tocStatusOf('passed-on-retry')).toBe('passed')
   })
 })
 
 describe('rollup', () => {
+  it('is acceptance under failed: a spec still being built is not a failure, nor a pass', () => {
+    expect(rollup({ running: 0, failed: 1, acceptance: 1, pending: 0, passed: 1 })).toBe('failed')
+    expect(rollup({ running: 0, failed: 0, acceptance: 1, pending: 1, passed: 1 })).toBe('acceptance')
+  })
+
   it('is running over failed over pending over passed, and pending when empty', () => {
-    expect(rollup({ running: 1, failed: 1, pending: 1, passed: 1 })).toBe('running')
-    expect(rollup({ running: 0, failed: 1, pending: 1, passed: 1 })).toBe('failed')
-    expect(rollup({ running: 0, failed: 0, pending: 1, passed: 1 })).toBe('pending')
-    expect(rollup({ running: 0, failed: 0, pending: 0, passed: 1 })).toBe('passed')
-    expect(rollup({ running: 0, failed: 0, pending: 0, passed: 0 })).toBe('pending')
+    expect(rollup({ running: 1, failed: 1, acceptance: 0, pending: 1, passed: 1 })).toBe('running')
+    expect(rollup({ running: 0, failed: 1, acceptance: 0, pending: 1, passed: 1 })).toBe('failed')
+    expect(rollup({ running: 0, failed: 0, acceptance: 0, pending: 1, passed: 1 })).toBe('pending')
+    expect(rollup({ running: 0, failed: 0, acceptance: 0, pending: 0, passed: 1 })).toBe('passed')
+    expect(rollup({ running: 0, failed: 0, acceptance: 0, pending: 0, passed: 0 })).toBe('pending')
   })
 })
 
@@ -81,7 +86,7 @@ describe('buildRunTree', () => {
     expect(tree.features.map((f) => f.name)).toEqual(['Wallet', 'Orders'])
     const wallet = tree.features[0]!
     expect(wallet.scenarios.map((s) => s.title)).toEqual(['credit', 'debit', 'close'])
-    expect(wallet.counts).toEqual({ running: 1, failed: 0, pending: 0, passed: 2 })
+    expect(wallet.counts).toEqual({ running: 1, failed: 0, acceptance: 0, pending: 0, passed: 2 })
     expect(wallet.status).toBe('running')
     expect(wallet.anchor).toBe('feature:Wallet')
 
@@ -89,7 +94,7 @@ describe('buildRunTree', () => {
     expect(orders.status).toBe('failed')
     expect(orders.scenarios[0]).toEqual({ uid: 'Orders/place', title: 'place', status: 'failed', scenarioStatus: 'failed' })
 
-    expect(tree.counts).toEqual({ running: 1, failed: 1, pending: 0, passed: 2 })
+    expect(tree.counts).toEqual({ running: 1, failed: 1, acceptance: 0, pending: 0, passed: 2 })
     expect(tree.status).toBe('running')
   })
 

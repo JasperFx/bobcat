@@ -132,6 +132,27 @@ internal static class InheritedSpecs
     private static readonly string[] specAttributes =
         { MarkerCommentSpecs.SpecAttributeName, MarkerCommentSpecs.TheoryAttributeName };
 
+    /// <summary>
+    /// Whether <paramref name="type"/> has a test, its own or a base's, that opens a recording — by the same
+    /// rule <see cref="Extract"/> binds one.
+    /// </summary>
+    internal static bool RunsSpecifications(INamedTypeSymbol type, Compilation compilation)
+    {
+        var chain = new List<INamedTypeSymbol>();
+        for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
+        {
+            chain.Add(current);
+        }
+
+        var classOpens = chain.Any(opensRecording)
+                         || (MarkerCommentSpecs.RecordsFeaturesAssemblyWide(compilation)
+                             && chain.Any(t => { featureTitleOf(t, out var marked); return marked; }));
+
+        return chain.SelectMany(t => t.GetMembers().OfType<IMethodSymbol>())
+            .Any(m => hasAttribute(m, MarkerCommentSpecs.TestMethodAttributeNames)
+                      && (classOpens || hasAttribute(m, MarkerCommentSpecs.ScenarioOpeningAttributes)));
+    }
+
     private static bool opensRecording(INamedTypeSymbol type)
         => type.GetAttributes().Any(a => a.AttributeClass is { } c && namedIn(c, new[] { "BobcatScenario" }));
 
