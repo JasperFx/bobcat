@@ -153,6 +153,7 @@ instead of leaving the last green run in view.
 | `--html <file>` | also write the run as one self-contained [HTML results page](#results-page). With `preview`, the [review](reviewing-specifications.md#in-the-bobcat-ui-and-as-one-page) as one page, with nothing run |
 | `--docs <dir>` | also write the run as [living documentation](living-docs.md): Markdown per specification, indexes, the `<bobcat-spec>` web component. With `preview`, the [review](reviewing-specifications.md#markdown-and-json) as `specifications.md`, with nothing run |
 | `--json` | print the results file on standard output instead of the rendered tree; every other line goes to standard error (`run`, `pick`). With `preview`, the [review document](reviewing-specifications.md#markdown-and-json) |
+| `--tree` | draw specifications that start from the same Given as [branches under it](reviewing-specifications.md#tree) (`preview`) |
 | `--verbose` | write every scenario's reports, passing ones too, on every surface: console, results file, wire (not `preview`) |
 | `--failed` | run only the specifications that failed or errored last time (`run`; see below) |
 | `--repeat` | run the last run's selection again, with its flags (`run`; see below) |

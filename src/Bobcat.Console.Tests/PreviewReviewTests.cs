@@ -34,6 +34,20 @@ public class PreviewReviewTests
         text.ShouldContain("nothing was run");
     }
 
+    /// <summary>bobcat#987</summary>
+    [Fact]
+    public async Task tree_shows_a_given_that_specifications_share_once()
+    {
+        var (exitCode, output, error) = await preview("--tree");
+        exitCode.ShouldBe(0, error);
+
+        var text = plain(output);
+        text.Split("a visitor named Grace").Length.ShouldBe(2);
+        text.ShouldContain("greets a visitor through step helpers");
+        text.ShouldContain("greets two visitors in turn");
+        text.ShouldContain("read from source");
+    }
+
     [Fact]
     public async Task json_is_the_review_document_and_nothing_else()
     {
