@@ -10,6 +10,8 @@ The running example is
 Wolverine bank account application on Marten or Fisher, and its rule that **a withdrawal may not
 overdraw the account**.
 
+[Succeeding with Test Automation using Bobcat](https://jasperfx.net/news/bobcat-test-automation-strategy) is the article version, with fifteen recommendations.
+
 ## What a strategy should give you
 
 We think that a test automation strategy succeeds when the suite gives you five things.
@@ -234,8 +236,8 @@ What Bobcat writes out for a failed specification:
 - **Logs correlated to the step.** `SpecLog.Write` puts a line under the step that was running when it
   was written, so a wait reports what it saw each time the answer changed and an act reports what it
   did, in the order the specification reads
-  ([Saying what the system did](../marker-steps.md#step-logs)). Capturing the application's own
-  `ILogger` output into the same place is on the list for after 1.0.
+  ([Saying what the system did](../marker-steps.md#step-logs)). The application's own
+  `ILogger` output can go in the same place: [Your Application's Logs](../app-logs.md).
 - **Your own telemetry.** A `TableReport` of what *your* system did during the scenario (a cluster's
   assignment timeline, say, or a saga's state changes), and a transcript or a screenshot as an
   attachment when it is too long to read inline

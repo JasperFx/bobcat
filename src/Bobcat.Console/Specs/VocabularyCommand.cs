@@ -1,3 +1,4 @@
+using Bobcat.Rendering;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bobcat.Runtime;
@@ -77,7 +78,7 @@ public class VocabularyCommand : JasperFxAsyncCommand<VocabularyInput>
             AnsiConsole.Console = AnsiConsole.Create(new AnsiConsoleSettings
             {
                 Out = new AnsiConsoleOutput(System.Console.Error)
-            });
+            }).WithUsableWidth();
         }
 
         if (input.ResultsFlag is not null && !input.UsageFlag)

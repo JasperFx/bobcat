@@ -72,7 +72,7 @@ declares on itself (issue #469). They're green unless `BOBCAT_HINT_PROBE` is set
 | — (`docs/marker-steps.md`) | `when_the_daemon_catches_up` / `DaemonStepSpecs.*` over `DaemonContext` | marker comments on a Marten-shaped daemon suite: a comment that stays a comment, helpers nested under a comment, a wrapped marker; green |
 | — (`docs/marker-steps.md`) | `ReconciliationSpecs` / `ConsoleHostSpecs` | `// *` keywordless bullets, and a helper of another keyword ending a comment's region; green |
 | — (`docs/marker-steps.md`) | `BookingSpecs` / `ConfirmationSpecs` over `SchedulingSteps` | value placeholders, `[BobcatSlice]` with a method-level rebinding, `[BobcatSpec]` before and after, `Name`, `Pending` and `Lifecycle.Acceptance`; the pending one is skipped and the Acceptance one fails into a skip |
-| — (`docs/marker-steps.md`) | `StepHelperSpecs.*` | `SpecAssert.EventuallyAsync` in a helper, gather-then-stop (fails on purpose), and a projected assertion in a loop |
+| — (`docs/marker-steps.md`) | `StepHelperSpecs.*` | `SpecAssert.EventuallyAsync` and `ContinuallyAsync` in a helper, gather-then-stop (fails on purpose), and a projected assertion in a loop |
 | — (`docs/marker-steps.md`) | `RunningAppSpecs` / `EvidenceSpecs` | a fixture that would throw `SpecCatastrophicException`, and `SpecAttachment`; green |
 | — (`docs/marker-steps.md`) | `DepositSpecs` / `PostedDepositSpecs` / `OpenAccountSpecs` / `CreateBookingSpecs` over `SampleScenario` | a scenario vocabulary of the samples' own, whose `[EventModelRole]`/`[EventModelTrigger]` stamp the Event Model from the test bodies; green |
 

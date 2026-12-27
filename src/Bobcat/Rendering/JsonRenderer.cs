@@ -89,6 +89,7 @@ public static class JsonRenderer
             Examples = spec.Examples,
             Description = spec.Description,
             FeatureDescription = spec.FeatureDescription,
+            SharedGroup = spec.SharedGroup,
             Succeeded = spec.Succeeded,
             Verdict = spec.Verdict,
             SpecLifecycle = spec.Lifecycle == Lifecycle.Acceptance ? "acceptance" : null,
@@ -324,6 +325,12 @@ internal class JsonScenarioOutput
 
     [System.ComponentModel.Description("What the feature says about itself, from its class's doc comment. The same on each of its scenarios.")]
     public string? FeatureDescription { get; set; }
+
+    /// <summary>
+    /// The feature title of the shared base class the specification was written on, when the test class
+    /// inherits it (bobcat#988). Absent otherwise.
+    /// </summary>
+    public string? SharedGroup { get; set; }
 
     public bool Succeeded { get; set; }
 

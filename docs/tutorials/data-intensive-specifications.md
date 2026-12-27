@@ -23,6 +23,8 @@ taking a `StepTable`, called from an ordinary test. They come from compiled test
 [`src/Bobcat.Projected.Acceptance.Tests`](https://github.com/JasperFx/bobcat/tree/main/src/Bobcat.Projected.Acceptance.Tests)
 and [`src/Bobcat.Xunit.Samples`](https://github.com/JasperFx/bobcat/tree/main/src/Bobcat.Xunit.Samples).
 
+[Decision Table Testing with Bobcat](https://jasperfx.net/news/decision-table-testing-with-bobcat) works through one decision table from the business rule to the failing output.
+
 ## A table as input
 
 A table arrives as **pipe-delimited text** that `StepTable` reads by an implicit conversion. The step

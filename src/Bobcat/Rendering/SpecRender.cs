@@ -30,6 +30,13 @@ public class SpecRender
     /// </summary>
     public static IOrderedEnumerable<SpecRender> InOrder(IEnumerable<SpecRender> specs)
         => specs.OrderBy(x => x.Rule ?? "", StringComparer.Ordinal).ThenBy(x => x.Title, StringComparer.Ordinal);
+
+    /// <summary>
+    /// The shared base class this specification was written on, by its feature title, when the test class
+    /// inherits it (bobcat#988); else null. <see cref="FeatureTitle"/> is still the test class's own.
+    /// </summary>
+    public string? SharedGroup { get; init; }
+
     public bool Succeeded { get; init; }
 
     /// <summary>
@@ -183,6 +190,7 @@ public class SpecRender
             Description = DeclaredSteps.DescriptionOf(recording.SpecUid)
                           ?? (recording.InheritedFrom is { } from ? DeclaredSteps.DescriptionOf(from) : null),
             FeatureDescription = DeclaredSteps.FeatureDescriptionOf(recording.Feature),
+            SharedGroup = recording.SharedGroup,
             Succeeded = succeeded,
             Lifecycle = recording.Lifecycle,
             AcceptanceFailing = !succeeded && recording.Lifecycle == Lifecycle.Acceptance

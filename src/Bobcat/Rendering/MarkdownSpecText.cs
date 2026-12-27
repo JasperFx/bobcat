@@ -180,6 +180,12 @@ public static class MarkdownSpecText
                 _lines.Add("");
             }
 
+            if (spec.SharedGroup is { } group)
+            {
+                _lines.Add($"**Shared group:** {Escape(group)}");
+                _lines.Add("");
+            }
+
             _lines.Add(verdictLine(spec));
             _lines.Add("");
 

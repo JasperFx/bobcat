@@ -163,6 +163,7 @@ instead of leaving the last green run in view.
 | `--order <order>` | supervised: `declared` (default) or `random`, which shuffles the test classes and deals them over the lanes, never the tests inside a class (`run`; see below) |
 | `--seed <N>` | supervised: the seed a random order is reproduced from; needs `--order random` (`run`) |
 | `--shard <i/n>` | supervised: run leg `i` of `n` when the suite is split across machines; the legs are disjoint and together run everything (`run`; see below) |
+| `--counts <file>` | supervised: fail when the suite finds fewer tests, or skips more, than this file says; `--record-counts` writes it (`run`; see [below](#counts)) |
 | `--ledger <file>` | supervised: a test ledger whose durations balance the lanes and the `--shard` legs; read, never written (`run`) |
 | `--distribution <how>` | supervised: `eager` (default) deals each worker its classes up front; `lazy` has each worker pull the next class from a longest-first queue when it is idle (`run`; see below) |
 
@@ -216,7 +217,7 @@ bobcat run --workers 4 --distribution lazy    # each worker pulls the next class
 ```
 
 **Any of `--retries`, `--workers`, `--stall`, `--stall-action`, `--order`, `--seed`, `--shard`,
-`--ledger` or `--distribution` makes the run supervised** (bobcat#546): the same test host, driven as worker processes by Bobcat's supervisor,
+`--ledger`, `--distribution` or `--counts` makes the run supervised** (bobcat#546): the same test host, driven as worker processes by Bobcat's supervisor,
 the thing a hand-written `Supervisor` host does in C#. Without any of them `bobcat run` is exactly
 the plain run. `--results`, `--verbose` and every selection flag work on both.
 
@@ -303,6 +304,44 @@ the plain run. `--results`, `--verbose` and every selection flag work on both.
 - **`--json` is refused** for a supervised run: it writes one results file per worker request, so
   there is no single file to print. Use `--results <dir>`.
 - `--repeat` replays the supervision flags with the rest, the seed, the shard, the ledger and the distribution included.
+
+### A suite that quietly stopped testing: `--counts` <Badge type="tip" text="1.6.0" /> {#counts}
+
+A green run says the tests it ran passed. A stale filter, a fixture that gave up or a class nobody compiles
+any more takes tests away and leaves the build green. `--counts` compares the run with numbers you keep in
+the repository:
+
+```bash
+bobcat run --counts test-counts.json --record-counts   # write the numbers, once, and commit the file
+bobcat run --counts test-counts.json                   # every build after that
+```
+
+```
+COUNTS FAILED: Shop.Specs.net10.0 discovered 912 → 852 (60 fewer), against the record at /src/test-counts.json. If that was intended, record the new counts and commit the file.
+```
+
+- **It fails when fewer tests are discovered, or more are skipped, than recorded**, or when no test ran at
+  all. The tool then exits non-zero, though every test passed. There is no tolerance: a test you delete on
+  purpose is recorded in the same commit, where a reviewer sees the number move.
+- **More tests, or fewer skipped, pass**, and the line says to record them. Until you do, that many can be
+  lost again unnoticed.
+- **A record that is missing, unreadable or has nothing for this suite is a failure**, found before anything is
+  built, so a mistyped path can't read as a pass.
+- **It is about the whole suite**, so it is refused with `--failed` and with every selection flag
+  (`--feature`, `--trait`, ...).
+- **One file holds any number of suites**, each under `{project}.{framework}`. It is the shape a gate's
+  own [count record](local-gates.md#suites-that-stopped-testing) has, but a gate's belongs to one machine
+  and moves by itself, so don't point both at one file.
+- **Record where you check.** A suite that skips tests when a service or a tool is missing skips a different
+  number on a laptop than in CI. When they differ, let CI's own output give you the numbers and edit the file.
+- **With `--shard`**, every leg checks the discovered count of the whole suite, since a leg's own share moves
+  whenever the legs are balanced again. Skipped tests are only seen by the leg that skipped them, so a rise there can
+  go unseen. A leg can't record.
+- A run that was aborted is not checked, and one with unknown results is not recorded: its own exit code
+  says what happened. A run with failing tests can still be recorded.
+- `--repeat` checks against the same file again; it never records on its own.
+
+In a supervisor host of your own it is [`CountCheck`](tutorials/continuous-integration.md#count-check-host).
 
 ### The results file {#results-file}
 

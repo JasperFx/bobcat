@@ -165,6 +165,43 @@ public class RunRetentionTests : IDisposable
         foreach (var id in ids[..3]) File.Exists(monitor.EjectedFileFor(id)).ShouldBeTrue();
     }
 
+    private static MonitorEvent[] runOf(int scenarios, Guid runId, DateTimeOffset startedAt) =>
+    [
+        new RunStarted(runId, "Demo", "/repo", "main", "in-process", startedAt, scenarios),
+        .. Enumerable.Range(0, scenarios).Select(i => new ScenarioFinished(runId, $"Calc/adds {i}", "CleanPass", 1, 20, null)),
+        new RunFinished(runId, 0, scenarios, 0, 0, 0, startedAt.AddMinutes(1))
+    ];
+
+    [Fact]
+    public void re_running_one_spec_does_not_eject_the_last_run_of_the_whole_suite()
+    {
+        using var monitor = registry(retainedRuns: 2);
+        var older = Guid.NewGuid();
+        var whole = Guid.NewGuid();
+        var reruns = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToArray();
+        monitor.Record(runOf(20, older, at(0)));
+        monitor.Record(runOf(20, whole, at(1)));
+        foreach (var (id, index) in reruns.Select((id, i) => (id, i))) monitor.Record(runOf(1, id, at(index + 2)));
+
+        monitor.All().Select(r => r.RunId).ShouldBe([whole, reruns[2], reruns[3]], ignoreOrder: true);
+
+        // The next whole run takes over, and the old one goes like any other.
+        var next = Guid.NewGuid();
+        monitor.Record(runOf(20, next, at(10)));
+        monitor.All().Select(r => r.RunId).ShouldBe([reruns[3], next], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void a_suite_that_lost_a_few_tests_does_not_hold_on_to_its_larger_run()
+    {
+        using var monitor = registry(retainedRuns: 1);
+        var newest = Guid.NewGuid();
+        monitor.Record(runOf(20, Guid.NewGuid(), at(0)));
+        monitor.Record(runOf(19, newest, at(1)));
+
+        monitor.All().ShouldHaveSingleItem().RunId.ShouldBe(newest);
+    }
+
     [Fact]
     public void the_cap_is_per_job_so_a_busy_suite_cannot_starve_a_quiet_one()
     {

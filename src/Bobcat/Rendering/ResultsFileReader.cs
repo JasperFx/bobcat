@@ -100,6 +100,7 @@ public static class ResultsFileReader
             Examples = scenario.Examples,
             Description = scenario.Description,
             FeatureDescription = scenario.FeatureDescription,
+            SharedGroup = scenario.SharedGroup,
             Succeeded = succeeded,
             Lifecycle = acceptance ? Lifecycle.Acceptance : Lifecycle.Regression,
             AcceptanceFailing = acceptanceFailing,

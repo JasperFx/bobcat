@@ -126,6 +126,12 @@ failed and skipped counts, when it started and how long it took) and, when
 a [resident runner](#run-buttons) is attached for the suite, the runner's state and its `▶ Run all ·
 cold` button. Suites with a live run sort first, then the rest by their most recent run; a runner
 whose suite has not run yet still has a row, so there is something to press before anything has run.
+
+When the latest run was of only part of the suite, the row says so and keeps the last run of all of it in
+view: `1 passed · only 1 of 117 ran · last full run: 41 failed`, never a plain green. A run a Run button
+started is judged on the specifications it asked for. Any other run says nothing about its filter, so it
+counts as partial when it ran under half as many tests as the largest run kept, for suites of ten or more.
+
 The page states what the UI keeps (`keeps 5 runs per suite · 14 days of archive`, read from
 `GET /api/retention`, so it says what *this* UI is configured with).
 
@@ -236,7 +242,8 @@ and the agent session if any. Summary tiles count passed, failed, running, no re
 on retry, and while the run is live the same overall progress bar the board's suite row shows:
 done of the planned total, elapsed and an estimate, green until the first failure and red after it. Down the side is a **table of contents**: the suite tree, suite › feature › scenario,
 with a live status on every node and the counts per feature. A tile or a chip filters it and the
-page by status, clicking a node scrolls to it, **Go to running** scrolls the running scenario into
+page by status (an acceptance specification not yet passing has a tile and a chip of its own,
+`?status=acceptance`, and is not among the failed), clicking a node scrolls to it, **Go to running** scrolls the running scenario into
 view, and **follow** keeps it there as the run advances. A passed scenario is folded to its line;
 a failed or running one is open on its specification, and any of them opens with a click.
 
@@ -308,14 +315,20 @@ A runner registers what its suite specifies, and the buttons send it the identit
 (a fresh test host on the current code) or **warm** (a test host kept open between runs). Every
 button says which it will send -- `▶ Run again · warm` -- from the choice remembered in your browser,
 which the Cold / Warm switch in the dialog changes for every button at once; a runner with no warm
-host gets a cold run, and the dialog says so. With no runner attached, the button says how to start
+host gets a cold run, and the button says so.
+
+**With one runner to run it, a press runs it**, and the button follows the run to its result, `1 passed`
+or `1 failed`, with a link to it. The dialog opens when there is something to decide: several runners, one
+that cannot take a command, or one in another checkout than the run on the page, since running in the
+wrong worktree tests the wrong code. **▾** beside the button always opens it. With no runner attached, the button says how to start
 one.
 
 The board gives every attached runner a row for its suite, before anything has run, with its state
 and a **Run all** button that runs its whole project; the status strip names the runner on every
 page. The row's `runner` link opens its page, at
 `/runners/{runnerId}`: every specification it can run, by feature, with the steps each one plans,
-and a run button for each feature and each specification. It is the UI's `bobcat preview`, and like
+and a run button for each feature and each specification. An outline, a search box and a **#** link beside each
+specification work as they do on the [Specifications tab](#the-specifications-tab). It is the UI's `bobcat preview`, and like
 it shows templates (`{amount}`) rather than values, because nothing has run — except a table written
 as a constant at the call site (a raw string literal, or a `nameof` interpolation), which is a build
 fact like the template and is drawn as a grid under its step, with no verdict column (bobcat#827). A
@@ -328,6 +341,11 @@ in place of `specs` or `feature`: the UI resolves it to every identity the runne
 A run a button started says so on its card and on its live progress panel -- `Run 2 in feature Bank ·
 warm · from bobcat-ui`, or `Run all` -- and while it runs, how many scenarios have finished of the
 specifications it selected, which is also the planned total its bar is drawn against.
+On a specification's page, **Run again** moves the page to the new run's result as soon as it has one, and
+Back is the result it was pressed on. When any later run in the same checkout has run the specification, its
+page says so: `Newer result: passed`, with a link. **Previous** and **next failure** (or `p` and `n`)
+step through the run's failures.
+
 The board keeps the latest finished runs of each suite (`BOBCAT_MONITOR_RETENTION_RUNS`, 5 by
 default), so pressing buttons can evict the run a page is open on. That page then says the run was
 evicted and where its archive is, rather than calling it unknown.
@@ -352,8 +370,9 @@ Every card exports its run, and so does `GET /api/runs/{runId}/export?format=…
 ## The Specifications tab
 
 The **Specifications** tab shows every specification of the spec projects the UI was pointed at, Given/When/Then
-with its values, [read from their builds](reviewing-specifications.md) with nothing run. There is no verdict, no
-timing and no run button. It is for reading a suite and reviewing it, which a database that isn't up can't hold back.
+with its values, [read from their builds](reviewing-specifications.md) with nothing run. As it opens there is no
+verdict, no timing and no run button. It is for reading a suite and reviewing it, which a database that isn't up can't
+hold back.
 
 - Specifications are grouped as an Event Model reads: chapter, slice (or feature, for a spec bound to no slice),
   then rule. Each spec keeps the order it has in its file.
@@ -364,6 +383,14 @@ timing and no run button. It is for reading a suite and reviewing it, which a da
 - Each spec links to its file and line through a `vscode://` link, which VS Code and Cursor open.
 - A search box narrows by title, rule or step text. **Print** gives a clean page: the header, the status line and the
   controls are left off.
+- The outline on the left lists each slice and its specifications, and goes to the one you click.
+- The search, the chosen project and the results switch are in the page's address, so the page as it stands can be
+  shared. **#** beside a specification is a link to that specification.
+
+**Results**, off unless switched on, adds how each specification last ran, with a link to that run's page for it, and
+a link from a slice to the Event Model when the model has it. It reads the runs on the board that were of the same
+checkout; a theory reads as its worst row, and a result from before the last build says so. With a
+[resident runner](resident-runner.md) of the suite attached, each specification and each slice has a run button.
 
 The UI reads each project's newest `bin/*/*/<project>.dll` and reads it again when it is rebuilt, so **Reload** after a
 build is enough. It never loads or runs the assembly. With no spec project found, the tab says where it looked; start
@@ -588,6 +615,10 @@ filter groups by. Every branch and every worktree of a repository therefore coun
 allowance -- five finished runs of `Bobcat.Xunit.Samples` across all of a repository's checkouts, not
 five per checkout -- and the branch stays a property of the run shown on its card. A run whose path
 is not a checkout on this machine (one published from another box) is grouped by that path.
+
+When all of those are re-runs of part of the suite, its last whole run is kept as well, one over the
+count, so the board can still say how the suite stands. A whole run is one within a tenth of the largest
+on the board.
 
 The same settings also read as configuration keys, `Monitor:DataPath`, `Monitor:RetentionRuns`,
 `Monitor:RetentionDays`, `Monitor:OrphanSeconds`, `Monitor:SettleSeconds`, `Monitor:TransientModelMinutes` and
