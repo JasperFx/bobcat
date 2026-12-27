@@ -2,6 +2,10 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import RunButton from '@/components/RunButton.vue'
+import SpecOutline from '@/components/SpecOutline.vue'
+import { jumpTo } from '@/composables/jump'
+import { useQueryState } from '@/composables/queryState'
+import { specAnchor } from '@/lib/specReview'
 import { loadRunner, loadRunnerSpecs, runnerState, tableFor, type RunnerSpecView, type RunnerView } from '@/lib/runners'
 import { usePageTitle } from '@/composables/pageTitle'
 import { useRunnersStore } from '@/stores/runners-store'
@@ -19,6 +23,9 @@ import { useRunnersStore } from '@/stores/runners-store'
  */
 const props = defineProps<{ runnerId: string }>()
 
+/** The search and the linked specification, both in the URL. */
+const page = useQueryState('q', 'spec')
+
 const store = useRunnersStore()
 const { runners } = storeToRefs(store)
 
@@ -29,6 +36,7 @@ onMounted(async () => {
   const [found, listed] = await Promise.all([loadRunner(props.runnerId), loadRunnerSpecs(props.runnerId)])
   runner.value = found
   specs.value = listed ?? []
+  if (page.spec) await jumpTo(specAnchor(page.spec))
 })
 
 watch(runners, async (pushed) => {
@@ -47,8 +55,30 @@ const features = computed(() => {
     list.push(spec)
     grouped.set(spec.feature, list)
   }
-  return [...grouped.entries()].map(([feature, list]) => ({ feature, specs: list }))
+  const wanted = page.q.trim().toLowerCase()
+  // `total` is what the feature's button runs: all of it, whatever the search shows.
+  return [...grouped.entries()]
+    .map(([feature, list]) => ({
+      feature,
+      anchor: `feature:${feature}`,
+      total: list.length,
+      specs: list.filter((s) => [s.identity, ...s.steps].some((text) => text.toLowerCase().includes(wanted))),
+    }))
+    .filter((group) => group.specs.length > 0)
 })
+
+const outline = computed(() =>
+  features.value.map((group) => ({
+    anchor: group.anchor,
+    label: group.feature || '(no feature)',
+    specs: group.specs.map((s) => ({ id: s.identity, title: s.scenario })),
+  })),
+)
+
+function goTo(id: string): void {
+  page.spec = id
+  void jumpTo(specAnchor(id))
+}
 
 const hasSteps = computed(() => (specs.value ?? []).some((s) => s.steps.length > 0))
 
@@ -82,14 +112,21 @@ usePageTitle(() => `Runner · ${runner.value?.suite ?? props.runnerId}`)
       This runner registered its specifications without their steps — a runner from before Bobcat could send them.
     </p>
 
-    <section v-for="group in features" :key="group.feature" class="bm-feature" data-testid="feature">
+    <input v-if="specs?.length" v-model="page.q" type="search" class="bm-runner-search" placeholder="Find a spec or a step" aria-label="Find" data-testid="runner-search" />
+    <p v-if="page.q && specs?.length && !features.length" class="bm-runner-muted" data-testid="runner-no-match">No specification matches.</p>
+
+    <div v-if="features.length" class="bm-runner-layout">
+    <SpecOutline :sections="outline" :selected="page.spec" @section="jumpTo" @spec="goTo" />
+    <div>
+    <section v-for="group in features" :id="group.anchor" :key="group.feature" class="bm-feature" data-testid="feature">
       <h3 class="bm-feature-heading">
         {{ group.feature || '(no feature)' }}
-        <RunButton v-if="group.feature" :target="{ feature: group.feature }" :label="`Run feature (${group.specs.length})`" text />
+        <RunButton v-if="group.feature" :target="{ feature: group.feature }" :label="`Run feature (${group.total})`" text />
       </h3>
-      <div v-for="spec in group.specs" :key="spec.identity" class="bm-spec" data-testid="spec">
+      <div v-for="spec in group.specs" :key="spec.identity" :id="specAnchor(spec.identity)" class="bm-spec" :data-linked="spec.identity === page.spec || undefined" data-testid="spec">
         <div class="bm-spec-title">
           {{ spec.scenario }}
+          <router-link :to="{ query: { spec: spec.identity } }" class="bm-spec-permalink" title="A link to this specification" :aria-label="`Link to ${spec.scenario}`" data-testid="spec-permalink">#</router-link>
           <RunButton :target="{ specs: [spec.identity] }" label="Run" text />
         </div>
         <ol v-if="spec.steps.length > 0" class="bm-spec-steps">
@@ -113,6 +150,8 @@ usePageTitle(() => `Runner · ${runner.value?.suite ?? props.runnerId}`)
         </ol>
       </div>
     </section>
+    </div>
+    </div>
   </div>
 </template>
 
@@ -160,6 +199,34 @@ usePageTitle(() => `Runner · ${runner.value?.suite ?? props.runnerId}`)
   padding: 6px 0 6px 12px;
   border-left: 2px solid var(--bm-state-unreached);
   margin-bottom: 8px;
+}
+
+.bm-spec[data-linked] {
+  border-color: var(--bm-link);
+}
+
+.bm-spec-permalink {
+  color: var(--bc-neutral-500);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.bm-runner-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.bm-runner-search {
+  min-width: 260px;
+  margin-bottom: 14px;
+  padding: 4px 8px;
+  border: 1px solid var(--bm-divider);
+  border-radius: 4px;
+  background: var(--bc-surface);
+  color: inherit;
+  font: inherit;
 }
 
 .bm-spec-steps {

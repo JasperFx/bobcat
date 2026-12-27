@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import RunSession from '@/components/RunSession.vue'
 import { folderNameOf, nothingRanText, ranNothing, verdictTextOf, verdictToneOf } from '@/lib/runBoard'
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 import ScenarioProgress from '@/components/ScenarioProgress.vue'
 import SpecificationView from '@/components/SpecificationView.vue'
@@ -17,6 +17,7 @@ import { storeToRefs } from 'pinia'
 import { useRunnersStore } from '@/stores/runners-store'
 import { buildProblemFor, buildProblems } from '@/lib/builds'
 import { formatAbsolute, formatDuration, formatRelative, useNow } from '@/composables/time'
+import { jumpTo as jump } from '@/composables/jump'
 import { titleMark, usePageTitle } from '@/composables/pageTitle'
 import { ensureRunEvents } from '@/messages/hydrate'
 import { commandForRun, describeCommand, rebuiltSince } from '@/lib/runners'
@@ -328,18 +329,6 @@ const sections = computed(() =>
 
 function toggleFilter(status: TocStatus): void {
   filter.value = filter.value === status ? null : status
-}
-
-// The DOM, typed by shape: the vitest tsconfig has no DOM lib, and this component is checked under it.
-type Scrollable = { scrollIntoView?: (options: { block: 'start' | 'nearest'; behavior: 'smooth' }) => void }
-type Doc = { getElementById(id: string): Scrollable | null }
-
-/** Scroll the page to an anchor — a feature's section or a scenario's block — once it is rendered. */
-async function jump(anchor: string, block: 'start' | 'nearest' = 'start'): Promise<void> {
-  await nextTick()
-  const doc = (globalThis as { document?: Doc }).document
-  const target = doc?.getElementById(anchor)
-  if (target && typeof target.scrollIntoView === 'function') target.scrollIntoView({ block, behavior: 'smooth' })
 }
 
 /**

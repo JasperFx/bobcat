@@ -8,12 +8,13 @@ import MissingRun from '@/components/MissingRun.vue'
 import Breadcrumbs from '@/components/Breadcrumbs.vue'
 import { titleMark, usePageTitle } from '@/composables/pageTitle'
 import { ensureRunEvents } from '@/messages/hydrate'
-import { useRunsStore, visibleScenarios, type ScenarioStatus } from '@/stores/runs-store'
+import { useRunsStore, visibleScenarios } from '@/stores/runs-store'
 import { sliceFor, sliceLinkTooltip, sliceTitleOf, useEventModelStore } from '@/stores/event-model-store'
 import { sliceHref, specHref } from '@/lib/specLinks'
 import { placeCrumb, runCrumb, runsCrumb, scenarioCrumb, suiteCrumb, type Crumb } from '@/lib/crumbs'
 import { useShortcuts } from '@/composables/shortcuts'
 import { formatRelative, useNow } from '@/composables/time'
+import { STATUS_WORDS } from '@/lib/specResults'
 import { samePath } from '@/lib/runners'
 import { buildRunTree, failuresAround, parentAnchorOf, parentLabelOf } from '@/lib/runTree'
 
@@ -23,16 +24,6 @@ import { buildRunTree, failuresAround, parentAnchorOf, parentLabelOf } from '@/l
  * SpecificationView the run page uses, so the two can never show the same spec differently.
  */
 const props = defineProps<{ runId: string; uid: string }>()
-
-const WORDS: Record<ScenarioStatus, string> = {
-  running: 'running now',
-  'retry-scheduled': 'running now',
-  passed: 'passed',
-  'passed-on-retry': 'passed on retry',
-  failed: 'failed',
-  aborted: 'failed',
-  'acceptance-failing': 'acceptance not yet passing',
-}
 
 const runs = useRunsStore()
 const model = useEventModelStore()
@@ -103,7 +94,7 @@ const newer = computed(() => {
   const found = later.value.find((other) => other.scenarios[props.uid])
   if (!found) return null
   const result = found.scenarios[props.uid]!
-  return { runId: found.runId, status: result.status, words: WORDS[result.status], age: formatRelative(found.finishedAt ?? found.startedAt, now.value) }
+  return { runId: found.runId, status: result.status, words: STATUS_WORDS[result.status], age: formatRelative(found.finishedAt ?? found.startedAt, now.value) }
 })
 
 /**
