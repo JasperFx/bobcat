@@ -342,6 +342,15 @@ public static class ScenarioRecorder
         /// </summary>
         public string StepsUid => InheritedFrom ?? SpecUid;
 
+        /// <summary>
+        /// The feature title of the shared base class whose test body this is (bobcat#988), when the test
+        /// class inherits the test, else null. A reader seeing "Marten, inline" also learns which shared
+        /// group of specifications this one belongs to.
+        /// </summary>
+        public string? SharedGroup
+            // Both identities end in "/" and the same scenario title.
+            => InheritedFrom?[..^(SpecUid.Length - Feature.Length)];
+
         /// <summary>The steps this scenario's marker comments declare, in source order.</summary>
         public IReadOnlyList<DeclaredStep> Declared { get; }
 

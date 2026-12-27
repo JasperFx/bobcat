@@ -171,6 +171,14 @@ public class ProjectedSpecIdentityEndToEndTests : IDisposable
             ["--filter-method", "Bobcat.Xunit.Samples.Specs.BetaTransportCompliance.each_subclass_is_its_own_feature"]);
 
     [Fact]
+    public Task one_inclusion_of_a_shared_group_runs_by_its_identity()
+        // bobcat#988: the group is included by nested classes, two of them called Live
+        => _harness.RunsExactly(
+            projectedHost,
+            ["Marten, inline projections/a stale write is refused"],
+            ["--filter-method", "Bobcat.Xunit.Samples.Specs.Marten+Inline.a_stale_write_is_refused"]);
+
+    [Fact]
     public Task an_identity_the_suite_does_not_have_is_refused_before_anything_is_launched()
         => _harness.RefusesAnIdentityItDoesNotHave(projectedHost, "Calculator/no such specification");
 }

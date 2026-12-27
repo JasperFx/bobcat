@@ -96,6 +96,7 @@ public static class ResultsFileReader
         {
             Title = scenario.Title ?? "",
             FeatureTitle = scenario.Feature,
+            SharedGroup = scenario.SharedGroup,
             Succeeded = succeeded,
             Lifecycle = acceptance ? Lifecycle.Acceptance : Lifecycle.Regression,
             AcceptanceFailing = acceptanceFailing,

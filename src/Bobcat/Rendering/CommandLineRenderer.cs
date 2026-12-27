@@ -61,6 +61,7 @@ public class CommandLineRenderer
         output.WriteLine();
         output.MarkupLine($"  {Markup.Escape(spec.Title)} {statusIcon}");
         output.MarkupLine($"  [dim]{new string('─', Math.Min(spec.Title.Length + 10, 60))}[/]");
+        if (spec.SharedGroup is { } group) output.MarkupLine($"    [dim]Shared group: {Markup.Escape(group)}[/]");
 
         foreach (var step in spec.Steps)
         {

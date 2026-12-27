@@ -242,7 +242,14 @@ ledger, and the Event Model's spec list.
 **Fix:** rename one method, give one an explicit name with `[BobcatSpec(Name = "…")]`, or for rows change
 or remove the repeated row, or label it with `[BobcatExample("label", …)]`. Duplicates the compiler can't
 see together (two assemblies) are reported when the spec manifest is written, and running by such an
-identity is refused. See [Two specs, one identity](spec-identities.md#two-specs-one-identity) and
+identity is refused.
+
+When the test is inherited from a shared base, renaming the method would rename it for every subclass, so
+the message asks for a `[BobcatFeature("…")]` on each subclass instead. It usually means two nested classes
+with one name, such as `Marten.Live` and `Polecat.Live`: a nested class is titled by its own name only. See
+[One group of specs, several setups](spec-identities.md#spec-groups).
+
+See also [Two specs, one identity](spec-identities.md#two-specs-one-identity) and
 [An explicit scenario name](marker-steps.md#explicit-name).
 
 <AiSkillCallout covers="BOBCAT036" />
