@@ -30,6 +30,42 @@ namespace Bobcat;
 /// </remarks>
 internal static class StepTemplateSyntax
 {
+    /// <summary>What stands in the sentence for text of several lines, which goes under it (bobcat#1007).</summary>
+    internal const string BlockMark = "\u2026";
+
+    // Enough to recognise the text by. The rest is counted, never silently dropped.
+    private const int maxBlockLines = 100;
+
+    /// <summary>A string's text with one kind of line ending and no blank first or last line.</summary>
+    public static string TrimLines(string text)
+        => text.IndexOf('\n') < 0 && text.IndexOf('\r') < 0 ? text : text.Replace("\r\n", "\n").Replace('\r', '\n').Trim('\n');
+
+    /// <summary>Whether a value's text is a block of its own rather than part of a sentence: it has more than one line.</summary>
+    public static bool IsBlock(string text) => text.IndexOf('\n') >= 0;
+
+    /// <summary>
+    /// A step's text with the values of several lines it was given (bobcat#1007): the sentence on the first line, and
+    /// the values under it. The sentence reads <see cref="BlockMark"/> where such a value was, and nothing when it was
+    /// the last thing in it. One string, so a reader that knows nothing about blocks still has all of the text.
+    /// </summary>
+    public static string WithBlocks(string sentence, List<string> blocks)
+    {
+        if (blocks.Count == 0) return sentence;
+
+        if (sentence.Length > BlockMark.Length && sentence.EndsWith(" " + BlockMark, StringComparison.Ordinal))
+            sentence = sentence.Substring(0, sentence.Length - BlockMark.Length).TrimEnd();
+
+        var lines = new List<string> { sentence };
+        foreach (var block in blocks)
+        {
+            var given = block.Split('\n');
+            for (var i = 0; i < given.Length && i < maxBlockLines; i++) lines.Add(given[i].TrimEnd());
+            if (given.Length > maxBlockLines) lines.Add(BlockMark + "and " + (given.Length - maxBlockLines) + " more lines");
+        }
+
+        return string.Join("\n", lines);
+    }
+
     internal abstract class Part
     {
     }

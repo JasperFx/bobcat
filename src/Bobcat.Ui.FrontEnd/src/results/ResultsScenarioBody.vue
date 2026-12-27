@@ -22,6 +22,8 @@ function describe(cell: StepCell): string {
 
 <template>
   <div class="bm-scenario-body">
+    <p v-if="scenario.description" class="bm-scenario-note" data-testid="scenario-description">{{ scenario.description }}</p>
+    <p v-if="scenario.examples" class="bm-scenario-note" data-testid="scenario-examples">Examples: {{ scenario.examples }}</p>
     <SpecificationView :scenario="scenario" />
 
     <ul v-if="scenario.scenarioFailureCells.length" class="bm-failure-cells" data-testid="scenario-failure-cells">
@@ -44,6 +46,11 @@ function describe(cell: StepCell): string {
 </template>
 
 <style scoped>
+.bm-scenario-note {
+  margin: 2px 0 6px;
+  color: var(--bc-neutral-400);
+}
+
 .bm-scenario-body {
   padding: 6px 0 4px;
 }

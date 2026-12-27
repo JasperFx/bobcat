@@ -36,7 +36,13 @@ internal static class XunitScenarioBracket
         // A theory row is its own specification (bobcat#569): its arguments, or the label a
         // [BobcatExample] or a data attribute's Label gives it, are part of its identity. A [Fact]
         // has neither, and opens exactly the scenario it always did.
-        MarkerStepRun.BeginScenario(methodUnderTest, Mode, test.TestMethodArguments, test.TestLabel);
+        var recording = MarkerStepRun.BeginScenario(methodUnderTest, Mode, test.TestMethodArguments, test.TestLabel);
+
+        // The name of the [BobcatExamples] table the row came from (bobcat#1010)
+        if (test.Traits.TryGetValue(BobcatExamplesAttribute.ExamplesTrait, out var examples) && examples.Count > 0)
+        {
+            recording.Examples = string.Join(", ", examples);
+        }
 
         // TestOutputHelper is ambient in xUnit v3, which is what lets a [BobcatSpec] test get this
         // without declaring an ITestOutputHelper constructor parameter — the one-attribute,

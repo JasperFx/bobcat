@@ -89,6 +89,9 @@ internal static class MarkerCommentSpecs
         /// </summary>
         public string? Rule;
 
+        /// <summary>The doc comment's <c>&lt;summary&gt;</c> as plain text, or null (bobcat#1009).</summary>
+        public string? Description;
+
         /// <summary>What was wrong with a <c>[BobcatSlice]</c>, reported by the generator.</summary>
         public readonly List<MarkedProblem> Problems = new();
     }
@@ -149,6 +152,9 @@ internal static class MarkerCommentSpecs
         /// (bobcat#575), which wins over the class's. Read <see cref="ClaimedRuleOf"/> for the rule the test claims.
         /// </summary>
         public string? Rule;
+
+        /// <summary>The doc comment's <c>&lt;summary&gt;</c> as plain text, or null (bobcat#1009).</summary>
+        public string? Description;
 
         /// <summary>
         /// The Event Modeling roles the test body states through role-stamped vocabulary calls
@@ -227,6 +233,7 @@ internal static class MarkerCommentSpecs
         spec.Tags.AddRange(sliceTags(declaration, ctx.SemanticModel, spec.Problems));
         spec.TriggeredBy = triggeredBy(declaration);
         spec.Rule = RuleOf(declaration, ctx.SemanticModel, ct);
+        spec.Description = DocSummary.Of(declaration);
 
         // Issue #379. A marked class renders nothing unless something OPENS a recording:
         // ScenarioRecorder.Step is null-conditional on the ambient one, so with no scenario every
@@ -283,6 +290,7 @@ internal static class MarkerCommentSpecs
             scenario.Tags.AddRange(sliceTags(method, ctx.SemanticModel, spec.Problems));
             scenario.TriggeredBy = triggeredBy(method);
             scenario.Rule = RuleOf(method, ctx.SemanticModel, ct);
+            scenario.Description = DocSummary.Of(method);
             scenario.Roles = ProjectedRoles.Read(method, ctx.SemanticModel, ct);
             scenario.Vocabulary = VocabularyCalls.Read(method, ctx.SemanticModel, ct);
 
@@ -986,9 +994,15 @@ internal static class MarkerCommentSpecs
 
         foreach (var spec in specList)
         {
+            // bobcat#1009: what the class and each specification say about themselves, for the results file
+            if (spec.Description is { } about)
+                sb.AppendLine($"            global::Bobcat.DeclaredSteps.DescribeFeature({Quote(spec.FeatureTitle)}, {Quote(about)});");
+
             foreach (var scenario in spec.Scenarios)
             {
                 var identity = IdentityOf(spec, scenario);
+                if (scenario.Description is { } description)
+                    sb.AppendLine($"            global::Bobcat.DeclaredSteps.Describe({Quote(identity)}, {Quote(description)});");
 
                 // Issue #391. The identity cannot be inverted back to a method — Prettify reads
                 // underscores as spaces and strips a Specs suffix, and an explicit

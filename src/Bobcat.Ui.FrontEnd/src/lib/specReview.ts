@@ -8,6 +8,8 @@
  * not the monitor wire, and its shape is pinned by SpecSnapshotTests on the C# side.
  */
 
+import { sentenceOf } from '@/lib/stepText'
+
 export interface SpecReviewGrid {
   columns: string[]
   rows: string[][]
@@ -48,6 +50,11 @@ export interface SpecReviewSpec {
   rule?: string | null
   pending: boolean
   examples: string[]
+  /** The name of the table each example came from, in the same order; absent when none has a name (bobcat#1010). */
+  exampleTables?: (string | null)[] | null
+  /** What the specification says about itself, from its doc comment (bobcat#1009). */
+  description?: string | null
+  featureDescription?: string | null
   steps: SpecReviewStep[]
 }
 
@@ -103,6 +110,18 @@ export function reviewed(suite: SpecificationSuite, spec: SpecReviewSpec): Revie
   }
 }
 
+/** The examples under the name of the table they came from, in the order they were written (bobcat#1010). */
+export function examplesByTable(spec: SpecReviewSpec): { table: string | null; examples: string[] }[] {
+  const groups: { table: string | null; examples: string[] }[] = []
+  spec.examples.forEach((example, i) => {
+    const table = spec.exampleTables?.[i] ?? null
+    const last = groups[groups.length - 1]
+    if (last && last.table === table) last.examples.push(example)
+    else groups.push({ table, examples: [example] })
+  })
+  return groups
+}
+
 export interface TextSegment {
   text: string
   value: boolean
@@ -111,7 +130,7 @@ export interface TextSegment {
 
 /** A step's text split at its values, each value marked, and those the generator showed as written marked unreadable. */
 export function segmentsOf(step: SpecReviewStep): TextSegment[] {
-  const text = step.text
+  const text = sentenceOf(step.text)
   const spans = (step.values ?? [])
     .map((span) => [span[0] ?? -1, span[1] ?? 0] as const)
     .filter(([start, length]) => start >= 0 && start + length <= text.length)

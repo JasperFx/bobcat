@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import AttachmentList from '@/components/AttachmentList.vue'
+import { blockOf, sentenceOf } from '@/lib/stepText'
 import { valueLines } from '@/lib/valueLines'
 import type { StepCell } from '@/messages/monitor-events'
 import {
@@ -44,11 +45,14 @@ const keyword = computed(() => (props.line.kind === 'step' ? props.line.step.kin
  */
 const segments = computed<TextSegment[]>(() =>
   props.line.kind === 'step'
-    ? segmentsOf(props.line.step.text, props.line.step.values)
+    ? segmentsOf(sentenceOf(props.line.step.text), props.line.step.values)
     : [{ text: props.line.planned.template, value: false }],
 )
 
 const step = computed(() => (props.line.kind === 'step' ? props.line.step : null))
+
+/** Text of several lines the step was given (bobcat#1007), under the sentence as a table is. */
+const block = computed(() => (step.value ? blockOf(step.value.text) : null))
 
 /**
  * The cells to show: the step's own once it finished, and the ones made SO FAR while it is still
@@ -123,6 +127,8 @@ function describe(cell: StepCell): string {
           ><template v-else>{{ segment.text }}</template></template
         ></span> <span v-if="line.status === 'not-run'" class="bm-unreached" data-testid="not-run">— not run</span><span v-else-if="line.status === 'pending'" class="bm-unreached" data-testid="pending">— pending</span> <span v-if="step && step.durationMs !== null" class="bm-duration">{{ step.durationMs }}ms</span>
     </div>
+
+    <pre v-if="block !== null" class="bm-step-block" data-testid="line-block">{{ block }}</pre>
 
     <div v-if="exceptionMarker" class="bm-exception-marker" data-testid="exception-marker">
       {{ exceptionMarker }}
@@ -202,6 +208,13 @@ function describe(cell: StepCell): string {
 </template>
 
 <style scoped>
+.bm-step-block {
+  margin: 4px 0 6px 3.6em;
+  font-size: 0.9em;
+  color: var(--bc-neutral-400);
+  white-space: pre-wrap;
+}
+
 .bm-line {
   margin: 2px 0;
 }

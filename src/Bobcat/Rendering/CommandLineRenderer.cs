@@ -43,6 +43,13 @@ public class CommandLineRenderer
         output.MarkupLine($"[dim]{new string('═', Math.Min(featureTitle.Length + 10, 60))}[/]");
     }
 
+    /// <summary>The rule the specifications below it claim, as <c>bobcat preview</c> prints it (bobcat#1008).</summary>
+    public void RenderRule(string rule)
+    {
+        output.WriteLine();
+        output.MarkupLine($"  [bold]Rule:[/] {Markup.Escape(rule)}");
+    }
+
     // --- SpecRender-based rendering (primary) ---
 
     public void Render(SpecRender spec)
@@ -61,6 +68,8 @@ public class CommandLineRenderer
         output.WriteLine();
         output.MarkupLine($"  {Markup.Escape(spec.Title)} {statusIcon}");
         output.MarkupLine($"  [dim]{new string('─', Math.Min(spec.Title.Length + 10, 60))}[/]");
+
+        if (spec.Examples is { Length: > 0 } examples) output.MarkupLine($"    [dim]Examples: {Markup.Escape(examples)}[/]");
 
         foreach (var step in spec.Steps)
         {
@@ -214,7 +223,7 @@ public class CommandLineRenderer
             var filtered = SpecStackTrace.Filter(exception);
 
             output.WriteLine();
-            output.MarkupLine($"    [yellow]{Markup.Escape(step.StepText)}[/]");
+            output.MarkupLine($"    [yellow]{Markup.Escape(StepText.Sentence(step.StepText))}[/]");
             output.MarkupLine(
                 $"    [red]{Markup.Escape(exception.GetType().Name)}[/]: {Markup.Escape(exception.Message)}");
 
@@ -394,6 +403,7 @@ public class CommandLineRenderer
         {
             // Greyed out whole, Storyteller's rendering for a step the run never reached.
             output.MarkupLine($"{indent}[dim]{icon} {kindLabel}{sentenceMarkup} — not run[/]");
+            renderBlock(step, indent);
             return;
         }
 
@@ -407,6 +417,7 @@ public class CommandLineRenderer
         }
 
         output.MarkupLine($"{indent}{icon} {kindLabel}{sentenceMarkup}{duration}");
+        renderBlock(step, indent);
 
         if (step.Status == ResultStatus.failed && step.ErrorMessage != null)
         {
@@ -477,6 +488,12 @@ public class CommandLineRenderer
         }
     }
 
+    // Text of several lines the step was given (bobcat#1007), under the sentence as a table is
+    private void renderBlock(StepRender step, string indent)
+    {
+        foreach (var line in StepText.Block(step.StepText)) output.MarkupLine($"{indent}      [dim]{Markup.Escape(line)}[/]");
+    }
+
     /// <summary>
     /// A step's sentence as markup, with its input values in <b>italics</b>.
     /// </summary>
@@ -522,7 +539,8 @@ public class CommandLineRenderer
     private static (string Markup, HashSet<string> Inline) sentence(StepRender step)
     {
         var inline = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (step.ValueSpans.Count == 0) return (Markup.Escape(step.StepText), inline);
+        var text = StepText.Sentence(step.StepText);
+        if (step.ValueSpans.Count == 0) return (Markup.Escape(text), inline);
 
         // Only a scalar comparison competes for a place in the sentence. A grid's cells belong to a
         // row (RowIndex >= 0) and an input echo carries no verdict, so neither is a candidate.
@@ -537,11 +555,11 @@ public class CommandLineRenderer
 
         foreach (var span in step.ValueSpans.OrderBy(x => x.Start))
         {
-            if (span.Start < at || span.Start + span.Length > step.StepText.Length) continue;
+            if (span.Start < at || span.Start + span.Length > text.Length) continue;
 
-            markup.Append(Markup.Escape(step.StepText[at..span.Start]));
+            markup.Append(Markup.Escape(text[at..span.Start]));
 
-            var written = step.StepText.Substring(span.Start, span.Length);
+            var written = text.Substring(span.Start, span.Length);
 
             if (span.Name is { Length: > 0 } name
                 && verdicts.TryGetValue(name, out var cell))
@@ -566,7 +584,7 @@ public class CommandLineRenderer
             at = span.Start + span.Length;
         }
 
-        markup.Append(Markup.Escape(step.StepText[at..]));
+        markup.Append(Markup.Escape(text[at..]));
         return (markup.ToString(), inline);
     }
 

@@ -51,6 +51,8 @@ Feature: AddItem (Command)
 
 - Specifications are grouped by feature and then by [rule](marker-steps.md), with the file and line of each. A
   pending specification is marked as pending.
+- What the class and the test say about themselves, their [`<summary>`](marker-steps.md#description), sits under the
+  feature and the specification. A theory's examples are listed under the name of their table when it has one.
 - A repeated keyword reads `And`, as at run time. The step is still the kind of block it belongs to.
 - Values are shown as the run shows them: `Type(Member: value)` for an object, only the members it names for a
   `Specify<T>().With(…)` partial, `"text"` for a string, and `#theCart` for a field, local or parameter that holds an

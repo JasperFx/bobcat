@@ -71,10 +71,16 @@ internal static class SpecReviewEmitter
                     .Append(",\"chapter\":").Append(jsonOrNull(at.Chapter))
                     .Append(",\"domain\":").Append(jsonOrNull(at.Domain))
                     .Append(",\"pattern\":").Append(jsonOrNull(at.Pattern))
-                    .Append(",\"rule\":").Append(jsonOrNull(scenario.Rule ?? spec.Rule))
+                    .Append(",\"rule\":").Append(jsonOrNull(MarkerCommentSpecs.ClaimedRuleOf(spec, scenario)))
                     .Append(",\"pending\":").Append(scenario.Pending ? "true" : "false")
-                    .Append(",\"examples\":[").Append(string.Join(",", scenario.Rows.Select(r => json(r.Part)))).Append(']')
-                    .Append(",\"steps\":[");
+                    .Append(",\"examples\":[").Append(string.Join(",", scenario.Rows.Select(r => json(r.Part)))).Append(']');
+
+                if (scenario.Rows.Any(r => r.Table is not null))
+                    sb.Append(",\"exampleTables\":[").Append(string.Join(",", scenario.Rows.Select(r => jsonOrNull(r.Table)))).Append(']');
+                if (scenario.Description is not null) sb.Append(",\"description\":").Append(json(scenario.Description));
+                if (spec.Description is not null) sb.Append(",\"featureDescription\":").Append(json(spec.Description));
+
+                sb.Append(",\"steps\":[");
 
                 for (var i = 0; i < review.Steps.Count; i++)
                 {

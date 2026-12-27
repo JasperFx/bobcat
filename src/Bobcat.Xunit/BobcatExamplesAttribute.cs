@@ -45,13 +45,53 @@ public sealed class BobcatExamplesAttribute : DataAttribute
     /// </param>
     public BobcatExamplesAttribute(string table) => Table = table;
 
+    /// <summary>A table with a name (bobcat#1010), for a theory with several: each says what its rows show.</summary>
+    /// <param name="name">
+    /// What this group of examples shows, <c>"Double digits"</c>. The preview and every report print it with the rows,
+    /// and each row's test carries it as the trait <c>Examples</c>. It is not part of a row's identity.
+    /// </param>
+    /// <param name="table">
+    /// A pipe-table literal: a header row naming the method's parameters, then one row per example.
+    /// </param>
+    public BobcatExamplesAttribute(string name, string table) : this(table) => Name = name;
+
+    /// <summary>What this group of examples shows, or null.</summary>
+    public string? Name { get; }
+
     /// <summary>The table as written.</summary>
     public string Table { get; }
 
     /// <inheritdoc />
     public override ValueTask<IReadOnlyCollection<ITheoryDataRow>> GetData(
         MethodInfo testMethod, DisposalTracker disposalTracker)
-        => new(SpecExamples.Rows(testMethod, Table).Select(ConvertDataRow).ToList());
+        => new(SpecExamples.Rows(testMethod, Table).Select(convert).ToList());
+
+    private ITheoryDataRow convert(object?[] row)
+    {
+        var converted = ConvertDataRow(row);
+        if (string.IsNullOrWhiteSpace(Name)) return converted;
+
+        // A trait, because it is the one thing about a row that xUnit carries from here to the running test
+        var traits = converted.Traits?.ToDictionary(x => x.Key, x => new HashSet<string>(x.Value), StringComparer.OrdinalIgnoreCase)
+                     ?? new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        traits[ExamplesTrait] = [Name.Trim()];
+
+        return new TheoryDataRow(converted.GetData())
+        {
+            Explicit = converted.Explicit,
+            Label = converted.Label,
+            Skip = converted.Skip,
+            SkipType = converted.SkipType,
+            SkipUnless = converted.SkipUnless,
+            SkipWhen = converted.SkipWhen,
+            TestDisplayName = converted.TestDisplayName,
+            Timeout = converted.Timeout,
+            Traits = traits
+        };
+    }
+
+    /// <summary>The trait a named table's rows carry.</summary>
+    public const string ExamplesTrait = "Examples";
 
     /// <inheritdoc />
     public override bool SupportsDiscoveryEnumeration() => true;

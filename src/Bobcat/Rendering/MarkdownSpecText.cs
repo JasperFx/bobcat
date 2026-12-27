@@ -162,6 +162,24 @@ public static class MarkdownSpecText
                 _lines.Add("");
             }
 
+            if (spec.Rule is { Length: > 0 } rule)
+            {
+                _lines.Add($"**Rule:** {Escape(rule)}");
+                _lines.Add("");
+            }
+
+            if (spec.Description is { Length: > 0 } description)
+            {
+                _lines.Add(Escape(description));
+                _lines.Add("");
+            }
+
+            if (spec.Examples is { Length: > 0 } examples)
+            {
+                _lines.Add($"**Examples:** {Escape(examples)}");
+                _lines.Add("");
+            }
+
             _lines.Add(verdictLine(spec));
             _lines.Add("");
 
@@ -234,11 +252,12 @@ public static class MarkdownSpecText
                 }
             };
 
-            var sentence = Escape(step.StepText);
+            var sentence = Escape(StepText.Sentence(step.StepText));
 
             if (step.NotRun)
             {
                 _lines.Add($"{indent}- ○ {keyword}{sentence} — *not run*");
+                block(step, inner);
                 return;
             }
 
@@ -259,6 +278,7 @@ public static class MarkdownSpecText
 
             var duration = step.DurationMs > 0 ? $" *({Duration(step.DurationMs)})*" : "";
             _lines.Add($"{indent}- {glyph} {keyword}{sentence}{duration}");
+            block(step, inner);
 
             if (step.Status == ResultStatus.failed && step.ErrorMessage is { Length: > 0 } wrong)
             {
@@ -307,6 +327,17 @@ public static class MarkdownSpecText
             {
                 bullet(inner, $"{Escape(key)}: {Escape(value)}");
             }
+        }
+
+        /// <summary>Text of several lines the step was given (bobcat#1007), fenced so none of it reads as Markdown.</summary>
+        private void block(StepRender step, string indent)
+        {
+            var lines = StepText.Block(step.StepText);
+            if (lines.Count == 0) return;
+
+            _lines.Add("");
+            fenced(lines, 0, indent);
+            _lines.Add("");
         }
 
         /// <summary>A nested bullet whose text may span lines; the continuation lines stay in the item.</summary>
@@ -403,7 +434,7 @@ public static class MarkdownSpecText
 
             foreach (var step in errored)
             {
-                _lines.Add($"**{Escape(step.StepText)}**");
+                _lines.Add($"**{Escape(StepText.Sentence(step.StepText))}**");
                 _lines.Add("");
 
                 var block = new List<string>();

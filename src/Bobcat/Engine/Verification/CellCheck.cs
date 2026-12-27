@@ -174,6 +174,7 @@ public static class CellCheck
         [typeof(decimal)] = new DecimalChecker(),
         [typeof(bool)] = new BoolChecker(),
         [typeof(DateTime)] = new DateTimeChecker(),
+        [typeof(DateTimeOffset)] = new DateTimeOffsetChecker(),
         [typeof(DateOnly)] = new DateOnlyChecker(),
         [typeof(TimeOnly)] = new TimeOnlyChecker(),
         [typeof(TimeSpan)] = new TimeSpanChecker(),

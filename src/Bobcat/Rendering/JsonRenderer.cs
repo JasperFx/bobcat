@@ -85,6 +85,10 @@ public static class JsonRenderer
             Id = spec.FeatureTitle is null ? null : $"{spec.FeatureTitle}/{spec.Title}",
             Title = spec.Title,
             Feature = spec.FeatureTitle,
+            Rule = spec.Rule,
+            Examples = spec.Examples,
+            Description = spec.Description,
+            FeatureDescription = spec.FeatureDescription,
             Succeeded = spec.Succeeded,
             Verdict = spec.Verdict,
             SpecLifecycle = spec.Lifecycle == Lifecycle.Acceptance ? "acceptance" : null,
@@ -308,6 +312,19 @@ internal class JsonScenarioOutput
 
     public string Title { get; set; } = "";
     public string? Feature { get; set; }
+
+    [System.ComponentModel.Description("The Example Mapping rule the specification claims. Absent when it claims none.")]
+    public string? Rule { get; set; }
+
+    [System.ComponentModel.Description("The name of the examples table a theory's row came from. Absent when the table has no name.")]
+    public string? Examples { get; set; }
+
+    [System.ComponentModel.Description("What the specification says about itself, from its doc comment.")]
+    public string? Description { get; set; }
+
+    [System.ComponentModel.Description("What the feature says about itself, from its class's doc comment. The same on each of its scenarios.")]
+    public string? FeatureDescription { get; set; }
+
     public bool Succeeded { get; set; }
 
     /// <summary>

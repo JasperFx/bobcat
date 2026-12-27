@@ -22,6 +22,7 @@ const chapters = computed(() => grouped(props.specs))
           {{ slice.name }}
           <span v-if="slice.pattern" class="bm-pattern">{{ slice.pattern }}</span>
         </h3>
+        <p v-if="slice.rules[0]?.specs[0]?.spec.featureDescription" class="bm-feature-description" data-testid="review-feature-description">{{ slice.rules[0].specs[0].spec.featureDescription }}</p>
         <div v-for="rule in slice.rules" :key="rule.rule ?? ''" class="bm-review-rule" data-testid="review-rule">
           <p v-if="rule.rule" class="bm-rule"><strong>Rule:</strong> {{ rule.rule }}</p>
           <ReviewSpec v-for="item in rule.specs" :key="item.spec.id" :item="item" />
@@ -32,6 +33,11 @@ const chapters = computed(() => grouped(props.specs))
 </template>
 
 <style scoped>
+.bm-feature-description {
+  margin: 2px 0 6px;
+  color: var(--bc-neutral-400);
+}
+
 .bm-review-chapter h2 {
   margin: 22px 0 6px;
   font-size: 1.25em;

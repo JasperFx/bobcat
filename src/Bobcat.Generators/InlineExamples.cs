@@ -55,13 +55,21 @@ internal static class InlineExamples
 
     public static bool IsAttribute(AttributeData attribute) => attribute.AttributeClass?.Name == AttributeName;
 
+    /// <summary>The name of a named table, <c>[BobcatExamples("Double digits", "…")]</c>, or null (bobcat#1010).</summary>
+    public static string? NameOf(AttributeData attribute)
+        => attribute.ConstructorArguments.Length == 2 && attribute.ConstructorArguments[0].Value is string name && name.Trim().Length > 0
+            ? name.Trim()
+            : null;
+
     /// <summary>Reads the table on one <c>[BobcatExamples]</c> against the method it decorates.</summary>
     public static Reading Read(AttributeData attribute, IMethodSymbol method)
     {
         var reading = new Reading();
         var where = $"[BobcatExamples] on '{method.Name}'";
 
-        if (attribute.ConstructorArguments.Length == 0 || attribute.ConstructorArguments[0].Value is not string text)
+        // The table is the last argument: a named table (bobcat#1010) has its name first
+        if (attribute.ConstructorArguments.Length == 0
+            || attribute.ConstructorArguments[attribute.ConstructorArguments.Length - 1].Value is not string text)
         {
             return reading;
         }
@@ -189,7 +197,8 @@ internal static class InlineExamples
         var problems = Read(attribute, method).Problems;
         if (problems.Count == 0) return null;
 
-        var location = syntax.ArgumentList?.Arguments.FirstOrDefault()?.GetLocation() ?? syntax.GetLocation();
+        // The table, after its name when it has one, and before any Label or Traits
+        var location = syntax.ArgumentList?.Arguments.LastOrDefault(x => x.NameEquals is null)?.GetLocation() ?? syntax.GetLocation();
         return problems
             .Select(p => (location, p))
             .ToList();

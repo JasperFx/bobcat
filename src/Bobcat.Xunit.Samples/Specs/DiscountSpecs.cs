@@ -38,6 +38,24 @@ public class DiscountSpecs
         Discounts.Apply(amount, tier).ShouldBe(expected);
     }
     // #endregion examples-table
+
+    // #region named-examples
+    [BobcatTheory]
+    [BobcatExamples("Small orders", """
+        | amount | tier | expected |
+        | 10     | Gold | 8        |
+        """)]
+    [BobcatExamples("Large orders", """
+        | amount | tier   | expected |
+        | 1000   | Gold   | 800      |
+        | 1000   | Silver | 900      |
+        """)]
+    public void the_discount_does_not_depend_on_the_size_of_the_order(int amount, Tier tier, int expected)
+    {
+        // Then the tier's percentage comes off
+        Discounts.Apply(amount, tier).ShouldBe(expected);
+    }
+    // #endregion named-examples
 }
 
 /// <summary>

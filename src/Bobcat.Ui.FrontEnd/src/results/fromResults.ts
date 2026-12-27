@@ -112,6 +112,13 @@ export interface ResultsScenarioView {
   id: string
   feature: string
   title: string
+  /** The Example Mapping rule the specification claims (bobcat#1008). */
+  rule: string | null
+  /** The name of the examples table a theory's row came from (bobcat#1010). */
+  examples: string | null
+  /** What the specification, and its feature, say about themselves (bobcat#1009). */
+  description: string | null
+  featureDescription: string | null
   status: ScenarioStatus
   /** The file's own word, verbatim: passed, failed, "acceptance: failing", "acceptance: passing". */
   verdict: string
@@ -286,6 +293,10 @@ export function scenarioOf(scenario: ResultsScenario, base: string | null): Resu
     id: scenario.id ?? (feature ? `${feature}/${title}` : title),
     feature,
     title,
+    rule: scenario.rule ?? null,
+    examples: scenario.examples ?? null,
+    description: scenario.description ?? null,
+    featureDescription: scenario.featureDescription ?? null,
     status: statusOfVerdict(scenario.verdict, scenario.succeeded),
     verdict: scenario.verdict ?? (scenario.succeeded ? 'passed' : 'failed'),
     durationMs: scenario.durationMs ?? null,
@@ -312,8 +323,20 @@ export function scenarioOf(scenario: ResultsScenario, base: string | null): Resu
   }
 }
 
+/** Scenarios in order, cut where the rule they claim changes: those that claim none first (bobcat#1008). */
+export function rulesOf(scenarios: ResultsScenarioView[]): { rule: string | null; scenarios: ResultsScenarioView[] }[] {
+  const groups: { rule: string | null; scenarios: ResultsScenarioView[] }[] = []
+  for (const scenario of scenarios) {
+    const last = groups[groups.length - 1]
+    if (last && last.rule === scenario.rule) last.scenarios.push(scenario)
+    else groups.push({ rule: scenario.rule, scenarios: [scenario] })
+  }
+  return groups
+}
+
 export interface FeatureGroup {
   feature: string
+  description: string | null
   scenarios: ResultsScenarioView[]
   failing: number
 }
@@ -324,7 +347,7 @@ export function failsTheRun(scenario: ResultsScenarioView): boolean {
 }
 
 /**
- * Every scenario of every file, grouped by feature in the console's order (feature, then title),
+ * Every scenario of every file, grouped by feature in the console's order (feature, rule, then title),
  * so a supervised run's several files read as one run.
  */
 export function featuresOf(data: ResultsPageData): FeatureGroup[] {
@@ -338,8 +361,9 @@ export function featuresOf(data: ResultsPageData): FeatureGroup[] {
   return [...byFeature.keys()]
     .sort(ordinal)
     .map((feature) => {
-      const scenarios = byFeature.get(feature)!.sort((a, b) => ordinal(a.title, b.title))
-      return { feature, scenarios, failing: scenarios.filter(failsTheRun).length }
+      const scenarios = byFeature.get(feature)!.sort((a, b) => ordinal(a.rule ?? '', b.rule ?? '') || ordinal(a.title, b.title))
+      const description = scenarios.find((s) => s.featureDescription)?.featureDescription ?? null
+      return { feature, description, scenarios, failing: scenarios.filter(failsTheRun).length }
     })
 }
 

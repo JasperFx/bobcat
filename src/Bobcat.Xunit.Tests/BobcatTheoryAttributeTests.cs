@@ -62,6 +62,31 @@ public class BobcatTheoryAttributeTests
     }
 
     /// <summary>
+    /// bobcat#1010: a table's name reaches the recording and the test's traits, and leaves the row's identity alone.
+    /// </summary>
+    [BobcatTheory]
+    [BobcatExamples("Whole amounts", """
+        | amount |
+        | 100    |
+        """)]
+    [BobcatExamples("Pennies", """
+        | amount |
+        | 0.01   |
+        """, Traits = ["Size", "small"])]
+    public void a_named_table_names_its_rows(decimal amount)
+    {
+        var recording = ScenarioRecorder.Current.ShouldNotBeNull();
+        var name = amount == 100 ? "Whole amounts" : "Pennies";
+
+        recording.Examples.ShouldBe(name);
+        recording.Uid.ShouldBe($"Discounts/a named table names its rows (amount: {SpecRows.Format(amount)})");
+
+        var traits = global::Xunit.TestContext.Current.Test.ShouldBeAssignableTo<IXunitTest>().ShouldNotBeNull().Traits;
+        traits["Examples"].ShouldBe([name]);
+        if (amount != 100) traits["Size"].ShouldBe(["small"]);
+    }
+
+    /// <summary>
     /// A plain <c>[Theory]</c> under the class-level opt-in is data-driven too, so it gets row
     /// identities without the one-attribute form.
     /// </summary>

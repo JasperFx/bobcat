@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { cellSegmentsOf, isUnreadable, segmentsOf, type SpecReviewStep } from '@/lib/specReview'
+import { blockOf } from '@/lib/stepText'
 import { valueLines } from '@/lib/valueLines'
 
 /**
@@ -11,6 +12,7 @@ import { valueLines } from '@/lib/valueLines'
 const props = defineProps<{ step: SpecReviewStep; dim?: boolean }>()
 
 const segments = computed(() => segmentsOf(props.step))
+const block = computed(() => blockOf(props.step.text))
 const keyword = computed(() => props.step.keyword || props.step.kind)
 const tableLines = computed(() =>
   (props.step.table ?? '')
@@ -31,6 +33,8 @@ const tableLines = computed(() =>
   >
     <!-- One line on purpose: Vue drops whitespace that spans a newline between elements. -->
     <div class="bm-review-head"><strong v-if="keyword" class="bm-keyword" data-testid="review-keyword">{{ keyword }}</strong> <span class="bm-sentence" data-testid="review-sentence"><template v-for="(segment, i) in segments" :key="i"><code v-if="segment.unreadable" class="bm-unreadable" title="Shown as written: the generator could not follow this expression" data-testid="review-unreadable">{{ segment.text }}</code><em v-else-if="segment.value" class="bm-value">{{ segment.text }}</em><template v-else>{{ segment.text }}</template></template></span> <span v-if="isUnreadable(step) && !dim" class="bm-unreadable-note" data-testid="review-unreadable-note">shown as written</span></div>
+
+    <pre v-if="block !== null" class="bm-review-table" data-testid="review-block">{{ block }}</pre>
 
     <table v-if="step.grid" class="bm-cell-grid" data-testid="review-grid">
       <thead>

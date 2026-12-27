@@ -310,7 +310,8 @@ A run asked for one writes **one JSON file per run** holding every scenario it f
 specification identity (`{Feature}/{Scenario}`), the verdict, every step with its status, timing,
 logs and cells (`expected` / `actual` / `note`, or `value` for an input), the `helper` it ran
 (the id [`bobcat vocabulary`](#vocabulary) lists it under), set-verification grids,
-the reports the visibility rule lets through, and the suite's timing block. It is the artifact a CI
+the [`rule`](marker-steps.md#rule) it claims, its [`description`](marker-steps.md#description) and the name of the
+`examples` table a row came from, the reports the visibility rule lets through, and the suite's timing block. It is the artifact a CI
 job archives and an agent reads when no console was running; TRX knows nothing about steps or cells.
 
 ```bash

@@ -5,6 +5,7 @@ import ThemeSwitch from '@/components/ThemeSwitch.vue'
 import {
   failsTheRun,
   featuresOf,
+  rulesOf,
   scenarioNamed,
   summaryOf,
   type ResultsPageData,
@@ -97,6 +98,7 @@ function seconds(ms: number | null): string {
         </h1>
         <p class="bm-focused-facts">
           <span v-if="focused.feature" class="bm-focused-feature">{{ focused.feature }}</span>
+          <span v-if="focused.rule">Rule: {{ focused.rule }}</span>
           <span class="bm-scenario-verdict">{{ focused.verdict }}</span>
           <span class="bm-scenario-duration">{{ seconds(focused.durationMs) }}</span>
         </p>
@@ -179,8 +181,12 @@ function seconds(ms: number | null): string {
         <span class="bm-feature-counts">{{ group.scenarios.length }}<template v-if="group.failing">, {{ group.failing }} failing</template></span>
       </h2>
 
+      <p v-if="group.description" class="bm-feature-description" data-testid="feature-description">{{ group.description }}</p>
+
+      <template v-for="(claimed, i) in rulesOf(group.scenarios)" :key="i">
+      <p v-if="claimed.rule" class="bm-rule" data-testid="rule"><strong>Rule:</strong> {{ claimed.rule }}</p>
       <details
-        v-for="scenario in group.scenarios"
+        v-for="scenario in claimed.scenarios"
         :id="scenario.id"
         :key="scenario.id"
         class="bm-scenario"
@@ -197,6 +203,7 @@ function seconds(ms: number | null): string {
 
         <ResultsScenarioBody :scenario="scenario" />
       </details>
+      </template>
     </section>
 
     <details v-if="slowest.length" class="bm-timing" data-testid="timing">
@@ -330,6 +337,15 @@ body {
   border: 1px solid var(--bm-divider);
   border-radius: 4px;
   padding: 4px 8px;
+}
+
+.bm-feature-description {
+  margin: 4px 0 8px;
+  color: var(--bc-neutral-400);
+}
+
+.bm-rule {
+  margin: 12px 0 4px;
 }
 
 .bm-feature h2 {
