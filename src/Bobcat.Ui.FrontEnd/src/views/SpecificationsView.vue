@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePageTitle } from '@/composables/pageTitle'
 import { computed, onMounted, ref } from 'vue'
 import ReviewList from '@/components/ReviewList.vue'
 import { allSpecs, matching, tally, type SpecificationsPayload } from '@/lib/specReview'
@@ -41,6 +42,8 @@ const counts = computed(() => tally(specs.value))
 const share = computed(() =>
   counts.value.steps === 0 ? 100 : Math.round(((counts.value.steps - counts.value.unreadableSteps) * 1000) / counts.value.steps) / 10,
 )
+
+usePageTitle(() => 'Specifications')
 </script>
 
 <template>

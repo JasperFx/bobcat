@@ -84,11 +84,11 @@ describe('buildRunTree, nested', () => {
   it('rolls counts and status up through every level', () => {
     const tree = suite()
     const [orders, billing] = tree.features[0]!.children
-    expect(orders!.counts).toEqual({ running: 0, failed: 1, pending: 0, passed: 1 })
+    expect(orders!.counts).toEqual({ running: 0, failed: 1, acceptance: 0, pending: 0, passed: 1 })
     expect(orders!.status).toBe('failed')
-    expect(billing!.counts).toEqual({ running: 1, failed: 0, pending: 0, passed: 1 })
+    expect(billing!.counts).toEqual({ running: 1, failed: 0, acceptance: 0, pending: 0, passed: 1 })
     expect(billing!.status).toBe('running')
-    expect(tree.features[0]!.counts).toEqual({ running: 1, failed: 1, pending: 0, passed: 2 })
+    expect(tree.features[0]!.counts).toEqual({ running: 1, failed: 1, acceptance: 0, pending: 0, passed: 2 })
     expect(tree.counts).toEqual(tree.features[0]!.counts)
   })
 
@@ -120,7 +120,7 @@ describe('zooming', () => {
 
     const zoomed = zoomTree(tree, found.ancestors[1]!.anchor)
     expect(zoomed.features.map((n) => n.name)).toEqual(['Billing'])
-    expect(zoomed.counts).toEqual({ running: 1, failed: 0, pending: 0, passed: 1 })
+    expect(zoomed.counts).toEqual({ running: 1, failed: 0, acceptance: 0, pending: 0, passed: 1 })
     expect([...uidsUnder(zoomed.features[0]!)].sort()).toEqual([
       'uid-App.Tests.Billing.InvoiceTests.bills',
       'uid-App.Tests.Billing.Tax.TaxTests.rounds(amount: 1.5)',

@@ -12,18 +12,18 @@ import type { RunState, ScenarioState, ScenarioStatus } from '@/stores/runs-stor
  */
 
 /**
- * A node's status, as the rail colours it. Four words rather than the store's seven: a reader
+ * A node's status, as the rail colours it. Five words rather than the store's seven: a reader
  * scanning a thousand scenarios wants to know what is going, what went wrong, what has not been
  * reached, and what is fine — the finer store status stays on the scenario itself.
  */
-export type TocStatus = 'running' | 'failed' | 'pending' | 'passed'
+export type TocStatus = 'running' | 'failed' | 'acceptance' | 'pending' | 'passed'
 
-export const TOC_STATUSES: readonly TocStatus[] = ['running', 'failed', 'pending', 'passed']
+export const TOC_STATUSES: readonly TocStatus[] = ['running', 'failed', 'acceptance', 'pending', 'passed']
 
 /**
  * The store's status folded into the rail's. A scheduled retry is still going. An acceptance spec
- * not yet passing (bobcat#545) reads as failed here — it is not a failure of the run, and the
- * tiles count it apart, but on the rail it is the thing a reader wants to find.
+ * not yet passing (bobcat#545) is a status of its own: it is not a failure of the run, and the
+ * tiles count it apart, so a rail that called it failed disagreed with the tile beside it.
  */
 export function tocStatusOf(status: ScenarioStatus): TocStatus {
   switch (status) {
@@ -32,8 +32,9 @@ export function tocStatusOf(status: ScenarioStatus): TocStatus {
       return 'running'
     case 'failed':
     case 'aborted':
-    case 'acceptance-failing':
       return 'failed'
+    case 'acceptance-failing':
+      return 'acceptance'
     default:
       return 'passed'
   }
@@ -81,17 +82,18 @@ export interface RunTree {
 }
 
 export function emptyCounts(): TocCounts {
-  return { running: 0, failed: 0, pending: 0, passed: 0 }
+  return { running: 0, failed: 0, acceptance: 0, pending: 0, passed: 0 }
 }
 
 /**
  * A parent's status from its children's: anything running makes it running — the run is still
- * deciding it — else anything failed, else anything unreached, else passed. An empty parent is
+ * deciding it — else anything failed, else an acceptance spec not yet passing, else anything unreached, else passed. An empty parent is
  * pending: nothing has said anything about it.
  */
 export function rollup(counts: TocCounts): TocStatus {
   if (counts.running > 0) return 'running'
   if (counts.failed > 0) return 'failed'
+  if (counts.acceptance > 0) return 'acceptance'
   if (counts.pending > 0) return 'pending'
   return counts.passed > 0 ? 'passed' : 'pending'
 }

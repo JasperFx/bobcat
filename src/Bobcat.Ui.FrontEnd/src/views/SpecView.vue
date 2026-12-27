@@ -5,6 +5,7 @@ import SpecificationView from '@/components/SpecificationView.vue'
 import RunButton from '@/components/RunButton.vue'
 import MissingRun from '@/components/MissingRun.vue'
 import Breadcrumbs from '@/components/Breadcrumbs.vue'
+import { titleMark, usePageTitle } from '@/composables/pageTitle'
 import { ensureRunEvents } from '@/messages/hydrate'
 import { useRunsStore } from '@/stores/runs-store'
 import { sliceFor, sliceLinkTooltip, sliceTitleOf, useEventModelStore } from '@/stores/event-model-store'
@@ -54,6 +55,13 @@ const verdictType = computed<'success' | 'danger' | 'warning' | 'info'>(() => {
   if (status === 'failed' || status === 'aborted') return 'danger'
   if (status === 'passed-on-retry' || status === 'retry-scheduled' || status === 'acceptance-failing') return 'warning'
   return 'info'
+})
+
+usePageTitle(() => {
+  const s = scenario.value
+  if (!s) return 'Specification'
+  const type = verdictType.value
+  return `${titleMark(type === 'danger' ? 'failed' : type === 'success' || s.status === 'passed-on-retry' ? 'passed' : 'unknown')}${s.scenario} · ${run.value!.suite}`
 })
 </script>
 

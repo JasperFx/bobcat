@@ -234,10 +234,15 @@ export function runnerForSuite(runners: RunnerView[] | null, suite: string | nul
   return suite ? (runners ?? []).find((r) => r.suite === suite) : undefined
 }
 
-/** Where a command has got to: queued → sent → accepted (then the run) or rejected. */
-export function commandProgress(command: RunnerCommandView | undefined): { label: string; done: boolean; failed: boolean } {
+/** Where a command has got to: queued → sent → accepted, then the run and its result, or rejected. */
+export function commandProgress(
+  command: RunnerCommandView | undefined,
+  /** The run's result once it has ended; null while it is going, or before the console has heard of it. */
+  result: { label: string; failed: boolean } | null = null,
+): { label: string; done: boolean; failed: boolean } {
   if (!command) return { label: 'queued', done: false, failed: false }
   if (command.state === 'rejected') return { label: `rejected${command.reason ? ` — ${command.reason}` : ''}`, done: true, failed: true }
+  if (command.runId && result) return { ...result, done: true }
   if (command.runId) return { label: 'running', done: true, failed: false }
   if (command.state === 'accepted') return { label: 'accepted — waiting for the run to start', done: false, failed: false }
   if (command.state === 'sent') return { label: 'sent — waiting for the runner to accept', done: false, failed: false }

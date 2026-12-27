@@ -15,6 +15,8 @@ import {
   type RunTarget,
 } from '@/lib/runners'
 import { useRunnersStore } from '@/stores/runners-store'
+import { useRunsStore } from '@/stores/runs-store'
+import { verdictTextOf, verdictToneOf } from '@/lib/runBoard'
 import { useRunMode } from '@/composables/runMode'
 
 /**
@@ -71,7 +73,18 @@ const command = computed(() => {
 const selected = computed(() => runners.value?.find((r) => r.runnerId === selectedId.value) ?? null)
 const mode = computed(() => (selected.value ? modeFor(selected.value, remembered.value) : 'cold'))
 const offersWarm = computed(() => selected.value?.modes.includes('warm') ?? false)
-const progress = computed(() => commandProgress(command.value))
+
+/** The run's own result, pushed like everything else about it: the dialog said "running" long after it had ended. */
+const runsStore = useRunsStore()
+const runTone = computed(() => {
+  const run = command.value?.runId ? runsStore.runById(command.value.runId) : undefined
+  return run ? verdictToneOf(run) : 'live'
+})
+const progress = computed(() => {
+  const run = command.value?.runId ? runsStore.runById(command.value.runId) : undefined
+  const ended = run && runTone.value !== 'live'
+  return commandProgress(command.value, ended ? { label: verdictTextOf(run), failed: runTone.value === 'failed' } : null)
+})
 
 const what = computed(() => describeTarget(props.target))
 
@@ -172,7 +185,7 @@ function where(runner: RunnerView): string {
         This runner offers no warm host, so this run is cold.
       </div>
 
-      <div v-if="asked" class="bm-run-progress" data-testid="run-progress" :data-failed="progress.failed">
+      <div v-if="asked" class="bm-run-progress" data-testid="run-progress" :data-failed="progress.failed" :data-tone="runTone">
         {{ progress.label }}
         <router-link v-if="command?.runId" :to="`/runs/${command.runId}`" data-testid="run-link" @click="close">open the run</router-link>
       </div>
@@ -264,6 +277,16 @@ function where(runner: RunnerView): string {
 
 .bm-run-progress[data-failed='true'] {
   color: var(--bm-state-failed);
+}
+
+.bm-run-progress[data-tone='passed'] {
+  color: var(--bm-state-passed);
+}
+
+.bm-run-progress[data-tone='retried'],
+.bm-run-progress[data-tone='empty'],
+.bm-run-progress[data-tone='orphaned'] {
+  color: var(--bm-state-retrying);
 }
 
 .bm-run-progress a {

@@ -10,7 +10,7 @@ import {
   nothingRanText,
   folderNameOf,
   type GroupableRun,
-  type GroupableRunner,
+  type GroupableRunner, partialRunOf
 } from '../runBoard'
 
 /**
@@ -176,5 +176,39 @@ describe('describeRetention', () => {
     expect(describeRetention({ runs: 1, days: 1 })).toBe('keeps 1 run per suite · 1 day of archive')
     expect(describeRetention({ runs: 0, days: 0 })).toBe('keeps every run · archive kept indefinitely')
     expect(describeRetention(null)).toBeNull()
+  })
+})
+
+describe('partialRunOf', () => {
+  const ran = (passed: number, failed = 0) => ({
+    finished: true, orphaned: false, exitCode: failed > 0 ? 1 : 0,
+    counts: { passed, failed, passedOnRetry: 0, indeterminate: 0, skipped: 0 },
+  })
+  const none = () => undefined
+
+  it('a one-spec re-run is part of the suite, and names the last run of all of it', () => {
+    const full = ran(76, 41)
+    const partial = partialRunOf([ran(1), ran(0, 1), full], none)
+    expect(partial).toEqual({ ran: 1, of: 117, full })
+    expect(partial!.full).toBe(full)
+  })
+
+  it('judges a commanded run on what it was asked for, however many tests that was', () => {
+    const latest = ran(100)
+    const full = ran(76, 41)
+    expect(partialRunOf([latest, full], (run) => (run === latest ? { specs: 100, of: 117 } : undefined))?.of).toBe(117)
+    expect(partialRunOf([latest, full], (run) => (run === latest ? { specs: 117, of: 117 } : undefined))).toBeNull()
+  })
+
+  it('says so with no whole run left to name', () => {
+    expect(partialRunOf([ran(1)], () => ({ specs: 1, of: 117 }))).toEqual({ ran: 1, of: 117, full: undefined })
+  })
+
+  it('is not a suite that lost a few tests, a small suite, a live run or an empty one', () => {
+    expect(partialRunOf([ran(110), ran(117)], none)).toBeNull()
+    expect(partialRunOf([ran(1), ran(3)], none)).toBeNull()
+    expect(partialRunOf([{ ...ran(1), finished: false }, ran(117)], none)).toBeNull()
+    expect(partialRunOf([ran(0), ran(117)], none)).toBeNull()
+    expect(partialRunOf([], none)).toBeNull()
   })
 })
