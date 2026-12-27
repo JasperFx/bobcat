@@ -527,6 +527,11 @@ It has the same forms as `EventuallyAsync`: a value that keeps matching, a condi
 - **An exception is a violation here**, where `EventuallyAsync` reads one as "not ready yet". If the
   thing being read may not exist yet, wait for it with `EventuallyAsync` first.
 
+### Checking a whole output against an approved file
+
+`SpecAssert.VerifiedAsync(() => Verify(invoice))` records a snapshot library's verdict as a check, with the lines
+that differ and both files. See [Snapshot checks](snapshots.md).
+
 ### Saying what the system did -- `SpecLog.Write` (bobcat#547) {#step-logs}
 
 When a spec goes red the next question is "what did the system do?". A step helper answers it

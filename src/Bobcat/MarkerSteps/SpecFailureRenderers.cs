@@ -111,6 +111,7 @@ public static class SpecFailureRenderers
         "AssertException",       // Shouldly
         "AssertFailedException", // MSTest
         "XunitException",        // xUnit v2/v3
+        "VerifyException",       // Verify: a snapshot that differs, or one nobody has approved (bobcat#580)
         "ShouldlyException"
     ];
 

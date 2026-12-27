@@ -52,6 +52,7 @@ export default defineConfig({
           { text: 'Shouldly Assertions as Steps', link: '/shouldly' },
           { text: 'Custom Telemetry on Failure', link: '/failure-telemetry' },
           { text: 'Your Application\'s Logs', link: '/app-logs' },
+          { text: 'Snapshot Checks', link: '/snapshots' },
           { text: 'Bobcat with xUnit.net', link: '/xunit' },
           { text: 'Bobcat with TUnit', link: '/tunit' },
           { text: 'Bobcat with NUnit', link: '/nunit' },
