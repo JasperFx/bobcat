@@ -26,6 +26,13 @@ on:
 env:
   GITLEAKS_VERSION: 8.30.1
 
+# A new push replaces this workflow's older runs on the same branch. On main the run that has already
+# started finishes and only the newest one waits, so a steady stream of merges cannot keep main from
+# ever completing a run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   scan:
     # A pull request from a fork runs here (its pushes land in the fork, bobcat#940); a branch in this
