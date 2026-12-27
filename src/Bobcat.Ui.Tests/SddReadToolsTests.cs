@@ -78,7 +78,7 @@ public class SddReadToolsTests : IDisposable
             new ScenarioFinished(run, "Wallet/Crediting a wallet", "Failed", 1, 13,
                 "expected balance 100 but was 0",
                 [new TouchedType("CreditWallet", "Wallets.CreditWallet", "Wallets")],
-                t0.AddSeconds(5)),
+                t0.AddSeconds(5), Logs: [new StepLogInfo(null, ["host restarted"], 0)]),
             new ScenarioStarted(run, "Wallet/Opening is idempotent", "Wallet", "Opening is idempotent", 1, t0),
             new ScenarioFinished(run, "Wallet/Opening is idempotent", "CleanPass", 1, 6, null, null, t0.AddSeconds(6)),
             new RunFinished(run, 1, 1, 1, 0, 0, t0.AddMinutes(1))
@@ -191,6 +191,7 @@ public class SddReadToolsTests : IDisposable
         spec.GetProperty("uid").GetString().ShouldBe("Wallet/Crediting a wallet");
         spec.GetProperty("status").GetString().ShouldBe("Failed");
         spec.GetProperty("errorMessage").GetString().ShouldBe("expected balance 100 but was 0");
+        spec.GetProperty("logs").EnumerateArray().Single().GetString().ShouldBe("host restarted");
 
         // Every step, not just the failing ones — the arrange context is part of what an
         // implementing agent reads.

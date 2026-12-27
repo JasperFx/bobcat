@@ -25,7 +25,7 @@ In `run-status` and `failing-tests`, a test a supervisor forwarded from a plain 
 TUnit suite (or any other non-Bobcat publisher) carries a `displayName` beside its `uid`, because its uid
 is the worker's own id, a hash that names nothing. `displayName` is `null` for a Bobcat specification,
 whose `uid` is already its `{Feature}/{Scenario}` identity.
-| `failing-spec` | everything about one scenario: every step with its status, duration and error, its cells (the green ones too), logs, diagnostics, the exception with filtered frames, earlier attempts, the types it touched and the slices that bind it |
+| `failing-spec` | everything about one scenario: every step with its status, duration and error, its cells (the green ones too), logs, diagnostics, what was logged between steps, the exception with filtered frames, earlier attempts, the types it touched and the slices that bind it |
 | `flaky-ledger` | scenarios that passed only after a retry, across every run the UI knows |
 | `await-run` | wait for a run to finish, then print its summary -- instead of polling |
 | `export-run` | a run's results as CTRF (the default), JUnit XML, or Cucumber Messages for the Cucumber-family reporters |
@@ -95,7 +95,7 @@ a `pickle` per specification, and its steps from the rendered step text of the f
 verdicts are the recorded ones: `testCaseStarted` per attempt (a retried spec is two attempts, the
 first `willBeRetried`), `testStepFinished` with each step's status, duration and failure message, a
 step's cells as a JSON `attachment` on it (`cells.json`) and its logs as a text one (`log.txt`), and a
-scenario's reports as JSON attachments on the test case. `meta.ci.git` carries the run's `BOBCAT_RUN_TAG`
+scenario's reports, with the lines logged between steps, as attachments on the test case. `meta.ci.git` carries the run's `BOBCAT_RUN_TAG`
 as `tag`, with the branch and repository the run reported, so a reporter can be joined back to the run.
 
 A scenario that recorded no steps -- a test the supervisor forwarded from a plain xUnit suite, say --

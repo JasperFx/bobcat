@@ -106,6 +106,9 @@ public class SpecificationReportProjectionTests : IDisposable
         using var registry = new MonitorRunRegistry(_dataPath);
         registry.Record(events.ToArray());
 
+        // The lines no step was open for are the scenario's
+        registry.Find(finished.RunId)!.DetailScenarios.Single().Logs.ShouldBe(["between steps"]);
+
         var steps = detail(registry).Scenarios.Single().Steps;
         steps.Single(s => s.StepId == "StartWith").Logs.ShouldBe(["seeded 3"]);
         steps.Single(s => s.StepId == "DivideByZero").Logs.ShouldBe(["dividing", "…and 4 more lines"]);

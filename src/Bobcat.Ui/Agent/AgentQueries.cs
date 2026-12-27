@@ -473,6 +473,8 @@ public static class AgentQueries
                 errorMessage = scenario.ErrorMessage,
                 finishedAt = scenario.FinishedAt,
                 steps = scenario.Steps.Select(renderStep).ToArray(),
+                // Written with no step open, so no step above carries them (bobcat#547)
+                logs = scenario.Logs.Count == 0 ? null : scenario.Logs,
                 priorAttempts = scenario.PriorAttempts.Select(a => new
                 {
                     attempt = a.Attempt,

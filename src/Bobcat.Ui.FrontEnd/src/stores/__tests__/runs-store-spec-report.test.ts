@@ -92,6 +92,13 @@ describe('runs-store — a step’s report', () => {
     store.handleScenarioFinished(finished)
 
     expect(step(store).logs).toEqual(['computed', '…and 2 more lines'])
+    const scenario = () => store.runById(RUN)!.scenarios[UID]!
+    expect(scenario().logs).toEqual(['between steps'])
+
+    // A retry that passes sends no logs, and must not show the failed attempt's.
+    started(store)
+    store.handleScenarioFinished({ ...finished, outcome: 'PassOnRetry', attempts: 2, errorMessage: null, logs: null })
+    expect(scenario().logs).toEqual([])
   })
 
   it('keeps an exception apart from the message, with the filtered frames and the hidden count', () => {

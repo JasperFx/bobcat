@@ -46,3 +46,11 @@ describe('SpecificationView — reports', () => {
     expect(mount(SpecificationView, { props: { scenario: older } }).find('[data-testid="report"]').exists()).toBe(false)
   })
 })
+
+describe('SpecificationView — lines logged between steps', () => {
+  it('shows them under the steps, and nothing when there are none', () => {
+    const logged = { ...scenario([]), logs: ['the host restarted'] }
+    expect(mount(SpecificationView, { props: { scenario: logged } }).get('[data-testid="scenario-logs"]').text()).toBe('the host restarted')
+    expect(mount(SpecificationView, { props: { scenario: scenario([]) } }).find('[data-testid="scenario-logs"]').exists()).toBe(false)
+  })
+})
