@@ -408,6 +408,7 @@ show its *first* disagreement, with every later step unrun.
 | `SpecAssert.Fact(condition, because)` | a boolean verdict with no pair of values |
 | `SpecAssert.Fail(message)` | a failure the step describes itself |
 | `await SpecAssert.EventuallyAsync(...)` | poll until a value matches, a condition comes true, or an action stops throwing. See [below](#waiting-for-an-answer-that-arrives-later) |
+| `await SpecAssert.ContinuallyAsync(...)` | check that a value, a condition or an action holds for a whole window of time. See [below](#checking-that-something-stays-true) |
 | `SpecAssert.Gather(action)` | run an assertion that *does* throw -- Shouldly, xUnit, NUnit -- and record it as this step's failure instead of ending the test. **Only an assertion** is gathered; anything else is rethrown unchanged, because swallowing a `NullReferenceException` would turn a broken test into a merely red one |
 
 The scenario vocabularies report the same way: every `Then…` on `CritterStackSpec` and `WolverineSpec`
@@ -471,6 +472,28 @@ three mean stop.
 There is no `[WaitFor]` or `[Approx]` attribute any more: both were Gherkin-lane modifiers and went
 with it in 0.50.0, along with BOBCAT035, which warned that they did nothing on a helper a C# test
 calls. The poll goes in the helper, as above, and a tolerance goes in `options:`.
+
+### Checking that something stays true
+
+Some claims are that nothing happens: a redelivered command adds no second event, a scheduled message
+doesn't fire early, a cancelled timeout never arrives. A sleep followed by one check misses anything
+that went wrong and came back. `ContinuallyAsync` checks throughout a window instead:
+
+<<< ../src/Bobcat.Xunit.Samples/Grammars/QueueSteps.cs#continually{cs}
+
+It has the same forms as `EventuallyAsync`: a value that keeps matching, a condition that stays true
+(with `because:`), and an action that never throws, each with an asynchronous form.
+
+- **The window is required.** Every passing run waits all of it, so how long is long enough is yours to
+  say. It counts toward the spec's duration.
+- **It checks at once, every 100ms** (`DefaultContinuallyInterval`, or `interval:`), **and once when the
+  window closes.** Something that comes and goes between two checks isn't seen, so prefer a check that
+  accumulates: count the events so far rather than asking whether one is being handled now.
+- **The first violation ends it**, as one failed cell with the value seen and a
+  `violated after 120ms of 3000ms (check 2)` note. A window that holds gets one passing cell,
+  `held for 3000ms (31 checks)`.
+- **An exception is a violation here**, where `EventuallyAsync` reads one as "not ready yet". If the
+  thing being read may not exist yet, wait for it with `EventuallyAsync` first.
 
 ### Saying what the system did -- `SpecLog.Write` (bobcat#547) {#step-logs}
 
