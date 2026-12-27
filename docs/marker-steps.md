@@ -125,6 +125,20 @@ helpers -- widening eight helpers on `DaemonContext` is exactly what Marten's PR
 `private` helper, or one on a type the assembly can't reach, is [BOBCAT039](diagnostics.md#bobcat039)
 at the helper, and its calls record no step. Marker comments have no such constraint.
 
+### Sharing a Given between specifications {#sharing-a-given}
+
+When several specifications start from the same place, put it in one `[Given]` helper and call it on the first
+line of each:
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/SharedGivenSpecs.cs#shared-given{cs}
+
+Every specification then shows where it starts, and each one still runs on its own. The steps inside the
+helper are indented under it in the run's output.
+
+Don't move the call to the constructor or `InitializeAsync`. That setup runs before the specification starts,
+so the Given would be missing and a failed check in it would pass. The build warns about it:
+[BOBCAT048](diagnostics.md#bobcat048).
+
 ### A placeholder binds from the value, not from the syntax (issue #339)
 
 A literal argument is substituted at build time. Everything else binds **at execution time**, from
@@ -1292,7 +1306,9 @@ a skip, so Bobcat reports it failed too.
   bracket, so the timing summary reports it as not measured rather than as zero. See
   [Where the time went](#timing).
 - **A step outside a scenario is silent.** Decorated helpers get called from plenty of places that
-  are not specifications, and reporting from them would be noise.
+  are not specifications, and reporting from them would be noise. The build warns about the one case that
+  is always a mistake, a step in a specification class's own setup
+  ([BOBCAT048](diagnostics.md#bobcat048)).
 - **An exception ends the test, so the steps after it are never judged.** This is the one
   irreducible difference between a spec engine and a test method. It is a design decision rather
   than a bug -- a continue-past-an-exception step bracket would have to
@@ -1315,7 +1331,7 @@ The generator reports what it can see at build time: a template placeholder nami
 a stale table column (BOBCAT032), duplicate identities (BOBCAT036), interceptors not enabled
 (BOBCAT037), an unreachable step helper (BOBCAT039), a constant table that doesn't fit what reads it — a
 theory's examples or a `TableRunner` row method (BOBCAT042), a Task-returning step that is never awaited (BOBCAT043), a member check that is not one assertion
-on one member (BOBCAT044), and the Event Model ones (BOBCAT023, 024, 034, 038, 040, 041). Each has its
+on one member (BOBCAT044), a step called from a specification's setup (BOBCAT048), and the Event Model ones (BOBCAT023, 024, 034, 038, 040, 041). Each has its
 symptom, cause and fix on the [Diagnostics](diagnostics.md) page, along with the ids retired with the
 Gherkin lane.
 
