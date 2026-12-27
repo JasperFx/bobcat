@@ -8,8 +8,8 @@ import type { ResultsScenarioView } from './fromResults'
 /**
  * One scenario from a results file, below its title: the specification through the board's own
  * `SpecificationView`, then what the file carries at the scenario level — the failure cells
- * recovered from an assertion library's message, the lines logged between steps, the attachments
- * on the scenario rather than a step. The HTML results page (bobcat#541) renders every scenario
+ * recovered from an assertion library's message, and the attachments on the scenario rather than a
+ * step. The HTML results page (bobcat#541) renders every scenario
  * through this, and so does the `<bobcat-spec>` element (bobcat#553), so the two cannot drift.
  */
 defineProps<{ scenario: ResultsScenarioView }>()
@@ -32,11 +32,6 @@ function describe(cell: StepCell): string {
       </li>
     </ul>
 
-    <ul v-if="scenario.logs.length" class="bm-scenario-logs" data-testid="scenario-logs">
-      <li v-for="(line, i) in scenario.logs" :key="i">{{ line }}</li>
-      <li v-if="scenario.suppressedLogs">…and {{ scenario.suppressedLogs }} more</li>
-    </ul>
-
     <AttachmentList
       v-if="scenario.attachments.length || scenario.suppressedAttachments"
       :attachments="scenario.attachments"
@@ -55,20 +50,10 @@ function describe(cell: StepCell): string {
   padding: 6px 0 4px;
 }
 
-.bm-failure-cells,
-.bm-scenario-logs {
+.bm-failure-cells {
   list-style: none;
   padding-left: 8px;
   font-size: 12px;
-}
-
-.bm-failure-cells {
   color: var(--bm-state-failed);
-}
-
-.bm-scenario-logs {
-  font-family: ui-monospace, monospace;
-  font-size: 11px;
-  color: var(--bm-menu-text);
 }
 </style>

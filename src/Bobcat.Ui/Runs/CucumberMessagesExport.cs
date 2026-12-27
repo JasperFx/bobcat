@@ -96,12 +96,12 @@ public static class CucumberMessagesExport
             foreach (var prior in scenario.Projection.PriorAttempts.OrderBy(a => a.Attempt))
             {
                 renderAttempt(writer, scenario, attempt++, prior.Steps, prior.ErrorMessage, outcome: "Failed",
-                    startedAt: scenario.Projection.StartedAt ?? runStart, willBeRetried: true, reports: []);
+                    startedAt: scenario.Projection.StartedAt ?? runStart, willBeRetried: true, reports: [], logs: []);
             }
 
             renderAttempt(writer, scenario, attempt, scenario.Projection.Steps, scenario.Projection.ErrorMessage,
                 scenario.Projection.Outcome, scenario.Projection.StartedAt ?? runStart, willBeRetried: false,
-                scenario.Projection.Reports);
+                scenario.Projection.Reports, scenario.Projection.Logs);
         }
 
         var finishedAt = run.FinishedAt ?? features.SelectMany(f => f.Scenarios)
@@ -121,7 +121,8 @@ public static class CucumberMessagesExport
     }
 
     private static void renderAttempt(Envelopes writer, ScenarioDocument scenario, int attempt, IReadOnlyList<StepProjection> recorded,
-        string? errorMessage, string? outcome, DateTimeOffset startedAt, bool willBeRetried, IReadOnlyList<ScenarioReportInfo> reports)
+        string? errorMessage, string? outcome, DateTimeOffset startedAt, bool willBeRetried, IReadOnlyList<ScenarioReportInfo> reports,
+        IReadOnlyList<string> logs)
     {
         var testCaseStartedId = $"{scenario.TestCaseId}-attempt-{attempt}";
         writer.Add(new { testCaseStarted = new { id = testCaseStartedId, attempt, testCaseId = scenario.TestCaseId, timestamp = timestamp(startedAt) } });
@@ -179,6 +180,22 @@ public static class CucumberMessagesExport
                         cells = report.Cells.Select(cell).ToArray(),
                         suppressedRows = report.SuppressedRows,
                     }, serializerOptions),
+                }
+            });
+        }
+
+        // Lines written between steps belong to the test case, as its reports do
+        if (logs.Count > 0)
+        {
+            writer.Add(new
+            {
+                attachment = new
+                {
+                    testCaseStartedId,
+                    mediaType = "text/plain",
+                    contentEncoding = "IDENTITY",
+                    fileName = "log.txt",
+                    body = string.Join("\n", logs),
                 }
             });
         }

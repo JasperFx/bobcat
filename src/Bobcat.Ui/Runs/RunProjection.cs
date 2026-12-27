@@ -416,6 +416,8 @@ public class RunProjection
                 // starts over — earlier attempts survive in PriorAttempts, which is what CTRF's
                 // retryAttempts[] is rendered from.
                 scenario.Steps.Clear();
+                // With the steps: a retry that passes sends no logs, and must not show the failed attempt's
+                scenario.Logs = [];
                 scenario.ErrorMessage = null;
                 // Assign, never append, for the same reason TouchedTypes does: Apply runs on live
                 // ingest and on archive replay. Null leaves what stands — an older publisher
@@ -455,14 +457,17 @@ public class RunProjection
                 // same lines rather than doubled ones.
                 foreach (var log in e.Logs ?? [])
                 {
-                    if (log.StepId is null) continue;
-
-                    var step = scenario.Steps.LastOrDefault(s => s.StepId == log.StepId);
-                    if (step is null) continue;
-
-                    step.Logs = log.Suppressed > 0
+                    var lines = log.Suppressed > 0
                         ? [.. log.Lines, log.Suppressed == 1 ? "…and 1 more line" : $"…and {log.Suppressed} more lines"]
                         : log.Lines;
+
+                    if (log.StepId is null)
+                    {
+                        scenario.Logs = lines;
+                        continue;
+                    }
+
+                    if (scenario.Steps.LastOrDefault(s => s.StepId == log.StepId) is { } step) step.Logs = lines;
                 }
 
                 break;
@@ -776,6 +781,9 @@ public class ScenarioProjection
     /// an export (bobcat#848) can attach them. Assigned, never appended, like <see cref="TouchedTypes"/>.
     /// </summary>
     public IReadOnlyList<ScenarioReportInfo> Reports { get; set; } = [];
+
+    /// <summary>What <c>SpecLog.Write</c> recorded with no step open (bobcat#547), from the terminal ScenarioFinished.</summary>
+    public IReadOnlyList<string> Logs { get; set; } = [];
 
     /// <summary>
     /// The worker's own word for the verdict — Passed / Failed / Error / Skipped / Timeout /

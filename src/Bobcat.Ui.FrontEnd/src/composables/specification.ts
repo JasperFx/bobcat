@@ -104,7 +104,7 @@ export type SpecSource = Pick<
   ScenarioState,
   'status' | 'steps' | 'declaredSteps' | 'plannedSteps' | 'errorMessage'
 > &
-  Partial<Pick<ScenarioState, 'reports' | 'stackTrace'>>
+  Partial<Pick<ScenarioState, 'reports' | 'stackTrace' | 'logs'>> & { suppressedLogs?: number }
 
 function statusOfStep(step: StepState): LineStatus {
   if (step.status === 'running') return 'running'

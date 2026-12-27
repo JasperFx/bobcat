@@ -38,7 +38,8 @@ public class CucumberMessagesExportTests
             new StepFinished(runId, "Wallet/credit a wallet", "s3", "Passed", 2, null,
                 Cells: [new StepCell("Balance", "ok", "15", "15")]),
             new ScenarioFinished(runId, "Wallet/credit a wallet", "CleanPass", 1, 27, null, At: t0.AddSeconds(2),
-                Reports: [new ScenarioReportInfo("Events appended", ["Type", "Stream"], [new StepCell("Type", "value", Value: "WalletCredited"), new StepCell("Stream", "value", Value: "wallet-1")])]),
+                Reports: [new ScenarioReportInfo("Events appended", ["Type", "Stream"], [new StepCell("Type", "value", Value: "WalletCredited"), new StepCell("Stream", "value", Value: "wallet-1")])],
+                Logs: [new StepLogInfo(null, ["host restarted"], 0)]),
 
             // A failure, with the disagreeing cell and the exception
             new ScenarioStarted(runId, "Wallet/debit an empty wallet", "Wallet", "debit an empty wallet", 1, t0.AddSeconds(3)),
@@ -212,7 +213,11 @@ public class CucumberMessagesExportTests
         balance.GetProperty("name").GetString().ShouldBe("Balance");
         balance.GetProperty("expected").GetString().ShouldBe("15");
 
-        var log = attachments.Single(a => a.GetProperty("fileName").GetString() == "log.txt");
+        var logs = attachments.Where(a => a.GetProperty("fileName").GetString() == "log.txt").ToList();
+        logs.Count.ShouldBe(2);
+        logs[1].TryGetProperty("testStepId", out _).ShouldBeFalse("a line written between steps is the scenario's");
+        logs[1].GetProperty("body").GetString().ShouldBe("host restarted");
+        var log = logs[0];
         log.GetProperty("mediaType").GetString().ShouldBe("text/plain");
         log.GetProperty("body").GetString().ShouldBe("posting CreditWallet");
 

@@ -299,6 +299,8 @@ export interface ScenarioState {
    * page renders them. Empty until the close, and from a publisher that sends none.
    */
   reports: ScenarioReportState[]
+  /** What `SpecLog.Write` recorded with no step open (bobcat#547), from the terminal scenario_finished. */
+  logs?: string[]
 }
 
 /** One scenario report (bobcat#408) as the viewer renders it: the shape `ReportGrid` takes. */
@@ -733,6 +735,8 @@ export const useRunsStore = defineStore('runs', () => {
     // starts over — the previous attempt's steps belong to the attempt history,
     // which the report views own, not the live view.
     scenario.steps = []
+    // With the steps: a retry that passes sends no logs, and must not show the failed attempt's.
+    scenario.logs = []
     scenario.errorMessage = null
     scenario.totalSteps = e.totalSteps ?? null
     // Assign, never clear — mirrors the touchedTypes fold and the C# one: a publisher that says
@@ -771,14 +775,17 @@ export const useRunsStore = defineStore('runs', () => {
     // SpecLog lines (bobcat#547) arrive at the close, latched like reports, and are folded onto
     // the steps they were written in — assigned whole, mirroring the C# fold.
     for (const log of e.logs ?? []) {
-      if (log.stepId == null) continue
-      const matches = scenario.steps.filter((s) => s.stepId === log.stepId)
-      const step = matches[matches.length - 1]
-      if (!step) continue
-      step.logs =
+      const lines =
         log.suppressed > 0
           ? [...log.lines, log.suppressed === 1 ? '…and 1 more line' : `…and ${log.suppressed} more lines`]
           : [...log.lines]
+      if (log.stepId == null) {
+        scenario.logs = lines
+        continue
+      }
+      const matches = scenario.steps.filter((s) => s.stepId === log.stepId)
+      const step = matches[matches.length - 1]
+      if (step) step.logs = lines
     }
     scenario.status =
       e.outcome === 'CleanPass'

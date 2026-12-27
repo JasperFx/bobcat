@@ -61,6 +61,12 @@ const reports = computed(() => props.scenario.reports ?? [])
       {{ spec.scenarioFailure }}
     </div>
 
+    <!-- bobcat#547 — what was logged with no step open, so no line above carries it. -->
+    <ul v-if="scenario.logs?.length" class="bm-scenario-logs" data-testid="scenario-logs">
+      <li v-for="(line, i) in scenario.logs" :key="i">{{ line }}</li>
+      <li v-if="scenario.suppressedLogs">…and {{ scenario.suppressedLogs }} more</li>
+    </ul>
+
     <!-- bobcat#408 — the scenario's reports, as the results page shows them. -->
     <ReportGrid
       v-for="(report, i) in reports"
@@ -104,6 +110,14 @@ const reports = computed(() => props.scenario.reports ?? [])
 </template>
 
 <style scoped>
+.bm-scenario-logs {
+  list-style: none;
+  padding-left: 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--bm-menu-text);
+}
+
 .bm-lines {
   list-style: none;
   padding-left: 8px;

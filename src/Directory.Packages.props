@@ -75,7 +75,7 @@
       Consumed by Bobcat.EventModel: the curated YAML event-model loader and the emlang importer
       (#201/#202), which the `bobcat` CLI exposes as import-event-model.
     -->
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
 
     <!--
       Microsoft.Testing.Platform (Bobcat.Xunit's platform extension, and the MTP orchestration spike).
