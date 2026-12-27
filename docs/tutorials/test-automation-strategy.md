@@ -10,6 +10,8 @@ The running example is
 Wolverine bank account application on Marten or Fisher, and its rule that **a withdrawal may not
 overdraw the account**.
 
+[Succeeding with Test Automation using Bobcat](https://jasperfx.net/news/bobcat-test-automation-strategy) is the article version, with fifteen recommendations.
+
 ## What a strategy should give you
 
 We think that a test automation strategy succeeds when the suite gives you five things.
