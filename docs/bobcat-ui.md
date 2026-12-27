@@ -315,8 +315,12 @@ A runner registers what its suite specifies, and the buttons send it the identit
 (a fresh test host on the current code) or **warm** (a test host kept open between runs). Every
 button says which it will send -- `▶ Run again · warm` -- from the choice remembered in your browser,
 which the Cold / Warm switch in the dialog changes for every button at once; a runner with no warm
-host gets a cold run, and the dialog says so. The dialog follows the run to its result, `1 passed` or
-`1 failed`, with a link to it. With no runner attached, the button says how to start
+host gets a cold run, and the button says so.
+
+**With one runner to run it, a press runs it**, and the button follows the run to its result, `1 passed`
+or `1 failed`, with a link to it. The dialog opens when there is something to decide: several runners, one
+that cannot take a command, or one in another checkout than the run on the page, since running in the
+wrong worktree tests the wrong code. **▾** beside the button always opens it. With no runner attached, the button says how to start
 one.
 
 The board gives every attached runner a row for its suite, before anything has run, with its state
@@ -336,6 +340,11 @@ in place of `specs` or `feature`: the UI resolves it to every identity the runne
 A run a button started says so on its card and on its live progress panel -- `Run 2 in feature Bank ·
 warm · from bobcat-ui`, or `Run all` -- and while it runs, how many scenarios have finished of the
 specifications it selected, which is also the planned total its bar is drawn against.
+On a specification's page, **Run again** moves the page to the new run's result as soon as it has one, and
+Back is the result it was pressed on. When any later run in the same checkout has run the specification, its
+page says so: `Newer result: passed`, with a link. **Previous** and **next failure** (or `p` and `n`)
+step through the run's failures.
+
 The board keeps the latest finished runs of each suite (`BOBCAT_MONITOR_RETENTION_RUNS`, 5 by
 default), so pressing buttons can evict the run a page is open on. That page then says the run was
 evicted and where its archive is, rather than calling it unknown.
@@ -596,6 +605,10 @@ filter groups by. Every branch and every worktree of a repository therefore coun
 allowance -- five finished runs of `Bobcat.Xunit.Samples` across all of a repository's checkouts, not
 five per checkout -- and the branch stays a property of the run shown on its card. A run whose path
 is not a checkout on this machine (one published from another box) is grouped by that path.
+
+When all of those are re-runs of part of the suite, its last whole run is kept as well, one over the
+count, so the board can still say how the suite stands. A whole run is one within a tenth of the largest
+on the board.
 
 The same settings also read as configuration keys, `Monitor:DataPath`, `Monitor:RetentionRuns`,
 `Monitor:RetentionDays`, `Monitor:OrphanSeconds`, `Monitor:SettleSeconds`, `Monitor:TransientModelMinutes` and

@@ -453,12 +453,12 @@ function durationOf(scenario: ScenarioState): string | null {
 
     <h2 class="bm-run-heading">
       {{ run.suite }}
-      <RunButton v-if="failed.length > 0" :target="{ specs: failed }" :label="`Re-run failed (${failed.length})`" :suite="run.suite" />
+      <RunButton v-if="failed.length > 0" :target="{ specs: failed }" :label="`Re-run failed (${failed.length})`" :suite="run.suite" :checkout="run.repository" />
       <RunButton
         v-if="selection.length > 0"
         :target="{ specs: selection }"
         :label="`Run again (${selection.length})`"
-        :suite="run.suite"
+        :suite="run.suite" :checkout="run.repository"
       />
     </h2>
 
@@ -668,7 +668,7 @@ function durationOf(scenario: ScenarioState): string | null {
                 <!-- A press on the button must not fold the scenario: the summary's own toggle is its
                      default action, cancelled here; the button's handler has already run. -->
                 <span v-if="isFailed(scenario.status) && scenario.feature" @click.prevent>
-                  <RunButton :target="{ specs: [node.uid] }" label="Re-run" text :suite="run.suite" />
+                  <RunButton :target="{ specs: [node.uid] }" label="Re-run" text :suite="run.suite" :checkout="run.repository" />
                 </span>
                 <el-tag v-if="scenario.attempt > 1" size="small" type="warning">attempt {{ scenario.attempt }}</el-tag>
                 <el-tag v-if="scenario.status === 'retry-scheduled'" size="small" type="warning">

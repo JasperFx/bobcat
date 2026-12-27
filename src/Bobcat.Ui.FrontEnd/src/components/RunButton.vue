@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import {
   askRunner,
@@ -8,6 +8,7 @@ import {
   findRunners,
   loadRunners,
   runnerForSuite,
+  samePath,
   modeFor,
   runnerState,
   START_A_RUNNER,
@@ -17,13 +18,15 @@ import {
 import { useRunnersStore } from '@/stores/runners-store'
 import { useRunsStore } from '@/stores/runs-store'
 import { verdictTextOf, verdictToneOf } from '@/lib/runBoard'
+import { specHref } from '@/lib/specLinks'
 import { useRunMode } from '@/composables/runMode'
 
 /**
  * One run button (stoat#78): a spec, a set of failed specs, a feature, or a slice's bound specs.
- * Pressing it opens a picker of the runners that can run the target — shown with repository,
- * branch and path, because running in the wrong worktree tests the wrong code — then follows the
- * command to the run it caused. No runner is said plainly, with the command that starts one,
+ * With one runner that can run the target it is one click: the command goes, and the button's own line
+ * follows it to its result. With several, or with one in another checkout than the page's run
+ * (`checkout`), it opens a picker showing repository, branch and path, because running in the wrong
+ * worktree tests the wrong code. ▾ always opens the picker: it is where the mode is chosen. No runner is said plainly, with the command that starts one,
  * rather than a dead button.
  *
  * The button says which mode it will send (bobcat#787) — `▶ Run again · warm` — from the viewer's
@@ -38,9 +41,16 @@ const props = withDefaults(
     suite?: string | null
     /** The modes the runner this button is for offers, when known: the chip then says what will be sent. */
     modes?: string[] | null
+    /** The checkout the page's run was of: a runner elsewhere is a choice to make, not one to make silently. */
+    checkout?: string | null
   }>(),
-  { text: false, suite: null, modes: null },
+  { text: false, suite: null, modes: null, checkout: null },
 )
+
+const emit = defineEmits<{
+  /** The run this button caused, as soon as it is known. */
+  started: [runId: string]
+}>()
 
 const open = ref(false)
 const runners = ref<RunnerView[] | null>(null)
@@ -88,8 +98,32 @@ const progress = computed(() => {
 
 const what = computed(() => describeTarget(props.target))
 
+const looking = ref(false)
+/** A command on its way: another press would only queue a second one behind it. ▾ still opens the picker. */
+const busy = computed(() => asked.value !== null && !(progress.value.done && (progress.value.failed || runTone.value !== 'live')))
+
+/** Whether this press needs no decision: one runner, able to take it, in the checkout the page is about. */
+function decided(found: RunnerView[]): boolean {
+  const only = found.length === 1 ? found[0]! : null
+  return !!only && runnerState(only).tone !== 'bad' && (!props.checkout || samePath(only.repository, props.checkout))
+}
+
 async function press(): Promise<void> {
+  looking.value = true
+  await look()
+  looking.value = false
+  if (runners.value && decided(runners.value)) await run()
+  else open.value = true
+  // A refusal is shown with the runner it came from, and what else there is to choose.
+  if (error.value) open.value = true
+}
+
+async function choosePress(): Promise<void> {
   open.value = true
+  await look()
+}
+
+async function look(): Promise<void> {
   error.value = null
   notice.value = null
   asked.value = null
@@ -130,6 +164,21 @@ async function run(): Promise<void> {
   if (runnersStore.runners === null) void runnersStore.load()
 }
 
+watch(
+  () => command.value?.runId,
+  (runId) => {
+    if (runId) emit('started', runId)
+  },
+)
+
+/** Where the result is: the one spec asked for, once its run has it, else the run. */
+const resultHref = computed(() => {
+  const runId = command.value?.runId
+  if (!runId) return null
+  const only = 'specs' in props.target && props.target.specs.length === 1 ? props.target.specs[0]! : null
+  return only && runsStore.runById(runId)?.scenarios[only] ? specHref(runId, only) : `/runs/${runId}`
+})
+
 async function forceNewRunner(): Promise<void> {
   if (!selected.value) return
   const result = await askRunner(selected.value.runnerId, { restart: true })
@@ -147,9 +196,22 @@ function where(runner: RunnerView): string {
 </script>
 
 <template>
-  <el-button size="small" :text="text" class="bm-run-button" data-testid="run-button" :data-mode="chip" @click.stop="press">
+  <span class="bm-run-control">
+  <el-button size="small" :text="text" class="bm-run-button" data-testid="run-button" :data-mode="chip" :loading="looking || sending" :disabled="busy" @click.stop="press">
     ▶ {{ label }} <span class="bm-run-mode-chip" data-testid="run-button-mode">· {{ chip }}</span>
   </el-button>
+  <button type="button" class="bm-run-options" title="Choose the runner, or cold or warm" aria-label="Choose the runner, or cold or warm" data-testid="run-options" @click.stop="choosePress">▾</button>
+  <span
+    v-if="asked && !open"
+    class="bm-run-progress bm-run-inline"
+    role="status"
+    :title="selected ? where(selected) : undefined"
+    :data-failed="progress.failed"
+    :data-tone="runTone"
+    data-testid="run-inline"
+    >{{ progress.label }}<template v-if="fellBackToCold"> (cold: no warm host)</template
+    ><router-link v-if="resultHref" :to="resultHref" data-testid="run-inline-link" @click.stop>open</router-link></span
+  >
 
   <el-dialog :model-value="open" :title="`Run ${what}`" width="560px" append-to-body @close="close">
     <div v-if="runners === null" class="bm-run-muted">Looking for runners…</div>
@@ -202,9 +264,28 @@ function where(runner: RunnerView): string {
       </el-button>
     </template>
   </el-dialog>
+  </span>
 </template>
 
 <style scoped>
+.bm-run-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.bm-run-options {
+  padding: 2px 5px;
+  border: 0;
+  background: none;
+  color: var(--bc-neutral-500);
+  cursor: pointer;
+}
+
+.bm-run-options:hover {
+  color: var(--bm-link);
+}
+
 .bm-run-mode-chip {
   margin-left: 2px;
   font-weight: 400;
@@ -275,6 +356,12 @@ function where(runner: RunnerView): string {
   font-size: 13px;
 }
 
+.bm-run-inline {
+  margin: 0 0 0 4px;
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .bm-run-progress[data-failed='true'] {
   color: var(--bm-state-failed);
 }
@@ -284,6 +371,7 @@ function where(runner: RunnerView): string {
 }
 
 .bm-run-progress[data-tone='retried'],
+.bm-run-progress[data-tone='acceptance'],
 .bm-run-progress[data-tone='empty'],
 .bm-run-progress[data-tone='orphaned'] {
   color: var(--bm-state-retrying);

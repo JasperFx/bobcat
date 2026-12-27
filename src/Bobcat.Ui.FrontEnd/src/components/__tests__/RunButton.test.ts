@@ -21,9 +21,9 @@ function runner(overrides: Partial<RunnerView> = {}): RunnerView {
   }
 }
 
-function render(target = { specs: ['F/a'] }, suite: string | null = null) {
+function render(target = { specs: ['F/a'] }, suite: string | null = null, checkout: string | null = null) {
   return mount(RunButton, {
-    props: { target, label: 'Run again', suite },
+    props: { target, label: 'Run again', suite, checkout },
     // Teleport stubbed, so the dialog renders inside the wrapper and the test needs no `document`.
     global: { stubs: { RouterLink: routerLinkStub, teleport: true } },
   })
@@ -99,7 +99,7 @@ describe('RunButton', () => {
   it('sends cold to the chosen runner and follows the command to its run from the pushed runner list', async () => {
     candidates = [runner()]
     const wrapper = render()
-    await wrapper.find('[data-testid="run-button"]').trigger('click')
+    await wrapper.find('[data-testid="run-options"]').trigger('click')
     await flushPromises()
 
     await wrapper.find('[data-testid="run-send"]').trigger('click')
@@ -138,7 +138,7 @@ describe('RunButton', () => {
     const second = render({ specs: ['F/b'] })
     expect(first.find('[data-testid="run-button"]').text()).toBe('▶ Run again · cold')
 
-    await first.find('[data-testid="run-button"]').trigger('click')
+    await first.find('[data-testid="run-options"]').trigger('click')
     await flushPromises()
     await first.find('.bm-run-mode .el-radio-button:last-child input').setValue()
     await flushPromises()
@@ -172,7 +172,7 @@ describe('RunButton', () => {
     const wrapper = render()
     expect(wrapper.find('[data-testid="run-button"]').text()).toBe('▶ Run again · warm')
 
-    await wrapper.find('[data-testid="run-button"]').trigger('click')
+    await wrapper.find('[data-testid="run-options"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="cold-only"]').text()).toContain('no warm host')
 
@@ -185,12 +185,52 @@ describe('RunButton', () => {
   it('asks for a new runner with a restart, not a run', async () => {
     candidates = [runner()]
     const wrapper = render()
-    await wrapper.find('[data-testid="run-button"]').trigger('click')
+    await wrapper.find('[data-testid="run-options"]').trigger('click')
     await flushPromises()
 
     await wrapper.find('[data-testid="force-new-runner"]').trigger('click')
     await flushPromises()
     expect(posts.map((p) => p.body)).toEqual([{ restart: true, by: 'bobcat-ui' }])
+    wrapper.unmount()
+  })
+
+  // One runner that can run it is nothing to choose: it used to be press, confirm, open.
+  it('with one runner sends on the press and shows the result beside the button, no dialog', async () => {
+    candidates = [runner()]
+    const wrapper = render(undefined, null, '/code/stoat/')
+    await wrapper.find('[data-testid="run-button"]').trigger('click')
+    await flushPromises()
+    expect(posts.map((p) => p.body)).toEqual([{ specs: ['F/a'], mode: 'cold', by: 'bobcat-ui' }])
+    expect(wrapper.find('[data-testid="run-send"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="run-button"]').attributes('disabled')).toBeDefined()
+
+    const command = { commandId: 'c1', kind: 'run', specs: ['F/a'], mode: 'cold', state: 'accepted', reason: null, requestedBy: 'bobcat-ui', requestedAt: '', acknowledgedAt: '', runId: 'run-9' }
+    relayToStore({ type: 'runners_changed', data: { runners: [runner({ commands: [command] })] } })
+    relayToStore({ type: 'run_started', data: { runId: 'run-9', suite: 'Stoat.Specs', repository: '/code/stoat', branch: 'main', mode: 'xunit', startedAt: '2026-09-01T12:00:00Z', totalScenarios: 1 } })
+    await flushPromises()
+    expect(wrapper.emitted('started')).toEqual([['run-9']])
+    expect(wrapper.find('[data-testid="run-inline"]').text()).toContain('running')
+
+    relayToStore({ type: 'scenario_started', data: { runId: 'run-9', uid: 'F/a', feature: 'F', scenario: 'a', attempt: 1, at: '2026-09-01T12:00:00Z' } })
+    relayToStore({ type: 'run_finished', data: { runId: 'run-9', exitCode: 0, passed: 1, failed: 0, passedOnRetry: 0, indeterminate: 0, finishedAt: '2026-09-01T12:00:01Z' } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="run-inline"]').text()).toContain('1 passed')
+    expect(wrapper.find('[data-testid="run-inline-link"]').attributes('href')).toBe('/runs/run-9/specs/F%2Fa')
+    expect(wrapper.find('[data-testid="run-button"]').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['the only runner is in another checkout than the run on the page', () => [runner()], '/code/stoat-wt'],
+    ['two runners could run it', () => [runner(), runner({ runnerId: 'r2', repository: '/code/stoat-wt' })], null],
+    ['the only runner cannot take a command', () => [runner({ connected: false, status: 'exited' })], null],
+  ])('asks, and sends nothing, when %s', async (_why, found, checkout) => {
+    candidates = found()
+    const wrapper = render(undefined, null, checkout)
+    await wrapper.find('[data-testid="run-button"]').trigger('click')
+    await flushPromises()
+    expect(posts).toEqual([])
+    expect(wrapper.findAll('[data-testid="runner-choice"]')).toHaveLength(candidates.length)
     wrapper.unmount()
   })
 })
