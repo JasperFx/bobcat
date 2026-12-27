@@ -249,6 +249,26 @@ public static class DeclaredSteps
         };
     }
 
+    // bobcat#1009: what a feature or a specification says about itself, by feature title and by identity
+    private static readonly ConcurrentDictionary<string, string> _descriptions = new();
+    private static readonly ConcurrentDictionary<string, string> _featureDescriptions = new();
+
+    /// <summary>
+    /// The <c>&lt;summary&gt;</c> of a specification's method (bobcat#1009), under its identity. Called from
+    /// generated code, only for a method that has one.
+    /// </summary>
+    public static void Describe(string uid, string description) => _descriptions[uid] = description;
+
+    /// <summary>The <c>&lt;summary&gt;</c> of a <c>[BobcatFeature]</c> class, under the feature's title.</summary>
+    public static void DescribeFeature(string feature, string description) => _featureDescriptions[feature] = description;
+
+    /// <summary>What a specification says about itself, or null.</summary>
+    public static string? DescriptionOf(string uid) => _descriptions.TryGetValue(uid, out var text) ? text : null;
+
+    /// <summary>What a feature says about itself, or null.</summary>
+    public static string? FeatureDescriptionOf(string feature)
+        => _featureDescriptions.TryGetValue(feature, out var text) ? text : null;
+
     /// <summary>
     /// Forget one scenario's declared steps and binding. Test-only, and deliberately per scenario: this registry is
     /// process-wide, test classes run in parallel, and a wholesale clear from one class wiped the
@@ -261,6 +281,7 @@ public static class DeclaredSteps
         if (_bindings.TryRemove(uid, out var binding)) _coordinates.TryRemove(keyOf(binding), out _);
         _duplicates.TryRemove(uid, out _);
         _inherited.TryRemove(uid, out _);
+        _descriptions.TryRemove(uid, out _);
     }
 }
 

@@ -62,6 +62,32 @@ public sealed class SpecReviewSpec
     /// <summary>A theory's constant rows, <c>(amount: 100, tier: Gold)</c>; its parameters read as <c>&lt;amount&gt;</c> in the steps.</summary>
     public List<string> Examples { get; set; } = new();
 
+    /// <summary>
+    /// The name of the table each of <see cref="Examples"/> came from, in the same order, null for a row of an
+    /// unnamed one (bobcat#1010). Null when no table has a name.
+    /// </summary>
+    public List<string?>? ExampleTables { get; set; }
+
+    /// <summary>What the specification says about itself, from its doc comment (bobcat#1009).</summary>
+    public string? Description { get; set; }
+
+    /// <summary>What its feature says about itself, from the class's doc comment (bobcat#1009).</summary>
+    public string? FeatureDescription { get; set; }
+
+    /// <summary>The examples under the name of the table they came from, in the order they were written.</summary>
+    public IReadOnlyList<(string? Table, IReadOnlyList<string> Examples)> ExamplesByTable()
+    {
+        var groups = new List<(string? Table, List<string> Examples)>();
+        for (var i = 0; i < Examples.Count; i++)
+        {
+            var table = ExampleTables is { } tables && i < tables.Count ? tables[i] : null;
+            if (groups.Count == 0 || groups[^1].Table != table) groups.Add((table, new List<string>()));
+            groups[^1].Examples.Add(Examples[i]);
+        }
+
+        return groups.Select(x => (x.Table, (IReadOnlyList<string>)x.Examples)).ToList();
+    }
+
     public List<SpecReviewStep> Steps { get; set; } = new();
 
     /// <summary>Steps with something the generator could not follow, shown as its source expression.</summary>

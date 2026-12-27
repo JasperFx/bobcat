@@ -50,7 +50,7 @@ public sealed record SpecOutline(string Identity, IReadOnlyList<string> Steps, I
             .Select(spec => new SpecOutline(
                 string.IsNullOrEmpty(spec.FeatureTitle) ? spec.Title : $"{spec.FeatureTitle}/{spec.Title}",
                 spec.Steps
-                    .Select(step => string.IsNullOrWhiteSpace(step.Keyword) ? step.StepText : $"{step.Keyword} {step.StepText}")
+                    .Select(step => string.IsNullOrWhiteSpace(step.Keyword) ? StepText.Sentence(step.StepText) : $"{step.Keyword} {StepText.Sentence(step.StepText)}")
                     .ToList(),
                 tablesOf(spec.Steps)))
             .ToList();

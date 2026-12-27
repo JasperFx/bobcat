@@ -72,6 +72,20 @@ public readonly record struct StepArgument(string Name, object? Value);
 /// </remarks>
 public static class StepText
 {
+    /// <summary>The sentence of a step's text: its first line. A value of several lines follows it (bobcat#1007).</summary>
+    public static string Sentence(string text)
+    {
+        var end = text.IndexOf('\n');
+        return end < 0 ? text : text[..end].TrimEnd('\r');
+    }
+
+    /// <summary>The lines under a step's sentence, a value of several lines the step was given. Empty for most steps.</summary>
+    public static IReadOnlyList<string> Block(string text)
+    {
+        var end = text.IndexOf('\n');
+        return end < 0 ? [] : text[(end + 1)..].Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+    }
+
     /// <summary>
     /// The template with every <c>{name}</c> it can resolve replaced by the corresponding
     /// argument's rendering.
@@ -102,13 +116,14 @@ public static class StepText
 
         var text = new StringBuilder(template.Length);
         var values = new List<StepTextSpan>();
-        renderParts(StepTemplateSyntax.Parse(template), arguments, text, values);
-        return new RenderedStepText(text.ToString(), values);
+        var blocks = new List<string>();
+        renderParts(StepTemplateSyntax.Parse(template), arguments, text, values, blocks);
+        return new RenderedStepText(StepTemplateSyntax.WithBlocks(text.ToString(), blocks), values);
     }
 
     // One pass over the parsed template; a clause renders its own parts into the same sentence (bobcat#971)
     private static void renderParts(List<StepTemplateSyntax.Part> parts, IReadOnlyList<StepArgument> arguments,
-        StringBuilder text, List<StepTextSpan> values)
+        StringBuilder text, List<StepTextSpan> values, List<string> blocks)
     {
         foreach (var part in parts)
         {
@@ -125,11 +140,11 @@ public static class StepText
                         break;
                     }
 
-                    renderParts(IsPresent(argument.Value) ? clause.Then : clause.Otherwise, arguments, text, values);
+                    renderParts(IsPresent(argument.Value) ? clause.Then : clause.Otherwise, arguments, text, values, blocks);
                     break;
 
                 case StepTemplateSyntax.Placeholder placeholder:
-                    renderPlaceholder(placeholder, arguments, text, values);
+                    renderPlaceholder(placeholder, arguments, text, values, blocks);
                     break;
             }
         }
@@ -147,7 +162,7 @@ public static class StepText
     /// </para>
     /// </remarks>
     private static void renderPlaceholder(StepTemplateSyntax.Placeholder placeholder, IReadOnlyList<StepArgument> arguments,
-        StringBuilder text, List<StepTextSpan> values)
+        StringBuilder text, List<StepTextSpan> values, List<string> blocks)
     {
         if (!tryFind(placeholder.Name, arguments, out var argument))
         {
@@ -170,6 +185,18 @@ public static class StepText
         {
             text.Append(placeholder.Source);
             return;
+        }
+
+        // bobcat#1007: a document is not part of a sentence. It goes under the step, as a table does
+        if (argument.Value is string)
+        {
+            rendered = StepTemplateSyntax.TrimLines(rendered);
+            if (StepTemplateSyntax.IsBlock(rendered))
+            {
+                text.Append(StepTemplateSyntax.BlockMark);
+                blocks.Add(rendered);
+                return;
+            }
         }
 
         if (placeholder.Format == "a") text.Append(StepTemplateSyntax.ArticleFor(rendered)).Append(' ');
@@ -337,7 +364,8 @@ public static class StepText
                 continue;
             }
 
-            if (Value(item) is { } text) rendered.Add(text);
+            // An item of several lines reads on one, so the list stays part of the sentence
+            if (Value(item) is { } text) rendered.Add(text.ReplaceLineEndings(" "));
         }
 
         if (rendered.Count == 0) return null;

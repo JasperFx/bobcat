@@ -62,6 +62,7 @@ public static class PlainSpecText
             // marked in text is what a CI log and grep can read.
             var renderer = new CommandLineRenderer(console) { IncludeReports = false };
             if (spec.FeatureTitle is { Length: > 0 } feature) renderer.RenderFeatureHeader(feature);
+            if (spec.Rule is { Length: > 0 } rule) renderer.RenderRule(rule);
             renderer.Render(spec);
 
             text = writer.ToString();
@@ -115,7 +116,7 @@ public static class PlainSpecText
             foreach (var step in spec.Steps.Where(x => x.Logs.Count > 0 || x.SuppressedLogs > 0))
             {
                 lines.Add("");
-                lines.Add($"Logs from: {(step.Keyword is { Length: > 0 } keyword ? keyword + " " : "")}{step.StepText}");
+                lines.Add($"Logs from: {(step.Keyword is { Length: > 0 } keyword ? keyword + " " : "")}{StepText.Sentence(step.StepText)}");
                 addLogs(lines, step.Logs, step.SuppressedLogs);
             }
 

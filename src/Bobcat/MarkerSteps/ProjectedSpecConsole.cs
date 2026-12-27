@@ -334,7 +334,7 @@ public static class ProjectedSpecConsole
         var renderer = new CommandLineRenderer(console);
         var total = new Counts();
 
-        // Grouped by feature, and within a feature by TITLE.
+        // Grouped by feature, and within a feature by the rule each claims (bobcat#1008), then by TITLE.
         //
         // Not by the order the scenarios finished: a test runner is free to run tests in any order
         // and in parallel, so that order changes between runs of an unchanged suite — which makes
@@ -348,8 +348,15 @@ public static class ProjectedSpecConsole
         {
             renderer.RenderFeatureHeader(feature.Key);
 
-            foreach (var spec in feature.OrderBy(x => x.Title, StringComparer.Ordinal))
+            string? rule = null;
+            foreach (var spec in SpecRender.InOrder(feature))
             {
+                if (spec.Rule is { } claimed && claimed != rule)
+                {
+                    renderer.RenderRule(claimed);
+                    rule = claimed;
+                }
+
                 renderer.Render(spec);
 
                 // A failing Acceptance spec's counts are on its own verdict line; adding its wrongs

@@ -187,6 +187,20 @@ specification stated (a `decimal?` rate of `null`, a `NULL` cell in an examples 
 there rather than reporting on a line underneath (bobcat#826). A `{name}` that survives in a rendered
 step is therefore always a placeholder nothing filled, never a null.
 
+**Text of several lines goes under the step (bobcat#1007).** A raw string argument is Bobcat's version of
+Gherkin's doc string. Name it in the template and the run, the preview and the Markdown pages print it as a
+block below the sentence, the way a table is:
+
+```
+✓ Given the following shopping list:
+      milk
+      bread
+      coffee
+```
+
+At the end of a template the placeholder leaves nothing behind. Anywhere else an ellipsis stands for it: `"{body}" is
+posted` reads `"…" is posted`. A block longer than 100 lines is cut, and says how many lines are missing.
+
 **A placeholder that names no parameter is a warning** -- BOBCAT027, once per helper -- so a
 template typo can't render as `{thread}` forever with nothing reported.
 
@@ -1022,6 +1036,10 @@ the examples are its specifications, and a specification says which rule it is a
   `Rule` platform trait, and [`bobcat run --rule`](bobcat-tool.md#selecting-by-coordinates). The descriptor members
   are JasperFx 3.19's; on an older JasperFx the generator leaves them out and the claim rides the body alone.
 
+- **A run is grouped by it** (bobcat#1008), as `bobcat preview` is: the console, the HTML results page and the
+  living documentation pages print each rule above the specifications that claim it, after those that claim none. The
+  results file carries it as `rule`.
+
 Questions, Example Mapping's red cards, live on the model only (`.Question("…")`): a question is a conversation, not
 a test, so no specification claims one.
 
@@ -1203,6 +1221,14 @@ Discounts/the tier discount comes off (amount: 100, tier: Standard, expected: 10
 - **Not `TableRunner`.** That judges many rows inside **one** spec, with one verdict. Reach for
   `[BobcatExamples]` when each row is an example someone may want to run, track or see fail on its
   own; reach for a table step when the rows are one claim.
+- **A table can have a name** (bobcat#1010), for a theory with several. It says what its rows show:
+
+  <<< ../src/Bobcat.Xunit.Samples/Specs/DiscountSpecs.cs#named-examples{cs}
+
+  `bobcat preview` prints the name above the rows, a run prints it with each one, and each row's test carries it as
+  the trait `Examples` (`dotnet test --filter-trait "Examples=Large orders"`). It isn't part of a row's identity, so
+  naming a table moves no history. Don't use xUnit's `Label` for this: it names every row of the table the same,
+  which is [BOBCAT036](diagnostics.md#bobcat036) once there are two.
 - `[AttributeUsage(AllowMultiple = true)]`, so a theory can carry several tables, and mix them with
   `[InlineData]` and `[BobcatExample]`. xUnit-only, like `[BobcatTheory]`.
 
@@ -1228,6 +1254,26 @@ It is not xUnit's `DisplayName`, which renames the test in a runner's output and
 Bobcat doesn't read that. And like `Pending`, it is on `[BobcatSpec]` and `[BobcatTheory]`, so it is
 xUnit-only.
 On the other runners the fix for a collision is a distinct method name.
+
+### Saying what a specification is for (bobcat#1009) {#description}
+
+The `<summary>` of a `[BobcatFeature]` class or of a specification's method is its description, the way free text
+under `Feature:` or `Scenario:` is in Gherkin. There's nothing to turn on:
+
+```csharp
+/// <summary>
+/// Related questions are suggested while a new one is typed, to avoid posting a duplicate.
+/// </summary>
+[BobcatFeature("Question suggestions")]
+public class SuggestionSpecs
+```
+
+- **Where it shows:** `bobcat preview` (the terminal, `--html`, `--docs` and `--json`), the Specifications tab of
+  `bobcat ui`, the results file (`description` and `featureDescription`), the HTML results page and the living
+  documentation pages. The console output of a run leaves it out.
+- **It is one paragraph of plain text.** `<see cref="Orders.Place"/>` reads as `Place`, and `<c>` and other tags as
+  their text. `<remarks>` stays in the source, so a note for maintainers belongs there.
+- It doesn't affect the specification's identity. A comment that isn't well-formed XML is left out.
 
 ### Stub-first: `Pending = true` (issue #404)
 

@@ -178,7 +178,10 @@ internal static class ResultsDocs
             var ordered = group.OrderBy(x => x.Value[0].Spec.Title, StringComparer.Ordinal).ThenBy(x => x.Key, StringComparer.Ordinal).ToList();
             var slugs = Slugs(ordered.Select(x => x.Value[0].Spec.Title).ToList());
 
-            var specs = ordered.Select((entry, j) => new DocsSpecification(entry.Key, slugs[j], entry.Value)).ToList();
+            // Named in title order, so claiming a rule never renames a page; listed rule by rule (bobcat#1008)
+            var specs = ordered.Select((entry, j) => new DocsSpecification(entry.Key, slugs[j], entry.Value))
+                .OrderBy(x => x.Attempts[^1].Spec.Rule ?? "", StringComparer.Ordinal)
+                .ToList();
             features.Add(new DocsFeature(group.Key.Length == 0 ? NoFeatureTitle : group.Key, featureSlugs[i], specs));
         }
 
@@ -250,9 +253,25 @@ internal static class ResultsDocs
             ""
         };
 
+        var description = feature.Specifications.Select(x => x.Attempts[^1].Spec.FeatureDescription).FirstOrDefault(x => x is { Length: > 0 });
+        if (description is not null)
+        {
+            lines.Add(MarkdownSpecText.Escape(description));
+            lines.Add("");
+        }
+
+        string? rule = null;
         foreach (var spec in feature.Specifications)
         {
             var latest = spec.Attempts[^1].Spec;
+            if (latest.Rule is { } claimed && claimed != rule)
+            {
+                if (lines[^1].Length > 0) lines.Add("");
+                lines.Add($"**Rule:** {MarkdownSpecText.Escape(claimed)}");
+                lines.Add("");
+                rule = claimed;
+            }
+
             var parts = new List<string> { MarkdownSpecText.VerdictSentence(latest) };
             if (latest.DurationMs > 0) parts.Add(MarkdownSpecText.Duration(latest.DurationMs));
             if (spec.Attempts.Count > 1) parts.Add($"{spec.Attempts.Count} attempts");

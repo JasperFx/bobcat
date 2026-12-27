@@ -56,6 +56,30 @@ public class SpecReviewTreeTests
             """.ReplaceLineEndings("\n"));
 
     [Fact]
+    public void long_text_descriptions_and_named_examples_keep_their_place_in_the_tree()
+    {
+        SpecReviewStep[] letter = [step("Given", "a letter\nDear Ada,\nHello")];
+        var described = spec("sending", [.. letter, step("When", "it is sent")]);
+        described.Description = "Costs a stamp";
+        described.Examples = ["(to: Ada)"];
+        described.ExampleTables = ["By post"];
+
+        render(tree: true, described, spec("burning", [.. letter, step("When", "it is burnt")])).ShouldBe("""
+            Feature: Orders
+              Given a letter
+                    Dear Ada,
+                    Hello
+              ├── ○ sending
+              │       Costs a stamp
+              │       examples: By post
+              │         example (to: Ada)
+              │       When  it is sent
+              └── ○ burning
+                      When  it is burnt
+            """.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
     public void without_the_flag_every_specification_states_its_own_given()
         => render(tree: false, orders).ShouldBe("""
             Feature: Orders

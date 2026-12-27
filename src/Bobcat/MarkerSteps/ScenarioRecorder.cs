@@ -363,6 +363,19 @@ public static class ScenarioRecorder
         public string StepsUid => InheritedFrom ?? SpecUid;
 
         /// <summary>
+        /// The Example Mapping rule the specification claims (<c>Rule = "…"</c>), or null. The generated binding is
+        /// the only source, so the run, the manifest and the platform's trait cannot disagree (bobcat#1008).
+        /// </summary>
+        public string? Rule
+            => DeclaredSteps.BindingFor(SpecUid)?.Rule ?? (InheritedFrom is { } from ? DeclaredSteps.BindingFor(from)?.Rule : null);
+
+        /// <summary>
+        /// The name of the examples table this row came from (<c>[BobcatExamples("Double digits", …)]</c>), or null
+        /// (bobcat#1010). Not part of <see cref="Uid"/>, so naming a table moves no history. Set by the adapter.
+        /// </summary>
+        public string? Examples { get; set; }
+
+        /// <summary>
         /// The feature title of the shared base class whose test body this is (bobcat#988), when the test
         /// class inherits the test, else null. A reader seeing "Marten, inline" also learns which shared
         /// group of specifications this one belongs to.
@@ -1287,7 +1300,7 @@ public static class ScenarioRecorder
         public long? DurationMs => EndedAtMs - StartedAtMs;
 
         public override string ToString()
-            => (Keyword.Length > 0 ? Keyword + " " : "") + Text;
+            => (Keyword.Length > 0 ? Keyword + " " : "") + StepText.Sentence(Text);
     }
 
     /// <summary>

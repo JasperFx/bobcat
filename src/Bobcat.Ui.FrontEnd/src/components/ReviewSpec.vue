@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import ReviewStep from '@/components/ReviewStep.vue'
-import { sourceLinkOf, specAnchor, type ReviewedSpec } from '@/lib/specReview'
+import { examplesByTable, sourceLinkOf, specAnchor, type ReviewedSpec } from '@/lib/specReview'
 
 /**
  * bobcat#967: one specification as a reviewer reads it, from the build. Its title, whether it is pending, where
@@ -26,9 +26,14 @@ const lastRunAt = computed(() => (props.item.lastRun ? new Date(props.item.lastR
       <span v-else-if="spec.file" class="bm-source">{{ spec.file }}:{{ spec.line }}</span>
     </header>
 
-    <ul v-if="spec.examples.length" class="bm-examples" data-testid="review-examples">
-      <li v-for="example in spec.examples" :key="example"><code>{{ example }}</code></li>
-    </ul>
+    <p v-if="spec.description" class="bm-quiet" data-testid="review-description">{{ spec.description }}</p>
+
+    <template v-for="(group, i) in examplesByTable(spec)" :key="i">
+      <p v-if="group.table" class="bm-quiet" data-testid="review-examples-name">Examples: {{ group.table }}</p>
+      <ul class="bm-examples" data-testid="review-examples">
+        <li v-for="example in group.examples" :key="example"><code>{{ example }}</code></li>
+      </ul>
+    </template>
 
     <ol class="bm-review-steps">
       <ReviewStep v-for="(step, i) in spec.steps" :key="i" :step="step" />

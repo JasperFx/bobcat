@@ -38,11 +38,15 @@ internal static class SpecRowConstants
 {
     internal sealed class Row
     {
-        public Row(string part, Location? where)
+        public Row(string part, Location? where, string? table = null)
         {
             Part = part;
             Where = where;
+            Table = table;
         }
+
+        /// <summary>The name of the <c>[BobcatExamples]</c> table the row is in, or null (bobcat#1010).</summary>
+        public string? Table { get; }
 
         /// <summary><c>(amount: 100, tier: Gold)</c> or <c>[label]</c>.</summary>
         public string Part { get; }
@@ -77,20 +81,26 @@ internal static class SpecRowConstants
             if (InlineExamples.IsAttribute(attribute))
             {
                 var at = attribute.ApplicationSyntaxReference?.GetSyntax(ct).GetLocation();
+                var name = InlineExamples.NameOf(attribute);
+
+                // xUnit gives the attribute's Label to every row of the table, so with two rows it is one identity
+                // twice, which BOBCAT036 reports (bobcat#1010)
+                var shared = attribute.NamedArguments.FirstOrDefault(x => x.Key == "Label").Value.Value as string;
                 foreach (var example in InlineExamples.Read(attribute, symbol).RowParts)
                 {
-                    if (example != null) rows.Add(new Row(example, at));
+                    if (shared is { } text && text.Trim().Length > 0) rows.Add(new Row(MarkerSpecNaming.RowLabel(text), at, name));
+                    else if (example != null) rows.Add(new Row(example, at, name));
                 }
 
                 continue;
             }
 
-            if (attribute.AttributeClass?.Name is not { } name || !rowAttributes.Contains(name)) continue;
+            if (attribute.AttributeClass?.Name is not { } kind || !rowAttributes.Contains(kind)) continue;
             if (attribute.AttributeConstructor is null) continue;
 
             var where = attribute.ApplicationSyntaxReference?.GetSyntax(ct).GetLocation();
 
-            if (rowOf(attribute, name, parameters, names) is { } part) rows.Add(new Row(part, where));
+            if (rowOf(attribute, kind, parameters, names) is { } part) rows.Add(new Row(part, where));
         }
 
         return rows;

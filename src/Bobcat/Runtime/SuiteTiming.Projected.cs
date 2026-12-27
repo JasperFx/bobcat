@@ -57,7 +57,7 @@ public sealed partial class SuiteTiming
             // of its own, and "what did this sentence cost across the suite" is asked of both.
             foreach (var step in sample.Steps.Where(x => x.EndedAtMs is not null))
             {
-                accumulate(stepCosts, NormalizeStepText(step.Text), step.DurationMs);
+                accumulate(stepCosts, NormalizeStepText(StepText.Sentence(step.Text)), step.DurationMs);
             }
 
             if (sample.WallClockMs is not { } wallClockMs)

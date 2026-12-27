@@ -235,7 +235,8 @@ resident runner, the flake/duration ledger and the Event Model would treat them 
 **When:** two projected tests in one compilation resolve to the same `{Feature}/{Scenario}` identity:
 same-named methods in two classes bound to one feature, two method names that read as the same sentence
 (`order_is_placed` and `order__is_placed`), or two data rows of one method that format alike or share a
-label (`1` and `01`). Reported at each claimant, naming the others. Compared exactly, case included.
+label (`1` and `01`). A `Label` on a `[BobcatExamples]` table goes to every row of it, so a table of two rows with one
+is reported too: [name the table](marker-steps.md#bobcatexamples) instead. Reported at each claimant, naming the others. Compared exactly, case included.
 
 **Why:** everything keyed on identity would see one spec: running by identity, the resident runner, the
 ledger, and the Event Model's spec list.

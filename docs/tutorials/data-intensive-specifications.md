@@ -356,7 +356,8 @@ a table** -- in a row `TableRunner` builds or runs, and in a set verification's 
 *word* -- a table entitled to keep its dates as text says `TODAY` and means it -- and against a number
 it is refused as a number, which is the better message.
 
-The grid shows the resolved value with the token as its note:
+The grid shows the resolved value with the token as its note, for a `DateTimeOffset` as for a `DateTime` or a
+`DateOnly`:
 
 ```
 │ 1 │ 10     │ 2026-10-18 (TODAY-2) │ Socks      │   OK    │

@@ -543,10 +543,12 @@ internal static partial class ReviewSteps
             Grammar = method.ContainingType.Name + "." + method.Name
         };
 
-        // A constant table goes under the step as it was written
+        // A constant table goes under the step as it was written. The string reaches a StepTable parameter through
+        // its implicit conversion, which is never a constant itself; the string it converts is (bobcat#1006)
         foreach (var argument in operation.Arguments)
         {
-            if (argument.Parameter?.Type.Name == "StepTable" && argument.Value.ConstantValue is { HasValue: true, Value: string table })
+            var given = argument.Value is IConversionOperation conversion ? conversion.Operand : argument.Value;
+            if (argument.Parameter?.Type.Name == "StepTable" && given.ConstantValue is { HasValue: true, Value: string table })
                 step.Table = table;
         }
 
@@ -560,11 +562,12 @@ internal static partial class ReviewSteps
         {
             step.Values.Clear();
             var sb = new StringBuilder();
-            fillParts(parts, sb);
-            return sb.ToString();
+            var blocks = new List<string>();
+            fillParts(parts, sb, blocks);
+            return StepTemplateSyntax.WithBlocks(sb.ToString(), blocks);
         }
 
-        void fillParts(List<StepTemplateSyntax.Part> items, StringBuilder sb)
+        void fillParts(List<StepTemplateSyntax.Part> items, StringBuilder sb, List<string> blocks)
         {
             foreach (var part in items)
             {
@@ -575,19 +578,19 @@ internal static partial class ReviewSteps
                         break;
 
                     case StepTemplateSyntax.Clause clause:
-                        if (typeArguments.ContainsKey(clause.Name)) fillParts(clause.Then, sb);
-                        else if (arguments.TryGetValue(clause.Name, out var named)) fillParts(isPresent(named.Value) ? clause.Then : clause.Otherwise, sb);
+                        if (typeArguments.ContainsKey(clause.Name)) fillParts(clause.Then, sb, blocks);
+                        else if (arguments.TryGetValue(clause.Name, out var named)) fillParts(isPresent(named.Value) ? clause.Then : clause.Otherwise, sb, blocks);
                         else sb.Append(clause.Source);
                         break;
 
                     case StepTemplateSyntax.Placeholder placeholder:
-                        fillPlaceholder(placeholder, sb);
+                        fillPlaceholder(placeholder, sb, blocks);
                         break;
                 }
             }
         }
 
-        void fillPlaceholder(StepTemplateSyntax.Placeholder placeholder, StringBuilder sb)
+        void fillPlaceholder(StepTemplateSyntax.Placeholder placeholder, StringBuilder sb, List<string> blocks)
         {
             var name = placeholder.Name;
             string? rendered = null;
@@ -614,6 +617,18 @@ internal static partial class ReviewSteps
             {
                 sb.Append(placeholder.Source);
                 return;
+            }
+
+            // bobcat#1007: text of several lines goes under the sentence, as it does at run time
+            if (argument?.Value is Lit { IsString: true })
+            {
+                rendered = StepTemplateSyntax.TrimLines(rendered);
+                if (StepTemplateSyntax.IsBlock(rendered))
+                {
+                    sb.Append(StepTemplateSyntax.BlockMark);
+                    blocks.Add(rendered);
+                    return;
+                }
             }
 
             if (placeholder.Format == "a") sb.Append(StepTemplateSyntax.ArticleFor(rendered)).Append(' ');

@@ -12,6 +12,25 @@ public class SpecRender
     public string Title { get; init; } = "";
     public string? FeatureTitle { get; init; }
 
+    /// <summary>The Example Mapping rule the specification claims, or null (bobcat#1008).</summary>
+    public string? Rule { get; init; }
+
+    /// <summary>The name of the examples table a theory's row came from, or null (bobcat#1010).</summary>
+    public string? Examples { get; init; }
+
+    /// <summary>What the specification says about itself, from its doc comment, or null (bobcat#1009).</summary>
+    public string? Description { get; init; }
+
+    /// <summary>What its feature says about itself, from the class's doc comment, or null (bobcat#1009).</summary>
+    public string? FeatureDescription { get; init; }
+
+    /// <summary>
+    /// A feature's specifications as every report lists them: those that claim no rule first, then rule by rule,
+    /// and by title within one. The order <c>bobcat preview</c> groups in.
+    /// </summary>
+    public static IOrderedEnumerable<SpecRender> InOrder(IEnumerable<SpecRender> specs)
+        => specs.OrderBy(x => x.Rule ?? "", StringComparer.Ordinal).ThenBy(x => x.Title, StringComparer.Ordinal);
+
     /// <summary>
     /// The shared base class this specification was written on, by its feature title, when the test class
     /// inherits it (bobcat#988); else null. <see cref="FeatureTitle"/> is still the test class's own.
@@ -166,6 +185,11 @@ public class SpecRender
         {
             Title = recording.Scenario,
             FeatureTitle = recording.Feature,
+            Rule = recording.Rule,
+            Examples = recording.Examples,
+            Description = DeclaredSteps.DescriptionOf(recording.SpecUid)
+                          ?? (recording.InheritedFrom is { } from ? DeclaredSteps.DescriptionOf(from) : null),
+            FeatureDescription = DeclaredSteps.FeatureDescriptionOf(recording.Feature),
             SharedGroup = recording.SharedGroup,
             Succeeded = succeeded,
             Lifecycle = recording.Lifecycle,

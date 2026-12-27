@@ -61,6 +61,8 @@ public static class SpecReviewText
             console.WriteLine();
             console.MarkupLine($"[bold]Feature: {Markup.Escape(feature.Key)}[/]" + (about.Count > 0 ? $" [dim]({Markup.Escape(string.Join(" · ", about))})[/]" : ""));
 
+            if (first.FeatureDescription is { } featureDescription) console.MarkupLine($"  [dim]{Markup.Escape(featureDescription)}[/]");
+
             string? rule = null;
             foreach (var group in feature.GroupBy(x => x.Rule ?? ""))
             {
@@ -134,7 +136,13 @@ public static class SpecReviewText
             : $"{indent}[blue]○[/] {Markup.Escape(spec.Scenario)}{where}");
 
         indent += "    ";
-        foreach (var example in spec.Examples) yield return new Markup($"{indent}[dim]example {Markup.Escape(example)}[/]");
+        if (spec.Description is { } description) yield return new Markup($"{indent}[dim]{Markup.Escape(description)}[/]");
+        foreach (var (table, examples) in spec.ExamplesByTable())
+        {
+            if (table is not null) yield return new Markup($"{indent}[dim]examples: {Markup.Escape(table)}[/]");
+            foreach (var example in examples) yield return new Markup($"{indent}[dim]{(table is null ? "" : "  ")}example {Markup.Escape(example)}[/]");
+        }
+
         foreach (var part in steps.SelectMany(x => partsOf(x, indent))) yield return part;
 
         if (spec.Steps.All(x => x.Unreadable.Count == 0) || snapshots is null || !snapshots.TryGetValue(spec.Id, out var snapshot)) yield break;
@@ -150,8 +158,10 @@ public static class SpecReviewText
         var pad = indent + new string(' ', 2 * step.Depth);
         var keyword = step.Keyword.Length > 0 ? step.Keyword : step.Kind;
         var label = keyword.Length > 0 ? $"[dim]{Markup.Escape(keyword.PadRight(5))}[/] " : "";
-        var text = dim ? $"[dim]{Markup.Escape(step.Text)}[/]" : markupOf(step);
-        yield return new Markup(step.Origin == "marker" ? $"{pad}{label}[italic]{Markup.Escape(step.Text)}[/]" : pad + label + text);
+        var sentence = StepText.Sentence(step.Text);
+        var text = dim ? $"[dim]{Markup.Escape(sentence)}[/]" : markupOf(step);
+        yield return new Markup(step.Origin == "marker" ? $"{pad}{label}[italic]{Markup.Escape(sentence)}[/]" : pad + label + text);
+        foreach (var line in StepText.Block(step.Text)) yield return new Markup($"{pad}      [dim]{Markup.Escape(line)}[/]");
 
         if (step.Grid is { } grid)
         {
@@ -172,7 +182,7 @@ public static class SpecReviewText
     // Values in cyan, an expression the generator could not follow in yellow
     private static string markupOf(SpecReviewStep step)
     {
-        var text = step.Text;
+        var text = StepText.Sentence(step.Text);
         var spans = step.Values
             .Where(x => x.Length == 2 && x[0] >= 0 && x[0] + x[1] <= text.Length)
             .OrderBy(x => x[0])
@@ -215,6 +225,8 @@ public static class SpecReviewText
                     .Where(x => x is not null).ToList();
                 if (about.Count > 0) sb.AppendLine("_" + escape(string.Join(" · ", about)) + "_").AppendLine();
 
+                if (first.FeatureDescription is { } featureDescription) sb.AppendLine(escape(featureDescription)).AppendLine();
+
                 string? rule = null;
                 foreach (var spec in feature)
                 {
@@ -229,10 +241,12 @@ public static class SpecReviewText
                     sb.AppendLine().AppendLine();
                     if (spec.File.Length > 0) sb.AppendLine($"<small>`{spec.File}:{spec.Line}`</small>").AppendLine();
 
-                    if (spec.Examples.Count > 0)
+                    if (spec.Description is { } description) sb.AppendLine(escape(description)).AppendLine();
+
+                    foreach (var (table, examples) in spec.ExamplesByTable())
                     {
-                        sb.AppendLine("Examples:").AppendLine();
-                        foreach (var example in spec.Examples) sb.AppendLine($"- `{example}`");
+                        sb.AppendLine(table is null ? "Examples:" : $"Examples: {escape(table)}").AppendLine();
+                        foreach (var example in examples) sb.AppendLine($"- `{example}`");
                         sb.AppendLine();
                     }
 
@@ -259,8 +273,10 @@ public static class SpecReviewText
         {
             var indent = new string(' ', 2 * step.Depth);
             var keyword = step.Keyword.Length > 0 ? step.Keyword : step.Kind;
-            var text = step.Origin == "marker" ? "_" + escape(step.Text) + "_" : escape(step.Text);
+            var sentence = StepText.Sentence(step.Text);
+            var text = step.Origin == "marker" ? "_" + escape(sentence) + "_" : escape(sentence);
             sb.AppendLine($"{indent}- {(keyword.Length > 0 ? "**" + keyword + "** " : "")}{text}");
+            fenced(sb, StepText.Block(step.Text), indent + "  ");
 
             if (step.Grid is { } grid)
             {
@@ -280,6 +296,18 @@ public static class SpecReviewText
         }
 
         sb.AppendLine();
+    }
+
+    // Text of several lines the step was given (bobcat#1007). The fence is longer than any run of backticks in it
+    private static void fenced(StringBuilder sb, IReadOnlyList<string> lines, string indent)
+    {
+        if (lines.Count == 0) return;
+
+        var longest = lines.SelectMany(x => System.Text.RegularExpressions.Regex.Matches(x, "`+").Select(m => m.Length)).DefaultIfEmpty(0).Max();
+        var fence = new string('`', Math.Max(3, longest + 1));
+        sb.AppendLine().AppendLine(indent + fence);
+        foreach (var line in lines) sb.AppendLine(indent + line);
+        sb.AppendLine(indent + fence).AppendLine();
     }
 
     // bobcat#979: a long values cell reads one member per line
