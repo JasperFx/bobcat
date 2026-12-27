@@ -131,6 +131,19 @@ public sealed class SpecReviewStep
 
     /// <summary>Source expressions the generator could not follow; each is in <see cref="Text"/> as written.</summary>
     public List<string> Unreadable { get; set; } = new();
+
+    /// <summary>
+    /// The arguments the step was called with that <see cref="Text"/> never states (bobcat#987). Null when there
+    /// are none, or when the build's generator is from before it.
+    /// </summary>
+    public List<SpecReviewArgument>? Unstated { get; set; }
+}
+
+/// <summary>An argument a step's text leaves out. No <see cref="Value"/> means the generator could not follow it.</summary>
+public sealed class SpecReviewArgument
+{
+    public string Name { get; set; } = "";
+    public string? Value { get; set; }
 }
 
 public sealed class SpecReviewGrid
@@ -214,6 +227,8 @@ public static class SpecReviews
     }
 
     public static string ToJson(SpecReviewDocument document) => JsonSerializer.Serialize(document, JsonOptions);
+
+    internal static string ToJson(SpecReviewGrid grid) => JsonSerializer.Serialize(grid, JsonOptions);
 
     private static bool isAssemblyMetadata(MetadataReader reader, CustomAttribute attribute)
     {

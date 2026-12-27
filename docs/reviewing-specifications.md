@@ -8,6 +8,7 @@ writes them into the built assembly. Reading them back needs the build and nothi
 ```bash
 bobcat preview                       # the spec project found from the current directory
 bobcat preview src/ShoppingCart.Specs --rule "A cart holds at most 3 items"
+bobcat preview --tree                # specifications sharing a Given, as branches under it
 bobcat preview --html specs.html     # also write them as one self-contained page
 bobcat preview --docs docs/specs     # also write them as Markdown
 bobcat preview --json                # the review document on standard output, for an agent
@@ -190,6 +191,35 @@ snapshot that can't be written is skipped, and the run is never failed for it. `
 They need the package's build props (the project directory), which a `PackageReference` to `Bobcat.Generators`
 brings.
 
+## Specifications that share a Given {#tree}
+
+Several specifications often start from the same place and differ in what happens next. `bobcat preview --tree`
+shows that starting point once, with each specification as a branch:
+
+```
+$ bobcat preview --tree
+Feature: A paid order
+  Given an order with 2 lines
+  And   the order is paid
+  ├── ○ cancelling it refunds the customer Specs/PaidOrderSpecs.cs:18
+  │       When  the customer cancels
+  │       Then  the order is refunded
+  └── ○ shipping one line ships part of it Specs/PaidOrderSpecs.cs:26
+          When  1 line ships
+          Then  the order is partially shipped
+```
+
+There is nothing to write differently. The tree is read from ordinary specifications: Bobcat compares the Given
+steps each one opens with, within a feature and a rule. Specifications that share a further Given branch again
+below it. Each branch is still a test of its own, with its own identity, and runs the whole Given itself.
+
+Two Givens are the same when their words, values and tables are. If a step's sentence leaves out an argument
+("the cart has these events"), that argument is compared too. A Given with an expression the generator couldn't read
+is never shared, because the same expression may be a different value in another test. If you expected a branch and
+don't see one, look for a value that differs or is shown in yellow.
+
+`--tree` changes the terminal output only. `--html`, `--docs` and `--json` still give every specification in full.
+
 ## In the Bobcat UI, and as one page
 
 The [Specifications tab](bobcat-ui.md#the-specifications-tab) of `bobcat ui` shows the same review, grouped by chapter,
@@ -225,7 +255,8 @@ reads it from one that is loaded:
 
 `id` is the specification's [identity](spec-identities.md), the same string every run, results file and Event Model
 slice joins on. `origin` says how a step was read: `template`, `step`, `inferred`, `marker`, or `unreadable` for a
-call that could not be bound.
+call that could not be bound. A step whose text leaves out an argument it was called with has an `unstated` list, each
+entry with the argument's `name` and, when it could be read, its `value`.
 
 ## What a review is not
 

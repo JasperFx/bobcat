@@ -65,6 +65,12 @@ internal static partial class ReviewSteps
         /// <summary>The source expressions this step could not follow, each left verbatim in the text.</summary>
         public readonly List<string> Unreadable = new();
 
+        /// <summary>
+        /// The arguments the call passes that its text never states (bobcat#987), as name and value: two steps can
+        /// read alike and arrange different things. A null value is one the generator could not follow.
+        /// </summary>
+        public readonly List<(string Name, string? Value)> Unstated = new();
+
         /// <summary><c>template</c>, <c>step</c>, <c>inferred</c>, <c>marker</c> or <c>unreadable</c>.</summary>
         public string Origin = "";
 
@@ -548,6 +554,7 @@ internal static partial class ReviewSteps
 
         var gridName = gridArgument(arguments.Values);
         var parts = StepTemplateSyntax.Parse(template);
+        var stated = new HashSet<string>(StringComparer.Ordinal);
 
         // bobcat#971: the template's parts as the run time's StepText renders them, an agreement, a count and an
         // optional clause included
@@ -595,10 +602,12 @@ internal static partial class ReviewSteps
                 {
                     var words = countWords(placeholder, argument.Value, step.Unreadable);
                     if (placeholder.Format != "plural") step.Values.Add((sb.Length, words.Length));
+                    if (placeholder.Format != "plural" && argument.Value is Lit) stated.Add(name);
                     sb.Append(words);
                     return;
                 }
 
+                stated.Add(name);
                 rendered = argument.IsParams || argument.Name == gridName
                     ? renderItems(argument.Value, argument.Name == gridName, step.Unreadable)
                     : render(argument.Value, quoted: false, step.Unreadable);
@@ -629,9 +638,27 @@ internal static partial class ReviewSteps
 
         step.Text = fill();
         addGrid(step, arguments.Values, gridName);
+        addUnstated(step, operation, arguments, stated);
 
         dedupe(step.Unreadable);
         return step;
+    }
+
+    private static void addUnstated(Step step, IInvocationOperation operation, IReadOnlyDictionary<string, Argument> arguments, HashSet<string> stated)
+    {
+        foreach (var parameter in operation.TargetMethod.Parameters)
+        {
+            if (stated.Contains(parameter.Name) || !arguments.TryGetValue(parameter.Name, out var argument) || argument.IsDefault) continue;
+
+            // Shown under the step already, or no part of what it says
+            if (parameter.Type.Name == "CancellationToken" || (parameter.Type.Name == "StepTable" && step.Table is not null)) continue;
+
+            var unreadable = new List<string>();
+            var value = argument.IsParams
+                ? renderItems(argument.Value, false, unreadable)
+                : render(argument.Value, quoted: true, unreadable);
+            step.Unstated.Add((parameter.Name, unreadable.Count > 0 ? null : value));
+        }
     }
 
     /// <summary>A vocabulary call with no declared text: its name's words, the types it names, and its arguments.</summary>

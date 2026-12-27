@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 
 namespace Bobcat.Review;
 
@@ -43,6 +44,13 @@ public static class SpecReviewText
     // ---- terminal ------------------------------------------------------------------------------
 
     public static void Render(IAnsiConsole console, SpecReviewDocument document, IReadOnlyDictionary<string, SpecSnapshot>? snapshots = null)
+        => Render(console, document, snapshots, tree: false);
+
+    /// <summary>
+    /// The same; with <paramref name="tree"/>, specifications that start from the same Given are drawn as
+    /// branches under it (bobcat#987).
+    /// </summary>
+    public static void Render(IAnsiConsole console, SpecReviewDocument document, IReadOnlyDictionary<string, SpecSnapshot>? snapshots, bool tree)
     {
         foreach (var feature in ByFeature(document))
         {
@@ -56,34 +64,23 @@ public static class SpecReviewText
             if (first.FeatureDescription is { } featureDescription) console.MarkupLine($"  [dim]{Markup.Escape(featureDescription)}[/]");
 
             string? rule = null;
-            foreach (var spec in feature)
+            foreach (var group in feature.GroupBy(x => x.Rule ?? ""))
             {
-                if (spec.Rule is { } specRule && specRule != rule)
+                if (group.First().Rule is { } specRule && specRule != rule)
                 {
                     console.MarkupLine($"  [bold]Rule:[/] {Markup.Escape(specRule)}");
                     rule = specRule;
                 }
 
-                var where = spec.File.Length > 0 ? $" [dim]{Markup.Escape(spec.File)}:{spec.Line}[/]" : "";
-                console.MarkupLine(spec.Pending
-                    ? $"  [yellow]◌ {Markup.Escape(spec.Scenario)} (pending)[/]{where}"
-                    : $"  [blue]○[/] {Markup.Escape(spec.Scenario)}{where}");
-
-                if (spec.Description is { } description) console.MarkupLine($"      [dim]{Markup.Escape(description)}[/]");
-                foreach (var (table, examples) in spec.ExamplesByTable())
+                if (tree)
                 {
-                    if (table is not null) console.MarkupLine($"      [dim]examples: {Markup.Escape(table)}[/]");
-                    foreach (var example in examples) console.MarkupLine($"      [dim]{(table is null ? "" : "  ")}example {Markup.Escape(example)}[/]");
+                    foreach (var node in SpecReviewTree.Of(group)) renderTree(console, node, snapshots);
+                    continue;
                 }
-                foreach (var step in spec.Steps) renderStep(console, step, "      ");
 
-                if (spec.Steps.Any(x => x.Unreadable.Count > 0) && snapshots is not null && snapshots.TryGetValue(spec.Id, out var snapshot))
+                foreach (var spec in group)
                 {
-                    var current = snapshot.IsCurrentFor(spec);
-                    console.MarkupLine(current
-                        ? $"      [dim]as it last ran, {snapshot.At.ToLocalTime():yyyy-MM-dd HH:mm} — the source has not changed since[/]"
-                        : $"      [yellow]as it last ran, {snapshot.At.ToLocalTime():yyyy-MM-dd HH:mm} — stale: the source has changed since[/]");
-                    foreach (var step in snapshot.Steps) renderStep(console, step, "        ", dim: true);
+                    foreach (var part in partsOf(spec, spec.Steps, "  ", snapshots)) write(console, part);
                 }
             }
         }
@@ -91,15 +88,80 @@ public static class SpecReviewText
         console.WriteLine();
     }
 
-    private static void renderStep(IAnsiConsole console, SpecReviewStep step, string indent, bool dim = false)
+    private static void renderTree(IAnsiConsole console, SpecReviewTree node, IReadOnlyDictionary<string, SpecSnapshot>? snapshots)
+    {
+        if (node.Shared.Count == 0)
+        {
+            foreach (var spec in node.Spec is null ? node.Branches : [node])
+            {
+                foreach (var part in partsOf(spec.Spec!, spec.Steps, "  ", snapshots)) write(console, part);
+            }
+
+            return;
+        }
+
+        var drawn = new Tree(new Rows(node.Shared.SelectMany(x => partsOf(x, "")))).Style(new Style(decoration: Decoration.Dim));
+        addBranches(drawn, node.Branches, snapshots);
+        console.Write(new Padder(drawn).Padding(2, 0, 0, 0));
+    }
+
+    private static void addBranches(IHasTreeNodes parent, IEnumerable<SpecReviewTree> branches, IReadOnlyDictionary<string, SpecSnapshot>? snapshots)
+    {
+        foreach (var branch in branches)
+        {
+            if (branch.Spec is { } spec)
+            {
+                parent.AddNode(new Rows(partsOf(spec, branch.Steps, "", snapshots)));
+                continue;
+            }
+
+            addBranches(parent.AddNode(new Rows(branch.Shared.SelectMany(x => partsOf(x, "")))), branch.Branches, snapshots);
+        }
+    }
+
+    // A line of text takes the rest of its line; a grid already ends its own
+    private static void write(IAnsiConsole console, IRenderable part)
+    {
+        console.Write(part);
+        if (part is Markup) console.WriteLine();
+    }
+
+    /// <summary>A specification's title and <paramref name="steps"/>, and how it last ran where the source can't say.</summary>
+    private static IEnumerable<IRenderable> partsOf(SpecReviewSpec spec, IEnumerable<SpecReviewStep> steps, string indent,
+        IReadOnlyDictionary<string, SpecSnapshot>? snapshots)
+    {
+        var where = spec.File.Length > 0 ? $" [dim]{Markup.Escape(spec.File)}:{spec.Line}[/]" : "";
+        yield return new Markup(spec.Pending
+            ? $"{indent}[yellow]◌ {Markup.Escape(spec.Scenario)} (pending)[/]{where}"
+            : $"{indent}[blue]○[/] {Markup.Escape(spec.Scenario)}{where}");
+
+        indent += "    ";
+        if (spec.Description is { } description) yield return new Markup($"{indent}[dim]{Markup.Escape(description)}[/]");
+        foreach (var (table, examples) in spec.ExamplesByTable())
+        {
+            if (table is not null) yield return new Markup($"{indent}[dim]examples: {Markup.Escape(table)}[/]");
+            foreach (var example in examples) yield return new Markup($"{indent}[dim]{(table is null ? "" : "  ")}example {Markup.Escape(example)}[/]");
+        }
+
+        foreach (var part in steps.SelectMany(x => partsOf(x, indent))) yield return part;
+
+        if (spec.Steps.All(x => x.Unreadable.Count == 0) || snapshots is null || !snapshots.TryGetValue(spec.Id, out var snapshot)) yield break;
+
+        yield return new Markup(snapshot.IsCurrentFor(spec)
+            ? $"{indent}[dim]as it last ran, {snapshot.At.ToLocalTime():yyyy-MM-dd HH:mm} — the source has not changed since[/]"
+            : $"{indent}[yellow]as it last ran, {snapshot.At.ToLocalTime():yyyy-MM-dd HH:mm} — stale: the source has changed since[/]");
+        foreach (var part in snapshot.Steps.SelectMany(x => partsOf(x, indent + "  ", dim: true))) yield return part;
+    }
+
+    private static IEnumerable<IRenderable> partsOf(SpecReviewStep step, string indent, bool dim = false)
     {
         var pad = indent + new string(' ', 2 * step.Depth);
         var keyword = step.Keyword.Length > 0 ? step.Keyword : step.Kind;
         var label = keyword.Length > 0 ? $"[dim]{Markup.Escape(keyword.PadRight(5))}[/] " : "";
         var sentence = StepText.Sentence(step.Text);
         var text = dim ? $"[dim]{Markup.Escape(sentence)}[/]" : markupOf(step);
-        console.MarkupLine(step.Origin == "marker" ? $"{pad}{label}[italic]{Markup.Escape(sentence)}[/]" : pad + label + text);
-        foreach (var line in StepText.Block(step.Text)) console.MarkupLine($"{pad}      [dim]{Markup.Escape(line)}[/]");
+        yield return new Markup(step.Origin == "marker" ? $"{pad}{label}[italic]{Markup.Escape(sentence)}[/]" : pad + label + text);
+        foreach (var line in StepText.Block(step.Text)) yield return new Markup($"{pad}      [dim]{Markup.Escape(line)}[/]");
 
         if (step.Grid is { } grid)
         {
@@ -107,13 +169,13 @@ public static class SpecReviewText
             foreach (var column in grid.Columns) table.AddColumn(Markup.Escape(column));
             // bobcat#979: a long values cell reads one member per line
             foreach (var row in grid.Rows) table.AddRow(row.Select(x => Markup.Escape(ValueLines.Join(x, "\n"))).ToArray());
-            console.Write(new Padder(table).Padding(pad.Length + 6, 0, 0, 0));
+            yield return new Padder(table).Padding(pad.Length + 6, 0, 0, 0);
         }
 
         if (step.Table is { } constant)
         {
             foreach (var line in constant.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0))
-                console.MarkupLine($"{pad}      [dim]{Markup.Escape(line)}[/]");
+                yield return new Markup($"{pad}      [dim]{Markup.Escape(line)}[/]");
         }
     }
 

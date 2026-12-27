@@ -58,11 +58,11 @@ internal static class SpecReviewPreview
                && matches(input.RuleFlag, spec.Rule);
     }
 
-    public static int Render(SpecReviewDocument document, SpecInput input)
+    public static int Render(SpecReviewDocument document, SpecInput input, bool tree = false)
     {
         var snapshots = SpecSnapshots.Read(document.ProjectDirectory);
 
-        SpecReviewText.Render(AnsiConsole.Console, document, snapshots);
+        SpecReviewText.Render(AnsiConsole.Console, document, snapshots, tree);
         AnsiConsole.MarkupLine($"[bold]{Markup.Escape(SpecReviewTally.Of([document]).Describe())}[/]");
         AnsiConsole.MarkupLine("[dim]Read from the build; nothing was run. Values in [cyan]cyan[/]; an expression in [yellow]yellow[/] is shown as written.[/]");
 
