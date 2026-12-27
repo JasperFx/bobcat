@@ -146,10 +146,39 @@ public class SpecRunInput : SpecInput
     [FlagAlias("distribution", true)]
     public string? DistributionFlag { get; set; }
 
+    [Description("Supervised: fail when the suite discovers fewer tests, or skips more, than this committed JSON file says. Whole suite only")]
+    [FlagAlias("counts", true)]
+    public string? CountsFlag { get; set; }
+
+    [Description("With --counts: write this run's counts to the file instead of checking them")]
+    [FlagAlias("record-counts", true)]
+    public bool RecordCountsFlag { get; set; }
+
     /// <summary>The supervision the flags ask for; null for a plain run.</summary>
     internal Supervision? Supervision(out string? refusal)
-        => Specs.Supervision.From(RetriesFlag, WorkersFlag, StallFlag, StallActionFlag, OrderFlag, SeedFlag, ShardFlag,
-            LedgerFlag, DistributionFlag, out refusal);
+    {
+        var supervision = Specs.Supervision.From(RetriesFlag, WorkersFlag, StallFlag, StallActionFlag, OrderFlag, SeedFlag,
+            ShardFlag, LedgerFlag, DistributionFlag, out refusal);
+
+        if (refusal is not null || (CountsFlag is null && !RecordCountsFlag)) return supervision;
+
+        if (CountsFlag is not { Length: > 0 })
+        {
+            refusal = "--record-counts needs --counts <file>, the file to write.";
+            return null;
+        }
+
+        if (RecordCountsFlag && ShardFlag is not null)
+        {
+            refusal = "--record-counts can't record from one leg of a --shard run, which sees only its own skipped tests. "
+                      + "Record from a run of the whole suite.";
+            return null;
+        }
+
+        // Discovery and the skips both come from the supervisor, so --counts alone supervises the run too.
+        supervision ??= Specs.Supervision.From(retries: 0, workers: null, stall: null, stallAction: null, out refusal);
+        return supervision! with { Counts = Path.GetFullPath(CountsFlag), RecordCounts = RecordCountsFlag };
+    }
 }
 
 /// <summary>
@@ -211,6 +240,14 @@ public class SpecRunCommand : JasperFxAsyncCommand<SpecRunInput>
             return false;
         }
 
+        if (input.CountsFlag is not null
+            && (input.FailedFlag || input.FeatureFlag.Any() || input.ScenarioFlag.Any() || SpecSelectionFlow.CoordinatesOf(input).NarrowsAnything))
+        {
+            AnsiConsole.MarkupLine("[red]--counts is about the whole suite; it cannot be combined with --failed, --feature, --scenario, "
+                                   + "--slice, --chapter, --domain, --pattern, --rule or --trait.[/]");
+            return false;
+        }
+
         var project = await input.ProjectAsync();
 
         LastRun? last = null;
@@ -251,19 +288,43 @@ public class SpecRunCommand : JasperFxAsyncCommand<SpecRunInput>
 
             // A lazy run again (bobcat#577); which classes share a process will still depend on timing.
             input.DistributionFlag ??= recorded.Distribution;
+            input.CountsFlag ??= recorded.Counts;
+
+            if (input.CountsFlag is not null && recorded.Selection.Count > 0)
+            {
+                AnsiConsole.MarkupLine("[red]--counts is about the whole suite, and the run --repeat replays was of only part of it.[/]");
+                return false;
+            }
+
             input.RouteConsole();
 
             project = await input.ProjectAsync();
         }
 
         // Again, for the flags --repeat replayed; what it recorded was valid when it ran.
-        supervision = input.Supervision(out _);
+        supervision = input.Supervision(out refusal);
+        if (refusal is not null)
+        {
+            AnsiConsole.MarkupLine($"[red]{Markup.Escape(refusal)}[/]");
+            return false;
+        }
+
         if (supervision is not null && input.JsonFlag)
         {
             // A supervised run writes a results file per worker request, so there is no one file
             // to put on standard output; they all go to --results.
             AnsiConsole.MarkupLine("[red]--json prints one results file, and a supervised run (--retries, --workers, --stall, "
-                                   + "--stall-action, --order, --seed, --shard, --ledger) writes one per worker request. Use --results <dir> to keep them all.[/]");
+                                   + "--stall-action, --order, --seed, --shard, --ledger, --distribution, --counts) writes one per worker request. Use --results <dir> to keep them all.[/]");
+            return false;
+        }
+
+        // Before the build: a mistyped path must not cost a whole run to find out about, or read as a pass.
+        if (supervision?.Counts is { } counts
+            && CountCheck.Problem(counts, SupervisedHost.UnitOf(project), supervision.RecordCounts) is { } problem)
+        {
+            // Plain text, so a long path is not wrapped in the middle of the sentence
+            System.Console.WriteLine(problem);
+            if (!supervision.RecordCounts) System.Console.WriteLine($"To record it: bobcat run --counts {input.CountsFlag} --record-counts");
             return false;
         }
 
@@ -346,7 +407,8 @@ public class SpecRunCommand : JasperFxAsyncCommand<SpecRunInput>
                     Ledger = supervision?.Ledger,
                     Distribution = supervision is null || supervision.Distribution == Distribution.Eager
                         ? null
-                        : RunReport.Spell(supervision.Distribution)
+                        : RunReport.Spell(supervision.Distribution),
+                    Counts = supervision?.Counts
                 }
             }.Write(path);
         }

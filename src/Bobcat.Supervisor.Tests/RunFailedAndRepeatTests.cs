@@ -578,4 +578,67 @@ public class RunFailedAndRepeatTests : IDisposable
         refused.Error.ShouldContain("--results <dir>");
         File.Exists(lastRun).ShouldBeFalse();
     }
+
+    /// <summary>bobcat#992: the gate's count check for a <c>bobcat run</c> in CI, against a file kept in the repository.</summary>
+    [Fact]
+    public async Task counts_are_recorded_then_checked_and_a_drop_fails()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "bobcat-run-counts", Guid.NewGuid().ToString("N"));
+        var counts = Path.Combine(directory, "test-counts.json");
+        const string unit = "Bobcat.Supervisor.ProjectedWorker.net10.0";
+        try
+        {
+            // The worker is red on purpose, and its counts are good all the same
+            var record = await bobcat("--counts", counts, "--record-counts");
+            record.Output.ShouldContain($"Counts recorded: {unit} discovered ");
+            var recordedCounts = GateCounts.Read(counts).For(unit).ShouldNotBeNull();
+
+            var same = await bobcat("--counts", counts);
+            same.Output.ShouldContain($"Counts passed: {unit} discovered {recordedCounts.Discovered}, skipped {recordedCounts.Skipped}, as recorded.");
+
+            GateCounts.Empty().Record(unit, recordedCounts with { Discovered = recordedCounts.Discovered + 5 }).Save(counts);
+
+            // --repeat checks again, though what it replays is the run before
+            var dropped = await bobcat("--repeat");
+            dropped.ExitCode.ShouldNotBe(0);
+            dropped.Output.ShouldContain($"COUNTS FAILED: {unit} discovered {recordedCounts.Discovered + 5} → {recordedCounts.Discovered} (5 fewer)");
+
+            // One leg judges the whole suite, not its own share of it
+            var leg = await bobcat("--counts", counts, "--shard", "1/2");
+            leg.Output.ShouldContain($"COUNTS FAILED: {unit} discovered {recordedCounts.Discovered + 5} → {recordedCounts.Discovered} (5 fewer)");
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("--feature", "Basics", "--counts is about the whole suite")]
+    [InlineData("--trait", "Retry=2", "--counts is about the whole suite")]
+    [InlineData("--retries", "1", "There is no count record at")]
+    public async Task counts_are_refused_before_anything_runs(string flag, string value, string message)
+    {
+        var counts = Path.Combine(Path.GetTempPath(), "bobcat-run-counts", Guid.NewGuid().ToString("N"), "test-counts.json");
+
+        var refused = await bobcat("--counts", counts, flag, value);
+
+        refused.ExitCode.ShouldNotBe(0);
+        refused.Output.ShouldContain(message);
+        File.Exists(lastRun).ShouldBeFalse();
+        File.Exists(counts).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task recording_counts_needs_the_file_and_the_whole_suite()
+    {
+        var refused = await bobcat("--record-counts");
+
+        refused.ExitCode.ShouldNotBe(0);
+        refused.Output.ShouldContain("--record-counts needs --counts <file>");
+
+        var leg = await bobcat("--counts", "unused.json", "--record-counts", "--shard", "1/2");
+        leg.ExitCode.ShouldNotBe(0);
+        leg.Output.ShouldContain("--record-counts can't record from one leg");
+    }
 }

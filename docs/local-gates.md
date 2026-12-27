@@ -345,6 +345,8 @@ COUNTS FAILED: 1 unit(s) changed their test counts with no reason given: ...
 - **A reason is for one change.** Left in the declaration after the counts have settled, it is listed as
   unused (`? a reason is given for EventSourcingTests, but its counts did not move`), so you know to
   remove it.
+- For a CI job that isn't a gate, [`bobcat run --counts`](bobcat-tool.md#counts) makes the same comparison with a
+  file you commit.
 - `GateResults.Coverage`, `CountChanges`, `UnusedCountReasons` and `CountFailure` carry the same
   findings for a build that reports them its own way.
 
