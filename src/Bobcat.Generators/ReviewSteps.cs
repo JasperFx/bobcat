@@ -537,10 +537,12 @@ internal static partial class ReviewSteps
             Grammar = method.ContainingType.Name + "." + method.Name
         };
 
-        // A constant table goes under the step as it was written
+        // A constant table goes under the step as it was written. A string handed to a StepTable parameter is the
+        // implicit conversion, which has no constant value of its own: the string is its operand (bobcat#1006).
         foreach (var argument in operation.Arguments)
         {
-            if (argument.Parameter?.Type.Name == "StepTable" && argument.Value.ConstantValue is { HasValue: true, Value: string table })
+            var value = argument.Value is IConversionOperation conversion ? conversion.Operand : argument.Value;
+            if (argument.Parameter?.Type.Name == "StepTable" && value.ConstantValue is { HasValue: true, Value: string table })
                 step.Table = table;
         }
 

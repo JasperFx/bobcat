@@ -120,6 +120,13 @@ public class SpecReviewRenderingTests
                     ThenHandled(3);
                 }
 
+                // bobcat#1006: a string handed to a StepTable parameter goes through the implicit conversion
+                [BobcatSpec]
+                public void a_constant_table_is_drawn_under_its_step() => TheGroceries("| name | price |\n| milk | 9     |");
+
+                [Given("the following groceries")]
+                internal void TheGroceries(StepTable groceries) { }
+
                 // A [StepText] in the spec project's own source is checked for BOBCAT047 with the forms it may use
                 [StepText("{items:count} {items:plural(item,items)} with {note?:a note of {note}|no note}")]
                 public void ThenItems(object[] items, string? note = null) { }
@@ -196,6 +203,19 @@ public class SpecReviewRenderingTests
               And (Then) the handler ran once
               And (Then) the handler ran 3 times
             """);
+    }
+
+    [Fact]
+    public void a_constant_table_handed_to_a_step_table_is_drawn_under_its_step()
+    {
+        var review = SpecReviewTests.Read(run().GeneratedSource("BobcatSpecReview"));
+        var spec = review.GetProperty("specs").EnumerateArray()
+            .Single(x => x.GetProperty("id").GetString() == "Rendering/a constant table is drawn under its step");
+        var step = spec.GetProperty("steps").EnumerateArray().Single();
+
+        step.GetProperty("text").GetString().ShouldBe("the following groceries");
+        step.TryGetProperty("table", out var table).ShouldBeTrue();
+        table.GetString().ShouldBe("| name | price |\n| milk | 9     |");
     }
 
     [Fact]
