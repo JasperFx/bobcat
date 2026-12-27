@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import ReviewStep from '@/components/ReviewStep.vue'
-import { sourceLinkOf, type ReviewedSpec } from '@/lib/specReview'
+import { sourceLinkOf, specAnchor, type ReviewedSpec } from '@/lib/specReview'
 
 /**
  * bobcat#967: one specification as a reviewer reads it, from the build. Its title, whether it is pending, where
  * it is (an editor link), a theory's examples, and its steps. When a step could not be read from source and the
  * spec has run before, the last run's steps sit under it, marked current or stale against the source as it is now.
  */
-const props = defineProps<{ item: ReviewedSpec; showRule?: boolean; bare?: boolean }>()
+const props = defineProps<{ item: ReviewedSpec; showRule?: boolean; bare?: boolean; linked?: boolean }>()
 
 const spec = computed(() => props.item.spec)
 const link = computed(() => sourceLinkOf(props.item))
@@ -16,11 +16,12 @@ const lastRunAt = computed(() => (props.item.lastRun ? new Date(props.item.lastR
 </script>
 
 <template>
-  <article class="bm-review-spec" :data-pending="spec.pending || undefined" data-testid="review-spec" :data-spec="spec.id">
+  <article :id="specAnchor(spec.id)" class="bm-review-spec" :data-linked="linked || undefined" :data-pending="spec.pending || undefined" data-testid="review-spec" :data-spec="spec.id">
     <header class="bm-review-title">
       <h4 v-if="!bare">{{ spec.scenario }}</h4>
       <span v-if="spec.pending" class="bm-pending" data-testid="review-pending">pending</span>
       <span v-if="showRule && spec.rule" class="bm-rule-tag">Rule: {{ spec.rule }}</span>
+      <slot />
       <a v-if="link" class="bm-source" :href="link" :title="`Open ${spec.file}:${spec.line} in your editor`" data-testid="review-source">{{ spec.file }}:{{ spec.line }}</a>
       <span v-else-if="spec.file" class="bm-source">{{ spec.file }}:{{ spec.line }}</span>
     </header>
@@ -58,6 +59,11 @@ const lastRunAt = computed(() => (props.item.lastRun ? new Date(props.item.lastR
 
 .bm-review-spec[data-pending] {
   border-style: dashed;
+}
+
+/* The specification a link named. */
+.bm-review-spec[data-linked] {
+  border-color: var(--bm-link);
 }
 
 .bm-review-title {

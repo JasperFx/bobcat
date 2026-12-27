@@ -267,6 +267,35 @@ it runs: the feature is the subclass's, the two declared steps are the base's.
   two Fact-derived attributes and xUnit fails it at run time ("has multiple [Fact]-derived
   attributes"). **BOBCAT040** (error) refuses that at build time.
 
+#### One group of specs, several setups {#spec-groups}
+
+Often the same specifications should hold for several stores, or for one store configured several ways.
+Write the group once, as an abstract class that takes what it runs against as a constructor parameter:
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/SpecGroups.cs#spec-group{cs}
+
+Then include it with a one-line nested class per setup:
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/SpecGroups.cs#spec-group-included{cs}
+
+- **A store can take as many groups as it needs.** The nested classes only sit together: `Marten` itself
+  inherits nothing, so the next group is another nested line.
+- **Each inclusion has its own identity**, such as `Marten, inline projections/a stale write is refused`,
+  so retries, durations and flakiness are kept per setup. Run one setup with
+  `bobcat run --feature "Marten, inline projections"`.
+- **Give each one a `[BobcatFeature("…")]`.** Without it the title is the nested class's own name, and
+  two classes called `Live` are [BOBCAT036](diagnostics.md#bobcat036).
+- **When a setup lacks a feature, skip with the reason.** `Assert.SkipUnless` in the specification has the
+  test runner report `polecat live doesn't support tags`. A skipped specification made no claim, so it is
+  not in Bobcat's results file.
+- **The output names the group.** Under each scenario's title is the line `Shared group: Optimistic
+  concurrency`, which is the base's `[BobcatFeature]`, or its class name read as a sentence. The Markdown
+  export has it too, and the results file carries it as `sharedGroup`. The pages of `bobcat ui` don't show
+  it yet.
+
+The sample uses xUnit. An abstract base with nested subclasses works the same way in TUnit, NUnit and
+MSTest, each with its own way to skip.
+
 #### Shipping the base in a library {#base-in-a-library}
 
 When the base lives in a **class library** that other projects reference -- Wolverine's

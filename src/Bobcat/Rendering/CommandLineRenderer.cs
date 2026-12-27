@@ -11,7 +11,7 @@ public class CommandLineRenderer
 
     // Resolved per write, not captured at construction: tests (and Spectre's own test console) swap
     // AnsiConsole.Console after a renderer already exists.
-    private IAnsiConsole output => _explicitConsole ?? AnsiConsole.Console;
+    private IAnsiConsole output => (_explicitConsole ?? AnsiConsole.Console).WithUsableWidth();
 
     /// <summary>
     /// Whether <see cref="Render(SpecRender)"/> draws the scenario's reports. Off for a caller that
@@ -61,6 +61,7 @@ public class CommandLineRenderer
         output.WriteLine();
         output.MarkupLine($"  {Markup.Escape(spec.Title)} {statusIcon}");
         output.MarkupLine($"  [dim]{new string('─', Math.Min(spec.Title.Length + 10, 60))}[/]");
+        if (spec.SharedGroup is { } group) output.MarkupLine($"    [dim]Shared group: {Markup.Escape(group)}[/]");
 
         foreach (var step in spec.Steps)
         {

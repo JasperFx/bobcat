@@ -49,6 +49,13 @@ Unlike the xUnit adapter, this one implements TUnit's `ITestStartEventReceiver` 
 scenario opens around each test and closes with **the verdict TUnit reported** -- a failing test is
 published as a failure, a skipped one is withdrawn.
 
+**A wrong a step gathered fails the test.** A `SpecAssert.Check` that disagrees gathers its wrong rather
+than throwing, so the test body returns normally. When the scenario closes with gathered wrongs, the
+attribute turns TUnit's pass into a failure (`OverrideResult`), with every wrong as the reason, and the run
+exits non-zero, as on xUnit, NUnit and MSTest. Before this, Bobcat.TUnit reported such a test passed and
+only Bobcat's own report in the test's output said `FAILED`; an `[After(Test)]` hook that throws
+`ScenarioRecorder.Current?.GatheredFailures()` was the workaround, and can now go.
+
 **`[BobcatScenario(Lifecycle = Lifecycle.Acceptance)]`** (bobcat#545) marks a spec written before its
 behaviour is finished: a failure is recorded in full as `acceptance: failing` and TUnit reports the test
 skipped (`OverrideResult`), so the build stays green. See

@@ -35,6 +35,7 @@ the usual way:
 | [BOBCAT045](#bobcat045) | info | A specification's act goes through a helper that declares no Event Model role |
 | [BOBCAT046](#bobcat046) | info | A step helper of the project's own is declared and never called |
 | [BOBCAT047](#bobcat047) | warning | A `[StepText]` placeholder names no parameter of its vocabulary method |
+| [BOBCAT048](#bobcat048) | warning | A step is called from a specification's setup |
 
 Ids that are not listed were [retired](#retired).
 
@@ -242,7 +243,14 @@ ledger, and the Event Model's spec list.
 **Fix:** rename one method, give one an explicit name with `[BobcatSpec(Name = "…")]`, or for rows change
 or remove the repeated row, or label it with `[BobcatExample("label", …)]`. Duplicates the compiler can't
 see together (two assemblies) are reported when the spec manifest is written, and running by such an
-identity is refused. See [Two specs, one identity](spec-identities.md#two-specs-one-identity) and
+identity is refused.
+
+When the test is inherited from a shared base, renaming the method would rename it for every subclass, so
+the message asks for a `[BobcatFeature("…")]` on each subclass instead. It usually means two nested classes
+with one name, such as `Marten.Live` and `Polecat.Live`: a nested class is titled by its own name only. See
+[One group of specs, several setups](spec-identities.md#spec-groups).
+
+See also [Two specs, one identity](spec-identities.md#two-specs-one-identity) and
 [An explicit scenario name](marker-steps.md#explicit-name).
 
 <AiSkillCallout covers="BOBCAT036" />
@@ -540,6 +548,29 @@ that calls the method. It is reported where the vocabulary is declared, since th
 the type argument's name).
 
 <AiSkillCallout covers="BOBCAT047" />
+
+## BOBCAT048 — a step is called from a specification's setup {#bobcat048}
+
+**Warning.** `The step 'APaidOrder' is called from the constructor, which runs before the specification starts.
+The step is missing from the specification, and a failed SpecAssert in it doesn't fail the test. …`
+
+**When:** a step helper (`[Given]`…`[Step]`, `[BobcatStep]`, `[StepText]`) is called directly from the
+constructor, or a field or property initializer, of a class whose tests are specifications, or from xUnit's
+`IAsyncLifetime.InitializeAsync`. A shared base class counts when a class in the same project derives from it
+and runs specifications.
+
+**Why:** the test runner runs this setup before Bobcat starts recording the specification. The arrangement
+happens, but nothing says so: the run's output and `bobcat preview` start at the When. A `SpecAssert` in the
+step has no specification to report to, so a failed check passes. An exception still fails the test.
+
+**Fix:** call the step from the test. When several tests share it, make it one helper and call it on the first
+line of each. See [Sharing a Given](marker-steps.md#sharing-a-given).
+
+**Not reported:** a class or collection fixture, a call inside a lambda, a step reached through another method,
+and setup methods such as `[SetUp]`, `[Before(Test)]` or `[TestInitialize]`. Setup that isn't part of the story,
+such as starting a host, belongs in those places. Make it a plain method rather than a step.
+
+<AiSkillCallout covers="BOBCAT048" />
 
 ## Retired
 

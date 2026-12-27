@@ -468,3 +468,32 @@ diagnostic) in the same change. Decisions:
   `nameof`, its name in a string). Never a referenced helper, never in a compilation with no test
   methods, never a test method, an abstract method, an interface implementation or a method carrying
   another library's attribute (a runner's hook).
+
+### 2026-12-26 — G9b built (#551) — the attribution design, and why
+
+User docs: `docs/app-logs.md`. The measurements that settled it (a log call's view of the specification that
+caused it):
+
+| Logged from | `AsyncLocal` | trace id |
+|---|---|---|
+| the test body | yes | yes |
+| an endpoint, `TestServer` as it comes | no | no |
+| an endpoint, `PreserveExecutionContext = true` | yes | yes |
+| an endpoint, Kestrel and `HttpClient` | no | yes |
+| a background service on its own channel | no | no |
+
+- **Opt-in, from the harness only** (Jeremy): `services.CaptureLogs()`, on the services because that is what
+  Alba, `WebApplicationFactory` and an `IHostBuilder` all let a test configure. The shape is `ShareClock()`'s. No new
+  package: `Microsoft.Extensions.Logging.Abstractions` already came with the hosting abstractions.
+- **Evidence, in order: the trace, then the context, then nothing.** The trace first, because a background service
+  keeps the `AsyncLocal` of whichever scenario started its host while it works for the others. With
+  neither, one open scenario gets the line in a table whose title claims no more than that; several get a count.
+- **Each scenario is a root activity, marked recorded.** A child would share the runner's session trace across
+  specifications; unrecorded, a parent-based OpenTelemetry sampler would drop the application's own spans.
+- **A process-wide `ActivityListener`, sampling inside a specification's trace only.** Libraries start a span only when
+  something listens, and without one a Wolverine local-queue handler was not traced.
+- **`TestServer.PreserveExecutionContext` by reflection**, when the host starts. Alba sends the trace itself and
+  doesn't need it; a plain `CreateClient()` does.
+- **Lines with no step open are a scenario report, not `Recording.Log`**: every surface shows reports, and
+  `bobcat ui` drops a log entry with no step id. No wire change. (`SpecLog.Write` between steps still has that gap.)
+- **The application's lines have their own cap**, severity first, so they never push out `SpecLog`'s.

@@ -26,6 +26,44 @@ public sealed class GateResults
     /// <summary>Wall clock for the whole gate: preflight, build and the units.</summary>
     public TimeSpan Duration { get; init; }
 
+    /// <summary>
+    /// The test projects set against the declaration (bobcat#989), or null when
+    /// <see cref="GateDeclaration.UngatedProjects"/> is off.
+    /// </summary>
+    public GateCoverage? Coverage { get; init; }
+
+    /// <summary>What the gate does about a count change: <see cref="GateDeclaration.CountChanges"/> as it ran.</summary>
+    public GateCheck CountCheck { get; init; } = GateCheck.Off;
+
+    /// <summary>
+    /// Units whose counts moved past the tolerance since their last recorded run, or that ran no test
+    /// (bobcat#989), explained or not, in unit-name order.
+    /// </summary>
+    public IReadOnlyList<GateCountChange> CountChanges { get; init; } = [];
+
+    /// <summary>Reasons given with <see cref="GateDeclaration.ExplainCountChange"/> for units whose counts did not move.</summary>
+    public IReadOnlyList<string> UnusedCountReasons { get; init; } = [];
+
+    /// <summary>
+    /// Why the gate fails on its counts, or null: only under <see cref="GateCheck.Fail"/>, and only
+    /// with a change nobody explained.
+    /// </summary>
+    public string? CountFailure
+    {
+        get
+        {
+            if (CountCheck != GateCheck.Fail) return null;
+
+            var unexplained = CountChanges.Where(c => !c.Explained).ToList();
+            if (unexplained.Count == 0) return null;
+
+            return $"{unexplained.Count} unit(s) changed their test counts with no reason given: " +
+                   string.Join("; ", unexplained.Select(c => $"{c.Unit} {c.Describe()}")) +
+                   ". CountChanges is Fail, so the gate fails. If the change is intended, say why with " +
+                   "gate.ExplainCountChange(project, reason).";
+        }
+    }
+
     /// <summary>What the units would have taken one after the other — the figure the makespan is set against.</summary>
     public TimeSpan SequentialDuration => TimeSpan.FromTicks(Units.Sum(u => u.Duration.Ticks));
 
@@ -39,8 +77,11 @@ public sealed class GateResults
         get
         {
             if (AbortReason is not null) return 2;
-            if (Units.Count == 0) return 0;
-            return Units.Max(u => u.ExitCode);
+
+            var worst = Units.Count == 0 ? 0 : Units.Max(u => u.ExitCode);
+
+            // Counts that moved with no reason are a red build, never an unknown one: the units ran.
+            return CountFailure is not null ? Math.Max(worst, 1) : worst;
         }
     }
 
@@ -64,6 +105,8 @@ public sealed class GateResults
             text.Append(Bobcat.Runtime.Preflight.Describe(preflight.Results));
         }
 
+        if (Coverage is { } coverage) text.Append(coverage.ToText());
+
         if (AbortReason is not null) text.AppendLine($"  ABORTED: {AbortReason}");
 
         var width = Units.Count == 0 ? 0 : Units.Max(u => u.Unit.Name.Length);
@@ -72,6 +115,23 @@ public sealed class GateResults
             text.AppendLine($"  {unit.Mark} {unit.Unit.Name.PadRight(width)}  {Humanize(unit.Duration),8}" +
                             (unit.Predicted is { } predicted ? $" (predicted {Humanize(predicted)})" : " (first run)") +
                             $"  {unit.Summary}");
+        }
+
+        if (CountChanges.Count > 0 || UnusedCountReasons.Count > 0)
+        {
+            text.AppendLine();
+            text.AppendLine($"Test counts (bobcat#989, {CountCheck}):");
+            foreach (var change in CountChanges)
+            {
+                text.AppendLine(change.Explained
+                    ? $"  - {change.Unit} {change.Describe()}: {change.Reason}"
+                    : $"  ! {change.Unit} {change.Describe()}, with no reason given");
+            }
+
+            foreach (var name in UnusedCountReasons)
+            {
+                text.AppendLine($"  ? a reason is given for {name}, but its counts did not move: remove it from the declaration");
+            }
         }
 
         foreach (var unit in Units.Where(u => u.Verdict is not GateVerdict.Passed and not GateVerdict.NotRun))
@@ -84,7 +144,9 @@ public sealed class GateResults
 
         text.AppendLine();
         text.AppendLine($"Exit code {ExitCode}: {Clean.Count} clean, {Flaky.Count} passed on retry, {Failed.Count} failed, " +
-                        $"{Indeterminate.Count} indeterminate, {NotRun.Count} not run.");
+                        $"{Indeterminate.Count} indeterminate, {NotRun.Count} not run" +
+                        (CountFailure is not null ? $", {CountChanges.Count(c => !c.Explained)} unexplained count change(s)." : "."));
+        if (CountFailure is not null) text.AppendLine($"COUNTS FAILED: {CountFailure}");
 
         return text.ToString();
     }

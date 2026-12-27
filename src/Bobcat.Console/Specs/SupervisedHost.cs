@@ -28,9 +28,13 @@ namespace Bobcat.Console.Specs;
 /// <param name="Distribution">
 /// How the class partitions reach the lanes (bobcat#577, <c>--distribution eager|lazy</c>); eager by default.
 /// </param>
+/// <param name="Counts">
+/// The count record the run is checked against (bobcat#992, <c>--counts</c>), as a full path; null checks nothing.
+/// </param>
+/// <param name="RecordCounts">Write <paramref name="Counts"/> from this run instead of checking against it.</param>
 internal sealed record Supervision(int Retries, int Workers, TimeSpan Stall, StallAction StallAction,
     RunOrder Order = RunOrder.Declared, int? Seed = null, RunShard? Shard = null, string? Ledger = null,
-    Distribution Distribution = Distribution.Eager)
+    Distribution Distribution = Distribution.Eager, string? Counts = null, bool RecordCounts = false)
 {
     /// <summary>
     /// How long a test may be in flight before a supervised run names it, when <c>--stall</c> does not
@@ -241,6 +245,9 @@ internal static class SupervisedHost
 {
     private static readonly string Workspace = Path.Combine(Path.GetTempPath(), "bobcat-tool");
 
+    /// <summary>What a count record calls the suite: the name a gate gives the same project and framework.</summary>
+    public static string UnitOf(SpecProject project) => $"{project.Name}.{project.Framework}";
+
     public static async Task<RunOutcome> RunAsync(SpecProject project, IReadOnlyList<string> identities,
         RunOptions options, Supervision supervision, CancellationToken token = default)
     {
@@ -396,19 +403,27 @@ internal static class SupervisedHost
             catch { /* a temp directory is not worth failing a run over */ }
         }
 
+        var counts = supervision.Counts is not { } record ? null
+            : supervision.RecordCounts ? CountCheck.Record(record, UnitOf(project), outcome)
+            : CountCheck.Against(record, UnitOf(project), outcome);
+
+        // One line whatever the width, so a CI log can be searched for it
+        if (counts is not null) System.Console.WriteLine(counts.Message);
+
         var elapsed = DateTime.UtcNow - started;
         AnsiConsole.MarkupLine(
-            $"{verdict(outcome)} [dim]in {elapsed.TotalSeconds:0.0}s · supervisor log: {Markup.Escape(log)}[/]");
+            $"{verdict(outcome, counts)} [dim]in {elapsed.TotalSeconds:0.0}s · supervisor log: {Markup.Escape(log)}[/]");
 
-        return new RunOutcome(outcome.ExitCode, failed, resultsRead);
+        return new RunOutcome(counts?.ExitCodeFor(outcome) ?? outcome.ExitCode, failed, resultsRead);
     }
 
     private static string describe(Supervision supervision)
         => $"{(int)supervision.Stall.TotalSeconds}s, {Supervision.Spell(supervision.StallAction)}";
 
     // SupervisorResults.ExitCode: 0 all passed (on retry included), 1 a test failed, 2 aborted or unknown
-    private static string verdict(SupervisorResults results) => results.ExitCode switch
+    private static string verdict(SupervisorResults results, CountCheck? counts) => results.ExitCode switch
     {
+        0 when counts is { Failed: true } => "[red]Nothing failed, but the test counts did not check out[/]",
         0 when results.Tests.Count == 0 => "[yellow]Nothing ran[/]",
         0 when results.PassedOnRetry.Count > 0 => $"[green]All green[/] [yellow]({results.PassedOnRetry.Count} on retry)[/]",
         0 => "[green]All green[/]",

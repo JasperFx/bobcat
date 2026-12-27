@@ -13,6 +13,8 @@ Bobcat's core is framework-neutral. The Critter Stack vocabulary -- `CritterStac
 project setup below applies to it unchanged.
 :::
 
+For why Bobcat exists, see [Introducing Bobcat: Spec Driven Development and Better Integration Testing for the Critter Stack](https://jasperfx.net/news/introducing-bobcat).
+
 ## 1. The project
 
 A spec project is an xUnit v3 test project on Microsoft.Testing.Platform with three Bobcat packages:

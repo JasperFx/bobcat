@@ -5,7 +5,7 @@ namespace Bobcat.Xunit.Samples.Specs;
 
 /// <summary>
 /// One specification per step-helper shape on <c>docs/marker-steps.md</c> that is not already a sample:
-/// a value placeholder, a poll that converges, a step that gathers and then stops, and a projected
+/// a value placeholder, a poll that converges, a value that stays put, a step that gathers and then stops, and a projected
 /// assertion inside a loop. The agents one fails on purpose; the rest are green.
 /// </summary>
 [BobcatFeature("Step helpers"), BobcatScenario]
@@ -19,6 +19,15 @@ public class StepHelperSpecs
         queue.ItemsAreEnqueued(4);
         queue.TheWorkersStart();
         await queue.OutstandingBecomes(0);
+    }
+
+    [Fact]
+    public async Task nothing_drains_before_the_workers_start()
+    {
+        var queue = new QueueSteps();
+
+        queue.ItemsAreEnqueued(4);
+        await queue.OutstandingStaysAt(4);
     }
 
     [Fact]

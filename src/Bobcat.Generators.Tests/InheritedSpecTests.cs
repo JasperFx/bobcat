@@ -214,6 +214,26 @@ public class InheritedSpecTests
         errors.ShouldNotBeEmpty();
         errors.ShouldContain(x => x.GetMessage().Contains("'Buffered/can request reply'")
                                   && x.GetMessage().Contains("Transports.KafkaBufferedCompliance.can_request_reply"));
+
+        // Renaming the shared method would rename it for both, so the advice is about the classes (bobcat#988).
+        errors.ShouldAllBe(x => x.GetMessage().Contains("[BobcatFeature(") && !x.GetMessage().Contains("Rename one"));
+    }
+
+    [Fact]
+    public void nested_subclasses_with_one_name_collide_and_are_told_to_take_a_title()
+    {
+        var outcome = GeneratorHarness.Run(Usings + SharedBase +
+            """
+            namespace Stores
+            {
+                public class Marten { public class Live : Compliance.TransportCompliance<int>; }
+                public class Polecat { public class Live : Compliance.TransportCompliance<long>; }
+            }
+            """);
+
+        var errors = outcome.WithId("BOBCAT036").ToList();
+        errors.ShouldNotBeEmpty();
+        errors.ShouldAllBe(x => x.GetMessage().Contains("A nested class is titled by its own name"));
     }
 
     [Fact]

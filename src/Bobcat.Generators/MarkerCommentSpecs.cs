@@ -677,7 +677,7 @@ internal static class MarkerCommentSpecs
             .Where(group => group.Count() > 1)
             .Select(group => new DuplicateIdentity(
                 group.Key,
-                group.Select(x => new DuplicateClaim(x.Spec.TestClass, x.Scenario.TestMethod, x.Where)).ToList()))
+                group.Select(x => new DuplicateClaim(x.Spec.TestClass, x.Scenario.TestMethod, x.Where, x.Scenario.InheritedFrom != null)).ToList()))
             .ToList();
 
     internal sealed class DuplicateIdentity
@@ -690,12 +690,26 @@ internal static class MarkerCommentSpecs
 
         public string Identity { get; }
         public IReadOnlyList<DuplicateClaim> Claims { get; }
+
+        /// <summary>
+        /// What to change. A test two subclasses share from one base (bobcat#988) can't be fixed by renaming
+        /// the method, which renames it for both: it is the classes that need titles of their own.
+        /// </summary>
+        public string Fix
+            => Claims.Any(x => x.Inherited) && Claims.Select(x => x.TestClass).Distinct().Count() > 1
+                ? "The test is inherited from a shared base, so give each subclass a title of its own with " +
+                  "[BobcatFeature(\"...\")], naming what that subclass runs against. A nested class is titled by its " +
+                  "own name, without the class around it."
+                : "Rename one of the test methods, or give one an explicit scenario name with " +
+                  "[BobcatSpec(Name = \"...\")]. For two data rows of one method, change or remove the repeated row, " +
+                  "or give it its own label with [BobcatExample(\"...\", ...)].";
     }
 
     internal sealed class DuplicateClaim
     {
-        public DuplicateClaim(string testClass, string testMethod, Location? where)
+        public DuplicateClaim(string testClass, string testMethod, Location? where, bool inherited)
         {
+            Inherited = inherited;
             TestClass = testClass;
             TestMethod = testMethod;
             Where = where;
@@ -704,6 +718,9 @@ internal static class MarkerCommentSpecs
         public string TestClass { get; }
         public string TestMethod { get; }
         public Location? Where { get; }
+
+        /// <summary>The test class inherits the test from a shared base.</summary>
+        public bool Inherited { get; }
 
         /// <summary><c>Ns.Class.method</c>, with the file and line when the location is in source.</summary>
         public string Describe()

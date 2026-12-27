@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import ScenarioProgress from '@/components/ScenarioProgress.vue'
 import SpecificationView from '@/components/SpecificationView.vue'
 import RunButton from '@/components/RunButton.vue'
 import MissingRun from '@/components/MissingRun.vue'
 import Breadcrumbs from '@/components/Breadcrumbs.vue'
+import { titleMark, usePageTitle } from '@/composables/pageTitle'
 import { ensureRunEvents } from '@/messages/hydrate'
-import { useRunsStore } from '@/stores/runs-store'
+import { useRunsStore, visibleScenarios } from '@/stores/runs-store'
 import { sliceFor, sliceLinkTooltip, sliceTitleOf, useEventModelStore } from '@/stores/event-model-store'
-import { sliceHref } from '@/lib/specLinks'
+import { sliceHref, specHref } from '@/lib/specLinks'
 import { placeCrumb, runCrumb, runsCrumb, scenarioCrumb, suiteCrumb, type Crumb } from '@/lib/crumbs'
-import { parentAnchorOf, parentLabelOf } from '@/lib/runTree'
+import { useShortcuts } from '@/composables/shortcuts'
+import { formatRelative, useNow } from '@/composables/time'
+import { STATUS_WORDS } from '@/lib/specResults'
+import { samePath } from '@/lib/runners'
+import { buildRunTree, failuresAround, parentAnchorOf, parentLabelOf } from '@/lib/runTree'
 
 /**
  * One specification from one run, on a page of its own (stoat#61) — the target a slice's
@@ -55,6 +61,67 @@ const verdictType = computed<'success' | 'danger' | 'warning' | 'info'>(() => {
   if (status === 'passed-on-retry' || status === 'retry-scheduled' || status === 'acceptance-failing') return 'warning'
   return 'info'
 })
+
+// --- The next failure, without going back to the run page for it: links, and n / p.
+
+const router = useRouter()
+const around = computed(() => (run.value ? failuresAround(buildRunTree(visibleScenarios(run.value)), props.uid) : null))
+
+function go(uid: string | null | undefined): void {
+  if (uid) void router.push(specHref(props.runId, uid))
+}
+
+useShortcuts({ n: () => go(around.value?.next), p: () => go(around.value?.previous) })
+
+// --- What this specification did since. A page of one run went on showing its failure however many
+// times the specification had passed after it.
+
+const now = useNow()
+
+/** This suite's later runs in this checkout, newest first; another worktree's result is of other code. */
+const later = computed(() => {
+  const r = run.value
+  if (!r) return []
+  const started = Date.parse(r.startedAt)
+  return runs.runsNewestFirst.filter(
+    (other) => other.suite === r.suite && samePath(other.repository, r.repository) && Date.parse(other.startedAt) > started,
+  )
+})
+
+watch(later, (list) => list.forEach((other) => void ensureRunEvents(other.runId)), { immediate: true })
+
+const newer = computed(() => {
+  const found = later.value.find((other) => other.scenarios[props.uid])
+  if (!found) return null
+  const result = found.scenarios[props.uid]!
+  return { runId: found.runId, status: result.status, words: STATUS_WORDS[result.status], age: formatRelative(found.finishedAt ?? found.startedAt, now.value) }
+})
+
+/**
+ * Run again, pressed here, moves this page to the new run's result as soon as it has one: the steps
+ * fill in as they happen, and Back is the result it was pressed on.
+ */
+const following = ref<{ runId: string; uid: string } | null>(null)
+
+watch(
+  () => {
+    const f = following.value
+    return !!f && !!runs.runById(f.runId)?.scenarios[f.uid]
+  },
+  (arrived) => {
+    const f = following.value
+    if (!arrived || !f) return
+    following.value = null
+    if (f.uid === props.uid) void router.push(specHref(f.runId, f.uid))
+  },
+)
+
+usePageTitle(() => {
+  const s = scenario.value
+  if (!s) return 'Specification'
+  const type = verdictType.value
+  return `${titleMark(type === 'danger' ? 'failed' : type === 'success' || s.status === 'passed-on-retry' ? 'passed' : 'unknown')}${s.scenario} · ${run.value!.suite}`
+})
 </script>
 
 <template>
@@ -82,9 +149,25 @@ const verdictType = computed<'success' | 'danger' | 'warning' | 'info'>(() => {
       </h2>
       <!-- stoat#78: run it again, or its whole feature, on a resident runner. -->
       <div class="bm-spec-actions">
-        <RunButton :target="{ specs: [uid] }" label="Run again" :suite="run?.suite" />
-        <RunButton v-if="scenario.feature" :target="{ feature: scenario.feature }" :label="`Run ${scenario.feature}`" />
+        <RunButton
+          :key="uid"
+          :target="{ specs: [uid] }"
+          label="Run again"
+          :suite="run.suite"
+          :checkout="run.repository"
+          @started="(started) => (following = { runId: started, uid })"
+        />
+        <RunButton v-if="scenario.feature" :target="{ feature: scenario.feature }" :label="`Run ${scenario.feature}`" :checkout="run.repository" />
+        <nav v-if="around && around.total > (around.position === null ? 0 : 1)" class="bm-spec-failures" aria-label="Failures in this run" data-testid="failure-nav">
+          <router-link v-if="around.previous" :to="specHref(runId, around.previous)" title="Previous failure (p)" data-testid="previous-failure">‹ previous failure</router-link>
+          <span data-testid="failure-position">{{ around.position === null ? `${around.total} failed` : `failure ${around.position} of ${around.total}` }}</span>
+          <router-link v-if="around.next" :to="specHref(runId, around.next)" title="Next failure (n)" data-testid="next-failure">next failure ›</router-link>
+        </nav>
       </div>
+      <p v-if="newer" class="bm-spec-newer" :data-status="newer.status" data-testid="newer-result">
+        Newer result: <strong>{{ newer.words }}</strong><template v-if="newer.age"> · {{ newer.age }}</template>
+        <router-link :to="specHref(newer.runId, uid)" data-testid="newer-link">open it</router-link>
+      </p>
       <ScenarioProgress :scenario="scenario" />
       <SpecificationView :scenario="scenario" />
     </template>
@@ -98,8 +181,44 @@ const verdictType = computed<'success' | 'danger' | 'warning' | 'info'>(() => {
   color: var(--bm-link);
 }
 
+/* Which way it went is in the words; the bar only makes it findable. */
+.bm-spec-newer {
+  margin: 0 0 12px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--bm-state-running);
+  font-size: 13px;
+}
+
+.bm-spec-newer[data-status='passed'],
+.bm-spec-newer[data-status='passed-on-retry'] {
+  border-color: var(--bm-state-passed);
+}
+
+.bm-spec-newer[data-status='failed'],
+.bm-spec-newer[data-status='aborted'] {
+  border-color: var(--bm-state-failed);
+}
+
+.bm-spec-newer a,
+.bm-spec-failures a {
+  color: var(--bm-link);
+}
+
+.bm-spec-newer a {
+  margin-left: 6px;
+}
+
+.bm-spec-failures {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+  font-size: 13px;
+}
+
 .bm-spec-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-bottom: 12px;
 }
