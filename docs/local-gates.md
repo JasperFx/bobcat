@@ -148,7 +148,10 @@ under one worker budget.
    early costs nothing and a long unknown started last is the whole makespan. Every unit runs -- a
    red unit does not cancel the rest, because a full report is the point of a gate.
 5. **Report.** One line per unit with its verdict mark, wall clock, predicted against actual and
-   counts; then each not-clean unit's full `RunReport`; then the totals and the exit code.
+   counts; then each not-clean unit's full `RunReport`; then the totals and the exit code. Before the
+   preflight, the gate checks that every test project is declared or left out with a reason, and after
+   the units it compares their counts with the last run; both are described in
+   [Suites that stopped testing](#suites-that-stopped-testing).
 
 ```
 Gate: 4 unit(s), 4 worker(s) budgeted, 6m12s wall clock (11m40s one after the other)
@@ -248,6 +251,102 @@ one track. Every heal is published as `track_healed` (see [What a Run Publishes]
 The seam, for a build that is not a gate: `Supervisor.OnDegraded` is the callback the supervisor
 awaits with the run paused; `Gate` sets it for a unit whose track declared a heal, and a
 `Supervise` hook that sets it replaces the gate's.
+
+## Suites that stopped testing <Badge type="tip" text="1.6.0" /> {#suites-that-stopped-testing}
+
+A green gate says the tests it ran passed. It says nothing about the tests it did not run, and a suite
+can stop testing without anything going red: a new test project nobody added to the gate, a filter that
+went stale, a fixture that now skips half its tests. Marten found ten suites, about 780 tests, that ran
+in no gate and no workflow. The gate has two checks for this
+([bobcat#989](https://github.com/JasperFx/bobcat/issues/989)). Each is a `GateCheck`: `Off`, `Warn`
+(reported, the exit code unchanged) or `Fail`.
+
+### A test project that runs nowhere
+
+`UngatedProjects` sets every test project in the solution against the declaration. Each test project
+is either declared with `gate.Project(...)` or left out on purpose with `gate.NotGated(name, reason)`,
+and the reason is in the report:
+
+```csharp
+var gate = new GateDeclaration
+{
+    Solution = "src/Marten.slnx",
+    UngatedProjects = GateCheck.Fail,
+};
+
+gate.Project("src/CoreTests").On("postgres");
+gate.Project("src/EventSourcingTests", workers: 4).On("postgres");
+
+gate.NotGated("DaemonTests.ManualOnly", "needs a person at the keyboard: run it by hand before a release");
+gate.NotGated("Marten.AspNetCore.Testing", "runs in the aspnetcore workflow only");
+```
+
+```
+Gate: 2 unit(s), 4 worker(s) budgeted, 0.1s wall clock
+  Test projects: 5 in Marten.slnx; 2 gated, 2 left out with a reason, 1 running nowhere
+    ! LinqTests runs nowhere: declare it with gate.Project(...) or gate.NotGated("LinqTests", "<why>")
+    - DaemonTests.ManualOnly is not gated: needs a person at the keyboard: run it by hand before a release
+    - Marten.AspNetCore.Testing is not gated: runs in the aspnetcore workflow only
+  ABORTED: 1 test project(s) in Marten.slnx run nowhere: LinqTests. ...
+```
+
+- **Off by default.** A build that runs a slice of the gate (one suite by name, the suites a change
+  reaches) declares only that slice, and every other project would be reported. Turn it on for the full
+  gate.
+- **Under `Fail`, a finding aborts the gate before the build**, exit code 2, so a new project is caught
+  in seconds. A `NotGated` name that is no test project in the solution is a finding too, so the list
+  cannot go stale.
+- **Where the projects come from:** `TestProjectsIn` (a `.sln`, a `.slnx` or a directory, searched
+  without `bin`, `obj` and `node_modules`), else `Solution`. With neither, `Run()` throws.
+- **What a test project is** is read from the project file: `IsTestProject` true, the `MSTest.Sdk`,
+  `UseMicrosoftTestingPlatformRunner`, or a direct reference to `xunit.v3`, `xunit`, `NUnit`, `MSTest`,
+  `TUnit` or `Microsoft.NET.Test.Sdk`. A project that sets `IsTestProject` or
+  `IsTestingPlatformApplication` false is not one. If your test projects get their framework from a
+  props file, replace the test with `IsTestProject = path => ...`.
+- Projects are matched by name, the project file's name without its extension.
+- A project that runs only in CI belongs in `NotGated` with the workflow as its reason. The gate
+  cannot read a CI matrix; the reason is where that fact lives.
+
+### Counts that move without a reason
+
+`CountChanges` compares each unit with its last recorded run on this machine and reports a unit:
+
+- whose **discovered** count (the tests it found and kept after its own filter) fell by more than
+  `DiscoveredDropTolerance`,
+- whose **skipped** count rose by more than `SkippedRiseTolerance`,
+- or that **ran no test at all**, even on its first run.
+
+Both tolerances are 0 by default. The record is `CountsPath`, `.bobcat/gate-counts.json` by default:
+like the duration record, it belongs to this machine and the gate never commits it. With
+`CountsPath = null` there is no history, and only a unit that ran nothing is reported. An aborted unit
+is neither compared nor recorded.
+
+When a change is intended, say why, by project (every framework) or by unit:
+
+```csharp
+gate.CountChanges = GateCheck.Fail;
+gate.ExplainCountChange("EventSourcingTests", "GH-123 retired the legacy projection tests");
+```
+
+```
+Test counts (bobcat#989, Fail):
+  - EventSourcingTests.net10.0 discovered 1210 → 1150 (60 fewer): GH-123 retired the legacy projection tests
+  ! CoreTests.net10.0 skipped 2 → 9 (7 more), with no reason given
+
+Exit code 1: 2 clean, 0 passed on retry, 0 failed, 0 indeterminate, 0 not run, 1 unexplained count change(s).
+COUNTS FAILED: 1 unit(s) changed their test counts with no reason given: ...
+```
+
+- **`Warn` is the default.** Changes are reported, the exit code is unchanged and the record moves to
+  the new counts, so each change is reported once.
+- **Under `Fail`, an unexplained change fails the gate** with exit code at least 1 (the units ran, so
+  this is a red build, not an unknown one), and **the unit keeps its old record**, so running the gate
+  again does not turn it green. An explained change passes and moves the record.
+- **A reason is for one change.** Left in the declaration after the counts have settled, it is listed as
+  unused (`? a reason is given for EventSourcingTests, but its counts did not move`), so you know to
+  remove it.
+- `GateResults.Coverage`, `CountChanges`, `UnusedCountReasons` and `CountFailure` carry the same
+  findings for a build that reports them its own way.
 
 ## Each unit is its own run on the monitor
 

@@ -88,7 +88,7 @@ public static class ProjectedSpecConsole
         var path = OutputFile();
         if (string.IsNullOrWhiteSpace(path))
         {
-            return OutputRedirected() ? standardOutput() : (AnsiConsole.Console, null);
+            return OutputRedirected() ? standardOutput() : (AnsiConsole.Console.WithUsableWidth(), null);
         }
 
         var writer = new StreamWriter(path, append: true) { AutoFlush = true };
@@ -158,7 +158,7 @@ public static class ProjectedSpecConsole
             console.Profile.Width = width;
         }
 
-        return (console, writer);
+        return (console.WithUsableWidth(), writer);
     }
 
     private static readonly object _gate = new();
