@@ -29,9 +29,9 @@ public class AnyHistoryTests
 
     private static ScenarioRecorder.Recording record(Action action)
     {
-        var recording = ScenarioRecorder.Begin("Any", "history", null, Guid.NewGuid());
+        // Closed even when the action throws: one left open is open for every test after it
+        using var recording = ScenarioRecorder.Begin("Any", "history", null, Guid.NewGuid());
         action();
-        recording.Dispose();
         return recording;
     }
 
