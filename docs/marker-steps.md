@@ -472,6 +472,11 @@ There is no `[WaitFor]` or `[Approx]` attribute any more: both were Gherkin-lane
 with it in 0.50.0, along with BOBCAT035, which warned that they did nothing on a helper a C# test
 calls. The poll goes in the helper, as above, and a tolerance goes in `options:`.
 
+### Checking a whole output against an approved file
+
+`SpecAssert.VerifiedAsync(() => Verify(invoice))` records a snapshot library's verdict as a check, with the lines
+that differ and both files. See [Snapshot checks](snapshots.md).
+
 ### Saying what the system did -- `SpecLog.Write` (bobcat#547) {#step-logs}
 
 When a spec goes red the next question is "what did the system do?". A step helper answers it
