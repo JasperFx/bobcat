@@ -328,6 +328,16 @@ Milestones `1.0` and `Post-1.0` created. Epic: #556.
 - **Post-1.0:** #551 (G9b ILogger), #552 (`bobcat vocabulary`), #553 (living docs),
   #554 (BOBCAT030 replacement), #555 (G3 service-backed converters, wait and see).
 
+### 2026-12-27 — G3, service-backed converters closed without building (#555, Jeremy)
+
+- **Nobody asked**, and a row method can already look up what a cell names, asynchronously and with the host's
+  services. That is now the documented recipe (`docs/tutorials/data-intensive-specifications.md#cell-lookup`).
+- **The gap that remains** is a table that builds objects (`BuildRows<T>`, partial objects): it has no row method, so
+  the lookup is a second pass over the rows.
+- **If a real suite asks**, start with an asynchronous lookup passed to that one table call. Not a registration beside
+  `CellValues.Register<T>`: that is process-wide and synchronous, where specifications run in parallel over
+  different hosts. Core still needs no service locator.
+
 ### 2026-10-16 — G4 built (#545, PR #586) — implementation decisions, and three open questions
 
 How each runner reports a failing Acceptance spec skipped, and where it meets the other 1.0 work.

@@ -408,6 +408,25 @@ Partial-object tables and `TableRunner.BuildRows<T>` read a collection member by
 item that will not read fails the cell and names it: `The cell '1, two, 3' could not be read as a
 list of Int32: item 2 of 3, …`.
 
+### A cell that names something in your system {#cell-lookup}
+
+A table reads best when it says `Jordan` rather than an id. Take the name as a `string` and look it up in the row
+method, which can be asynchronous and can use whatever its class was given, the host's services included:
+
+<<< ../../src/Bobcat.Tests/Runtime/TableRunnerLookupTests.cs#cell-lookup-steps{cs}
+
+<<< ../../src/Bobcat.Tests/Runtime/TableRunnerLookupTests.cs#cell-lookup-table{cs}
+
+A name nothing has is a `row-error` on its own row, with your message, and the other rows still run. Throw one
+that names it, as `playerNamed` does: a null passed along fails later and says less.
+
+`TableRunner.BuildRows<T>` has no row method to do that in. Build rows that hold the name, then look each one up:
+
+<<< ../../src/Bobcat.Tests/Runtime/TableRunnerLookupTests.cs#cell-lookup-rows{cs}
+
+Don't do the lookup in a `CellValues.Register<T>` reader. A reader is shared by the whole process, so it can't tell
+which specification or host it is reading for when they run in parallel, and it can't be asynchronous.
+
 ### A cell that cannot be read
 
 A cell that won't convert to the type it binds to is a defect in the specification, decidable
