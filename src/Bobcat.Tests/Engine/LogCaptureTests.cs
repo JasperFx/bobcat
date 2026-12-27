@@ -23,9 +23,19 @@ namespace Bobcat.Tests.Engine;
 /// In the serial collection, because which specifications are open is the thing under test.
 /// </summary>
 [Collection(ReportVisibilityCollection.Name)]
-public class LogCaptureTests(LogCaptureHost app) : IClassFixture<LogCaptureHost>, IDisposable
+public class LogCaptureTests : IClassFixture<LogCaptureHost>, IDisposable
 {
+    private readonly LogCaptureHost _app;
     private readonly List<ScenarioRecorder.Recording> _opened = [];
+
+    public LogCaptureTests(LogCaptureHost app)
+    {
+        _app = app;
+
+        // Tests elsewhere begin a scenario and never close it. One still open would be "several", and whether
+        // any ran first depends on the order. Nothing runs beside this collection, so none is in use.
+        foreach (var abandoned in SpecTrace.Open) SpecTrace.Closed(abandoned);
+    }
 
     // The Dispose of a class is not on the test's flow, so nothing here can clear a test's own context
     public void Dispose()
@@ -71,7 +81,7 @@ public class LogCaptureTests(LogCaptureHost app) : IClassFixture<LogCaptureHost>
         var other = beginAlongside("another spec");
 
         using (ScenarioRecorder.Step("When", "the order is placed"))
-            await app.Alba.Scenario(x => x.Get.Url("/order/one"));
+            await _app.Alba.Scenario(x => x.Get.Url("/order/one"));
 
         var spec = failed(recording);
 
@@ -88,7 +98,7 @@ public class LogCaptureTests(LogCaptureHost app) : IClassFixture<LogCaptureHost>
         var other = beginAlongside("another spec");
 
         using (ScenarioRecorder.Step("When", "the order is placed"))
-        using (var client = app.Alba.Server.CreateClient())
+        using (var client = _app.Alba.Server.CreateClient())
             await client.GetAsync("/order/two", TestContext.Current.CancellationToken);
 
         failed(recording).Steps[0].Logs.ShouldContain("info Shop.Orders: placed two");
@@ -104,8 +114,8 @@ public class LogCaptureTests(LogCaptureHost app) : IClassFixture<LogCaptureHost>
         using (ScenarioRecorder.Step("When", "the message is published"))
         {
             var id = Guid.NewGuid();
-            await app.Alba.MessageBus().PublishAsync(new LogIt(id));
-            await app.Handled(id);
+            await _app.Alba.MessageBus().PublishAsync(new LogIt(id));
+            await _app.Handled(id);
         }
 
         failed(recording).Steps[0].Logs.ShouldContain(x => x.StartsWith("warn Shop.Handler: handled"));
@@ -138,7 +148,7 @@ public class LogCaptureTests(LogCaptureHost app) : IClassFixture<LogCaptureHost>
     {
         var recording = begin();
         using (ScenarioRecorder.Step("When", "the worker is asked"))
-            await app.WorkInBackground("sweeping");
+            await _app.WorkInBackground("sweeping");
 
         var spec = failed(recording);
 
@@ -155,8 +165,8 @@ public class LogCaptureTests(LogCaptureHost app) : IClassFixture<LogCaptureHost>
         var recording = begin();
         var other = beginAlongside("another spec");
 
-        await app.WorkInBackground("sweeping");
-        await app.WorkInBackground("sweeping");
+        await _app.WorkInBackground("sweeping");
+        await _app.WorkInBackground("sweeping");
 
         foreach (var spec in new[] { failed(recording), failed(other) })
         {
@@ -170,7 +180,7 @@ public class LogCaptureTests(LogCaptureHost app) : IClassFixture<LogCaptureHost>
     public void a_traced_line_outside_any_step_is_a_report()
     {
         var recording = begin();
-        app.Logger("Shop.Orders").LogError(new InvalidOperationException("no stock"), "could not\nplace it");
+        _app.Logger("Shop.Orders").LogError(new InvalidOperationException("no stock"), "could not\nplace it");
 
         var spec = failed(recording);
 
@@ -185,7 +195,7 @@ public class LogCaptureTests(LogCaptureHost app) : IClassFixture<LogCaptureHost>
         using (ScenarioRecorder.Step("When", "it breaks"))
         {
             try { throw new InvalidOperationException("no stock"); }
-            catch (Exception e) { app.Logger("Shop.Orders").LogError(e, "could not place it"); }
+            catch (Exception e) { _app.Logger("Shop.Orders").LogError(e, "could not place it"); }
         }
 
         var line = failed(recording).Steps[0].Logs.ShouldHaveSingleItem();
@@ -198,8 +208,8 @@ public class LogCaptureTests(LogCaptureHost app) : IClassFixture<LogCaptureHost>
     {
         ScenarioReportVisibility.Reset();
         var recording = begin();
-        app.Logger("Shop.Orders").LogInformation("outside");
-        using (ScenarioRecorder.Step("When", "it works")) app.Logger("Shop.Orders").LogInformation("inside");
+        _app.Logger("Shop.Orders").LogInformation("outside");
+        using (ScenarioRecorder.Step("When", "it works")) _app.Logger("Shop.Orders").LogInformation("inside");
         recording.Dispose();
 
         everything(SpecRender.FromRecording(recording)).ShouldBeEmpty();
@@ -211,7 +221,7 @@ public class LogCaptureTests(LogCaptureHost app) : IClassFixture<LogCaptureHost>
         var recording = begin();
         recording.Dispose();
 
-        app.Logger("Shop.Orders").LogInformation("late");
+        _app.Logger("Shop.Orders").LogInformation("late");
 
         recording.Reports.ShouldBeEmpty();
     }
@@ -222,9 +232,9 @@ public class LogCaptureTests(LogCaptureHost app) : IClassFixture<LogCaptureHost>
         var recording = begin();
         using (ScenarioRecorder.Step("When", "the app is chatty"))
         {
-            for (var i = 0; i < StepLog.MaxLines * 2; i++) app.Logger("Shop.Chatty").LogInformation("line {I}", i);
+            for (var i = 0; i < StepLog.MaxLines * 2; i++) _app.Logger("Shop.Chatty").LogInformation("line {I}", i);
             SpecLog.Write("what the spec says");
-            app.Logger("Shop.Chatty").LogError("the one that matters");
+            _app.Logger("Shop.Chatty").LogError("the one that matters");
         }
 
         var step = failed(recording).Steps[0];
@@ -267,7 +277,7 @@ public class LogCaptureTests(LogCaptureHost app) : IClassFixture<LogCaptureHost>
     [Fact]
     public void the_test_server_setting_can_be_left_alone()
     {
-        app.Alba.Server.PreserveExecutionContext.ShouldBeTrue();
+        _app.Alba.Server.PreserveExecutionContext.ShouldBeTrue();
 
         using var plain = new HostBuilder()
             .ConfigureWebHost(web => web.UseTestServer().Configure(_ => { }))
