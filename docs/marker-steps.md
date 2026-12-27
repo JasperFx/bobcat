@@ -101,6 +101,21 @@ add 4" is not a Given, a When or a Then:
 An empty keyword renders no label, and it is never promoted to `And`, because `And` is a word the
 author never wrote.
 
+### Static helpers and extension methods {#static-helpers}
+
+A step helper can be static, on a static class or an ordinary one, so a set of shared steps needs no
+base class and no instance. It can be an extension method too, and a placeholder can name the value it
+extends:
+
+<<< ../src/Bobcat.Projected.Acceptance.Tests/StaticStepHelperTests.cs#static-step-helpers{cs}
+
+`store.Holds(3)` renders as "Then main holds 3 orders", and `StoreSteps.Holds(store, 3)` renders the same.
+`out`, `ref` and `in` parameters work on any helper. A placeholder can't show an `out` or `ref` parameter,
+because the sentence is written before the helper runs.
+
+Before Bobcat 1.6, each of these stopped the build with errors in `BobcatStepInterceptors.g.cs` (CS0721,
+CS0176, CS1620 or CS9144). Upgrade, or make the helper an instance method without `out` or `ref`.
+
 ### A decorated helper cannot be `protected`
 
 A C# interceptor must be an extension method, and an extension method cannot see a `protected`
