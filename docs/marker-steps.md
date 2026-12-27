@@ -13,6 +13,9 @@ The steps arrive three ways, and they compose freely in one test:
 | **Decorated step helpers** | `[Given]`, `[When]`, `[Then]`, `[Check]` or `[Step]` on a method you write. Every call to it renders as that step, with its own timing and verdict |
 | **Marker comments** | `// Given …`, `// When …`, `// Then …` in a test body, declaring the narrative of a test that calls no decorated helper at all |
 
+A rule that has to hold for every history of events, rather than for one you arranged, is
+[a specification of its own](any-history.md).
+
 The constraint that shaped all three: a large existing suite has to be able to adopt this **one class
 at a time**, without a base class, a signature change, or a rewrite. Marten's `DaemonTests` was the
 first real subject ([JasperFx/marten#5363](https://github.com/JasperFx/marten/pull/5363)) --

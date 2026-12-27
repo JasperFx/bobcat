@@ -103,6 +103,10 @@ public class VocabularyCatalogueTests
                                               + string.Join(Environment.NewLine, vocabulary.Helpers.Select(x => x.Id)));
 
     [Fact]
+    public void bobcats_own_api_is_not_a_vocabulary_the_project_references()
+        => vocabularyOf(shipping.Value).Helpers.ShouldNotContain(x => x.Class.StartsWith("Bobcat.AnyHistory"));
+
+    [Fact]
     public void the_registration_compiles_and_writes_only_when_a_listing_asks()
     {
         var outcome = shipping.Value;

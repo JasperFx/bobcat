@@ -50,6 +50,8 @@ public sealed class DeclaredDefaults : IUnspecifiedValues
     /// <summary>The members a default is declared for, as <c>Type.Member</c>.</summary>
     public IReadOnlyList<string> Declared => _defaults.Keys.Select(x => $"{x.Type.Name}.{x.Member}").Order().ToList();
 
+    internal bool Declares(Type type, string member) => _defaults.ContainsKey((type, member));
+
     public bool TryValueFor(UnspecifiedMember member, out object? value)
     {
         var name = member.Path[(member.Path.LastIndexOf('.') + 1)..];

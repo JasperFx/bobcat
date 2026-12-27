@@ -48,6 +48,7 @@ export default defineConfig({
           { text: 'Getting Started', link: '/getting-started' },
           { text: 'Writing Specifications', link: '/marker-steps' },
           { text: 'Expected Objects', link: '/expected-objects' },
+          { text: 'Rules for Any History', link: '/any-history' },
           { text: 'Shouldly Assertions as Steps', link: '/shouldly' },
           { text: 'Custom Telemetry on Failure', link: '/failure-telemetry' },
           { text: 'Your Application\'s Logs', link: '/app-logs' },
