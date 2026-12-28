@@ -27,12 +27,20 @@ namespace Bobcat.Supervisor;
 /// A test marked <c>Isolated</c> does not tolerate company, so it is soaked after the others, by
 /// itself, serially and in a fresh process each time.
 /// </para>
+/// <para>
+/// <see cref="Neighbours"/> turns on interleaved mode: every repetition also runs a sample of the suite's
+/// other tests in the same process, drawn from <see cref="Seed"/>, so a test that fails only after another
+/// one ran can be caught. Only the selected tests' verdicts count. A failure that a neighbour's failure
+/// came just before names that neighbour.
+/// </para>
 /// </remarks>
 public sealed class Soak
 {
     private readonly IWorkerFactory _factory;
     private readonly object _gate = new();
     private Dictionary<string, Tally> _tallies = new(StringComparer.Ordinal);
+    private IReadOnlyList<WorkerTest> _pool = [];
+    private int _seed;
     private string? _abort;
     private bool _outOfTime;
     private long _started;
@@ -78,6 +86,19 @@ public sealed class Soak
     /// <summary>The commit the tests were built from, carried onto the results.</summary>
     public string? Commit { get; set; }
 
+    /// <summary>
+    /// Interleaved mode (bobcat#984): how many of the suite's other tests to run beside the selected ones in
+    /// every repetition, a shuffled sample drawn afresh each time. Their verdicts are not counted. Null, the
+    /// default, runs the selected tests alone. A test marked <c>Isolated</c> never gets neighbours.
+    /// </summary>
+    public int? Neighbours { get; set; }
+
+    /// <summary>
+    /// The seed the neighbours are drawn from. Null picks one; <see cref="SoakResults.Seed"/> reports it, so
+    /// the same seed, suite and selection draw the same neighbours for every repetition again.
+    /// </summary>
+    public int? Seed { get; set; }
+
     /// <summary>Called after each repetition with how many have finished and how many were asked for.</summary>
     public Action<int, int>? Progress { get; set; }
 
@@ -99,12 +120,26 @@ public sealed class Soak
         _tallies = new Dictionary<string, Tally>(StringComparer.Ordinal);
         _abort = null;
         _outOfTime = false;
+        _pool = [];
+        _seed = Seed ?? Random.Shared.Next();
 
         var interrupted = false;
         try
         {
-            var tests = await discover(ct);
+            var (tests, all) = await discover(ct);
             foreach (var test in tests) _tallies[test.Uid] = new Tally(test);
+
+            if (Neighbours is not null)
+            {
+                // Sorted, so a seed draws the same neighbours on any machine that discovers the same tests
+                _pool =
+                [
+                    .. all.Where(t => !_tallies.ContainsKey(t.Uid) && !Supervisor.IsIsolated(t.Traits))
+                        .OrderBy(t => t.DisplayName, StringComparer.Ordinal).ThenBy(t => t.Uid, StringComparer.Ordinal)
+                ];
+                Log?.Invoke($"Interleaving with {Math.Min(Neighbours.Value, _pool.Count)} of {_pool.Count} other test(s), seed {_seed}");
+            }
+
             Log?.Invoke($"Soaking {tests.Count} test(s), {Times} time(s) each");
 
             var together = tests.Where(t => !Supervisor.IsIsolated(t.Traits)).Select(t => t.Uid).ToList();
@@ -131,11 +166,15 @@ public sealed class Soak
             Commit = Commit,
             OutOfTime = _outOfTime,
             Interrupted = interrupted,
-            AbortReason = _abort
+            AbortReason = _abort,
+            Neighbours = Neighbours,
+            NeighbourPool = Neighbours is null ? 0 : _pool.Count,
+            Seed = Neighbours is null ? null : _seed
         };
     }
 
-    private async Task<IReadOnlyList<WorkerTest>> discover(CancellationToken ct)
+    /// <summary>The selected tests, and everything the worker has, which is where neighbours come from.</summary>
+    private async Task<(IReadOnlyList<WorkerTest> Selected, IReadOnlyList<WorkerTest> All)> discover(CancellationToken ct)
     {
         // The same listing the supervisor asks its discovery worker for: a suite writes its manifest
         // as its assembly loads, and that is what joins an identity to the uids that run it.
@@ -149,6 +188,7 @@ public sealed class Soak
         {
             IReadOnlyList<WorkerTest> tests;
             await using (var worker = await _factory.Launch(context, ct)) tests = await worker.Discover(ct);
+            var all = tests;
 
             if (Specifications.NarrowsAnything)
             {
@@ -156,7 +196,7 @@ public sealed class Soak
                 {
                     _abort = "Specifications were selected by identity, but the worker wrote no spec manifest to join "
                              + "them to its tests (is it a Bobcat spec suite?)";
-                    return [];
+                    return ([], all);
                 }
 
                 var (selected, missing) = SpecUidJoin.Select(SpecManifest.Read(path), tests, Specifications);
@@ -164,12 +204,12 @@ public sealed class Soak
                 tests = selected;
             }
 
-            return Filter is null ? tests : [.. tests.Where(Filter)];
+            return (Filter is null ? tests : [.. tests.Where(Filter)], all);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             _abort = $"The worker's tests could not be listed: {e.Message}";
-            return [];
+            return ([], []);
         }
         finally
         {
@@ -194,11 +234,12 @@ public sealed class Soak
                     try
                     {
                         worker ??= new LiveWorker(await _factory.Launch(new WorkerLaunchContext(lane, purpose), ct), Time);
-                        var (result, stalled) = await run(worker, next.Uids, ct);
+                        var uids = purpose == WorkerPurpose.Lane ? interleave(next.Repetition, next.Uids) : next.Uids;
+                        var (result, stalled) = await run(worker, uids, ct);
 
                         // A worker that took the same Ctrl+C as this process did not crash.
                         ct.ThrowIfCancellationRequested();
-                        record(next.Repetition, result, stalled);
+                        record(next.Repetition, result, stalled, worker.FinishedInOrder());
 
                         if (fresh || result.Crashed || stalled.Count > 0)
                         {
@@ -245,11 +286,37 @@ public sealed class Soak
         }
     }
 
+    /// <summary>
+    /// The repetition's request in interleaved mode: the selected tests and a sample of the pool, shuffled
+    /// together. Drawn from the seed and the repetition number alone, so a replay draws the same whichever lane
+    /// claims the repetition.
+    /// </summary>
+    private IReadOnlyList<string> interleave(int repetition, IReadOnlyList<string> selected)
+    {
+        if (Neighbours is not { } wanted || _pool.Count == 0) return selected;
+
+        var random = new Random(unchecked(_seed * 7919 + repetition));
+        var pool = _pool.Select(t => t.Uid).ToArray();
+        var count = Math.Min(wanted, pool.Length);
+
+        // A partial Fisher-Yates: the first `count` of the pool, drawn without repeats
+        for (var i = 0; i < count; i++)
+        {
+            var j = random.Next(i, pool.Length);
+            (pool[i], pool[j]) = (pool[j], pool[i]);
+        }
+
+        var request = selected.Concat(pool.Take(count)).ToArray();
+        random.Shuffle(request);
+        return request;
+    }
+
     /// <summary>One repetition, killing the worker when a test has been in flight too long.</summary>
     private async Task<(WorkerRunResult Result, IReadOnlyDictionary<string, TimeSpan> Stalled)> run(
         LiveWorker worker, IReadOnlyList<string> uids, CancellationToken ct)
     {
         worker.InFlight.Clear();
+        worker.ClearFinished();
         var running = worker.Client.Run(uids, ct);
         IReadOnlyDictionary<string, TimeSpan> stalled = new Dictionary<string, TimeSpan>();
 
@@ -281,10 +348,34 @@ public sealed class Soak
         return (await running, stalled);
     }
 
-    private void record(int repetition, WorkerRunResult result, IReadOnlyDictionary<string, TimeSpan> stalled)
+    private void record(int repetition, WorkerRunResult result, IReadOnlyDictionary<string, TimeSpan> stalled,
+        IReadOnlyList<string> finished)
     {
         lock (_gate)
         {
+            // The order verdicts arrived in, so a failure can name the neighbour that failed just before it.
+            // Anything the update stream missed goes at the end, in the order the result lists it.
+            var outcomes = new Dictionary<string, WorkerOutcome>(StringComparer.Ordinal);
+            foreach (var outcome in result.Outcomes) outcomes[outcome.Uid] = outcome;
+            var order = finished.Where(outcomes.ContainsKey).Distinct(StringComparer.Ordinal).ToList();
+            order.AddRange(result.Outcomes.Select(o => o.Uid).Where(uid => !order.Contains(uid, StringComparer.Ordinal)).Distinct(StringComparer.Ordinal));
+
+            string? failedNeighbourBefore(string uid)
+            {
+                if (Neighbours is null) return null;
+
+                for (var i = order.IndexOf(uid) - 1; i >= 0; i--)
+                {
+                    if (_tallies.ContainsKey(order[i])) continue;
+                    if (outcomes[order[i]].State is WorkerTestState.Failed or WorkerTestState.Error or WorkerTestState.Timeout)
+                    {
+                        return outcomes[order[i]].DisplayName;
+                    }
+                }
+
+                return null;
+            }
+
             foreach (var outcome in result.Outcomes)
             {
                 if (!_tallies.TryGetValue(outcome.Uid, out var tally)) continue;
@@ -309,7 +400,8 @@ public sealed class Soak
                             break;
                         }
 
-                        tally.Fail(repetition, outcome.ErrorType, outcome.ErrorMessage, outcome.StackTrace);
+                        tally.Fail(repetition, outcome.ErrorType, outcome.ErrorMessage, outcome.StackTrace,
+                            failedNeighbourBefore(outcome.Uid));
                         tally.Time(repetition, outcome.Duration);
                         break;
 
@@ -317,7 +409,8 @@ public sealed class Soak
                         if (stalled.TryGetValue(outcome.Uid, out var elapsed))
                         {
                             tally.Fail(repetition, null,
-                                FormattableString.Invariant($"Stalled: no verdict after {elapsed.TotalSeconds:0.#}s, so its worker was killed"), null);
+                                FormattableString.Invariant($"Stalled: no verdict after {elapsed.TotalSeconds:0.#}s, so its worker was killed"), null,
+                                failedNeighbourBefore(outcome.Uid));
                         }
                         else if (stalled.Count == 0)
                         {
@@ -335,18 +428,38 @@ public sealed class Soak
     /// <summary>A worker and what it is running now.</summary>
     private sealed class LiveWorker : IAsyncDisposable
     {
+        private readonly List<string> _finished = [];
+
         public LiveWorker(IWorkerClient client, TimeProvider time)
         {
             Client = client;
             client.OnTestUpdate(update =>
             {
-                if (update.InProgress) InFlight.TryAdd(update.Uid, time.GetTimestamp());
-                else InFlight.TryRemove(update.Uid, out _);
+                if (update.InProgress)
+                {
+                    InFlight.TryAdd(update.Uid, time.GetTimestamp());
+                }
+                else
+                {
+                    InFlight.TryRemove(update.Uid, out _);
+                    lock (_finished) _finished.Add(update.Uid);
+                }
             });
         }
 
         public IWorkerClient Client { get; }
         public ConcurrentDictionary<string, long> InFlight { get; } = new(StringComparer.Ordinal);
+
+        public void ClearFinished()
+        {
+            lock (_finished) _finished.Clear();
+        }
+
+        /// <summary>The tests that reached a verdict in this repetition, in the order they did.</summary>
+        public IReadOnlyList<string> FinishedInOrder()
+        {
+            lock (_finished) return [.. _finished];
+        }
 
         public ValueTask DisposeAsync() => Client.DisposeAsync();
     }
@@ -355,7 +468,7 @@ public sealed class Soak
     private sealed class Tally(WorkerTest test)
     {
         private readonly List<(int Repetition, TimeSpan Duration)> _durations = [];
-        private readonly Dictionary<(string? Type, string Shape), (string? Example, string? Stack, List<int> Repetitions)> _failures = new();
+        private readonly Dictionary<(string? Type, string Shape), (string? Example, string? Stack, List<int> Repetitions, Dictionary<string, int> Neighbours)> _failures = new();
 
         public WorkerTest Test { get; } = test;
         public int Passed { get; set; }
@@ -369,17 +482,18 @@ public sealed class Soak
             if (duration is { } measured) _durations.Add((repetition, measured));
         }
 
-        public void Fail(int repetition, string? type, string? message, string? stackTrace)
+        public void Fail(int repetition, string? type, string? message, string? stackTrace, string? failedNeighbour)
         {
             Failed++;
 
             var key = (type, SoakResults.ShapeOf(message));
             if (!_failures.TryGetValue(key, out var group))
             {
-                _failures[key] = group = (message, FailureStack.Excerpt(stackTrace), []);
+                _failures[key] = group = (message, FailureStack.Excerpt(stackTrace), [], new Dictionary<string, int>(StringComparer.Ordinal));
             }
 
             group.Repetitions.Add(repetition);
+            if (failedNeighbour is not null) group.Neighbours[failedNeighbour] = group.Neighbours.GetValueOrDefault(failedNeighbour) + 1;
         }
 
         public SoakTest ToTest(int? stopAfter) => new(Test.Uid, Test.DisplayName)
@@ -395,7 +509,15 @@ public sealed class Soak
             [
                 .. _failures
                     .Select(x => new SoakFailure(x.Key.Type, x.Key.Shape, x.Value.Example, x.Value.Stack,
-                        [.. x.Value.Repetitions.Order()]))
+                        [.. x.Value.Repetitions.Order()])
+                    {
+                        FailedNeighbours =
+                        [
+                            .. x.Value.Neighbours
+                                .OrderByDescending(n => n.Value).ThenBy(n => n.Key, StringComparer.Ordinal)
+                                .Select(n => new SoakNeighbour(n.Key, n.Value))
+                        ]
+                    })
                     .OrderByDescending(x => x.Count).ThenBy(x => x.Repetitions[0])
             ],
             Durations = spread()

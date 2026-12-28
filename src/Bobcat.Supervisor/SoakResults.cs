@@ -16,7 +16,16 @@ public sealed record SoakFailure(
     string? ErrorType, string MessageShape, string? Example, string? StackTrace, IReadOnlyList<int> Repetitions)
 {
     public int Count => Repetitions.Count;
+
+    /// <summary>
+    /// In interleaved mode, the neighbours whose own failure came just before one of these, and how many
+    /// times; the most frequent first. Empty when none did, or when the soak had no neighbours.
+    /// </summary>
+    public IReadOnlyList<SoakNeighbour> FailedNeighbours { get; init; } = [];
 }
+
+/// <summary>A neighbour of a soaked test that failed just before it did, <see cref="Count"/> times.</summary>
+public sealed record SoakNeighbour(string DisplayName, int Count);
 
 /// <summary>A 95% range for a true failure rate, as fractions from 0 to 1.</summary>
 public sealed record FailureRange(double Low, double High)
@@ -116,6 +125,15 @@ public sealed record SoakResults
 
     /// <summary>Why the soak could not go on: the environment was lost, or a worker would not start.</summary>
     public string? AbortReason { get; init; }
+
+    /// <summary>Interleaved mode: how many neighbours each repetition asked for; null when the soak had none.</summary>
+    public int? Neighbours { get; init; }
+
+    /// <summary>How many of the suite's other tests the neighbours were drawn from.</summary>
+    public int NeighbourPool { get; init; }
+
+    /// <summary>The seed the neighbours were drawn from, to replay them with; null when the soak had none.</summary>
+    public int? Seed { get; init; }
 
     /// <summary>
     /// 0 when every run passed, 1 when a test failed, 2 when the soak cannot say: it was aborted or

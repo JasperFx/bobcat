@@ -576,6 +576,7 @@ Each **repetition** runs every selected specification once.
 | serial, the default | races and timeouts, and a specification that its own leftovers break: a static, a table nobody truncates, a port still held |
 | `--fresh` | the same without leftovers in memory, because each repetition gets a new process. Slower: every repetition pays for the start. Fails serially but not here? State in the process is the cause |
 | `--workers N` | failures under load. The repetitions are shared, not multiplied: `--times 100 --workers 4` is still 100 runs of each specification |
+| `--interleaved` <Badge type="tip" text="1.6.0" /> | a specification that another one breaks. [Below](#soak-interleaved) |
 
 ::: warning A failure only a parallel soak finds may be the soak's own doing
 With `--workers`, a specification runs **against copies of itself**, which an ordinary run never
@@ -587,6 +588,31 @@ a database per lane from it ([the lane number](#lane)), or a [host of your own](
 
 A specification with an `Isolated` trait is always soaked by itself, one at a time and in a fresh
 process, after the others.
+
+### Interleaved: among the rest of the suite <Badge type="tip" text="1.6.0" /> {#soak-interleaved}
+
+A specification that passes on its own and fails in a full run is usually being broken by another one
+that ran before it in the same process. `--interleaved` runs each repetition alongside 20 of the suite's other
+specifications. A fresh sample is drawn every time and shuffled together with the selected specifications,
+all in one process. `--neighbours K` takes K instead of 20 (and turns the mode on by itself).
+
+```bash
+bobcat soak --scenario "ships the order" --times 200 --interleaved
+bobcat soak --scenario "ships the order" --times 200 --neighbours 50 --seed 1234   # replay a soak's draw
+```
+
+- **Only the selected specifications count.** The neighbours' verdicts are not reported, and a failing
+  neighbour changes no rate.
+- **A failure names the neighbour that failed just before it**, the nearest one in that repetition, with
+  how many of the failures it preceded: `3 of 4 just after a neighbour failed: Billing.refund_a_paid_order`.
+  That is a lead, not a proof. Soak the two together to check it.
+- **The seed is printed** (`Interleaved: 20 of 140 other test(s) in every repetition, not counted; seed 1234
+  (--seed 1234 replays it)`), and `--seed` draws the same neighbours for every repetition again, as long
+  as the suite and the selection are the same. The JSON report carries `neighbours`, `neighbourPool` and
+  `seed`, and each failure's `failedNeighbours`.
+- The neighbours come from everything the test project has besides the selection. A specification
+  marked `Isolated` is never a neighbour, and one selected for the soak still runs alone.
+- It combines with `--workers` and `--fresh`. In the ledger its mode is `interleaved`.
 
 ### Reading the range {#soak-range}
 
@@ -635,6 +661,9 @@ flakiness.
 | `--json` | the report as JSON on standard output, everything else on standard error |
 | `--out <file>` | also write the JSON report to a file |
 | `--ledger <file>` <Badge type="tip" text="1.6.0" /> | record each specification's soak in this [test ledger](#soak-ledger), creating the file if it is missing |
+| `--interleaved` <Badge type="tip" text="1.6.0" /> | run each repetition among 20 of the suite's other specifications, which aren't counted ([interleaved](#soak-interleaved)) |
+| `--neighbours K` <Badge type="tip" text="1.6.0" /> | K neighbours instead of 20; turns on `--interleaved` |
+| `--seed N` <Badge type="tip" text="1.6.0" /> | the seed the neighbours are drawn from, to replay a soak's; only with `--interleaved` or `--neighbours` |
 
 **Exit 0 means every run passed**, so a soak can be a gate step ("stable over 500 runs"). It is non-zero
 when anything failed, and also when the soak can't say: it was aborted or interrupted, a worker died,
@@ -651,7 +680,8 @@ A soak doesn't publish to `bobcat ui`, writes no [results files](#results-file),
 one record per specification:
 
 - the specification, under the same key its supervised runs use;
-- the mode: `serial`, `parallel` (with the number of workers), `fresh`, or `isolated` for one marked `Isolated`;
+- the mode: `serial`, `parallel` (with the number of workers), `fresh`, `interleaved`, or `isolated` for one
+  marked `Isolated`;
 - how many runs reached a verdict, how many failed, and the 95% range;
 - the failures grouped by cause (exception type and folded message, with a count);
 - when it started, and the commit.

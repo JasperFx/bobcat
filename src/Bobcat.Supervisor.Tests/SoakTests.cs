@@ -270,6 +270,98 @@ public class SoakTests
         output.ToString().ShouldContain("0 of 100 runs failed");
     }
 
+    // ------------------------------------------------------------------- interleaved
+
+    private static readonly WorkerTest[] others =
+        [.. Enumerable.Range(1, 30).Select(i => FakeWorkerFactory.InClass($"Ns.Other{i:00}", "neighbour"))];
+
+    [Fact]
+    public async Task interleaved_runs_the_selected_test_among_a_fresh_sample_of_the_others_and_counts_only_it()
+    {
+        var factory = suite((_, _, _) => WorkerTestState.Passed, [one, .. others]);
+
+        var results = await new Soak(factory)
+        {
+            Times = 6, Neighbours = 5, Seed = 42, Filter = test => test.Uid == one.Uid
+        }.Run();
+
+        results.Tests.ShouldHaveSingleItem().Runs.ShouldBe(6);
+        results.Seed.ShouldBe(42);
+        results.Neighbours.ShouldBe(5);
+        results.NeighbourPool.ShouldBe(30);
+
+        var requests = factory.RunningWorkers.Single().Runs.Select(r => r!).ToList();
+        requests.Count.ShouldBe(6);
+        requests.ShouldAllBe(r => r.Count == 6 && r.Contains(one.Uid) && r.Distinct().Count() == 6);
+        requests.Select(r => string.Join(",", r.Order())).Distinct().Count().ShouldBeGreaterThan(1);
+    }
+
+    [Fact]
+    public async Task the_same_seed_draws_the_same_neighbours_whichever_lane_runs_the_repetition()
+    {
+        async Task<List<string>> draw(int seed, int workers)
+        {
+            var factory = suite((_, _, _) => WorkerTestState.Passed, [one, .. others]);
+            await new Soak(factory)
+            {
+                Times = 8, Neighbours = 4, Seed = seed, MaxParallelWorkers = workers, Filter = test => test.Uid == one.Uid
+            }.Run();
+
+            return [.. factory.RunningWorkers.SelectMany(w => w.Runs).Select(r => string.Join(",", r!.Order())).Order()];
+        }
+
+        (await draw(7, 1)).ShouldBe(await draw(7, 3));
+        (await draw(7, 1)).ShouldNotBe(await draw(8, 1));
+    }
+
+    [Fact]
+    public async Task a_failure_names_the_neighbour_that_failed_just_before_it()
+    {
+        var culprit = others[0];
+        var factory = new FakeWorkerFactory
+        {
+            Tests = [one, .. others],
+            Outcome = (uid, _, worker) => uid == culprit.Uid ? WorkerTestState.Failed
+                // Fails exactly when the culprit already ran in this request, before it
+                : uid == one.Uid && worker.Runs[^1]!.TakeWhile(x => x != one.Uid).Contains(culprit.Uid) ? WorkerTestState.Failed
+                : WorkerTestState.Passed
+        };
+
+        var results = await new Soak(factory)
+        {
+            Times = 40, Neighbours = 10, Seed = 1, Filter = test => test.Uid == one.Uid
+        }.Run();
+
+        var test = results.Tests.ShouldHaveSingleItem();
+        test.Failed.ShouldBeGreaterThan(0);
+        var failure = test.Failures.ShouldHaveSingleItem();
+        failure.FailedNeighbours.ShouldHaveSingleItem().ShouldBe(new SoakNeighbour(culprit.DisplayName, test.Failed));
+
+        var text = SoakReport.ToText(results);
+        text.ShouldContain($"Interleaved: 10 of 30 other test(s) in every repetition, not counted; seed 1 (--seed 1 replays it)");
+        text.ShouldContain($"{test.Failed} of {test.Failed} just after a neighbour failed: {culprit.DisplayName}");
+        SoakLedger.From(results, "s").ShouldHaveSingleItem().Mode.ShouldBe("interleaved");
+    }
+
+    [Fact]
+    public async Task an_isolated_test_gets_no_neighbours_and_no_neighbour_is_ever_isolated()
+    {
+        var alone = FakeWorkerFactory.InClass("Ns.Gamma", "alone", "Isolated=true");
+        var loner = FakeWorkerFactory.InClass("Ns.Delta", "loner", "Isolated=true");
+        var factory = suite((_, _, _) => WorkerTestState.Passed, [one, alone, loner, .. others]);
+
+        var results = await new Soak(factory)
+        {
+            Times = 3, Neighbours = 50, Filter = test => test.Uid == one.Uid || test.Uid == alone.Uid
+        }.Run();
+
+        results.NeighbourPool.ShouldBe(30);
+        var requests = factory.RunningWorkers.SelectMany(w => w.Runs).Select(r => r!).ToList();
+        requests.Where(r => r.Contains(alone.Uid)).ShouldAllBe(r => r.Count == 1);
+        requests.ShouldAllBe(r => !r.Contains(loner.Uid));
+        requests.Where(r => r.Contains(one.Uid)).ShouldAllBe(r => r.Count == 31);
+    }
+
     // ------------------------------------------------------------------- the ledger
 
     [Fact]

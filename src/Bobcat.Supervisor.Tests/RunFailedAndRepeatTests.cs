@@ -245,6 +245,29 @@ public class RunFailedAndRepeatTests : IDisposable
     }
 
     [Fact]
+    public async Task an_interleaved_soak_counts_only_what_it_was_asked_for_and_says_how_to_replay_it()
+    {
+        // bobcat#984: the real worker's other specifications as neighbours, Basics/always fails among them
+        var soak = await command("soak", new Dictionary<string, string>(),
+            "--scenario", "passes", "--times", "3", "--neighbours", "4", "--seed", "5", "--json");
+
+        soak.ExitCode.ShouldBe(0, soak.Output + soak.Error);
+        var report = JsonNode.Parse(soak.Output)!;
+        report["seed"]!.GetValue<int>().ShouldBe(5);
+        report["neighbours"]!.GetValue<int>().ShouldBe(4);
+        report["neighbourPool"]!.GetValue<int>().ShouldBeGreaterThan(4);
+        // Only what --scenario selected is reported (passes and also_passes), never a neighbour
+        var tests = report["tests"]!.AsArray().Select(x => x!).ToList();
+        tests.Select(x => x["displayName"]!.GetValue<string>()).ShouldAllBe(name => name.EndsWith("passes"));
+        tests.ShouldAllBe(x => x["runs"]!.GetValue<int>() == 3);
+        tests[0]["evidence"]!.GetValue<string>().ShouldContain("interleaved with 4 other tests (seed 5)");
+
+        var seedAlone = await command("soak", new Dictionary<string, string>(), "--scenario", "passes", "--seed", "5");
+        seedAlone.ExitCode.ShouldNotBe(0);
+        seedAlone.Output.ShouldContain("--seed draws the neighbours of an interleaved soak");
+    }
+
+    [Fact]
     public async Task soak_refuses_a_whole_suite_and_a_flag_that_makes_no_sense()
     {
         var bare = await command("soak", new Dictionary<string, string>());

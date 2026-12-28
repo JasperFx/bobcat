@@ -125,7 +125,7 @@ public class ShortFlagTests
         { "run", "--rule" },
         // soak (bobcat#984): the selection flags' spellings, and -f / -s stay nobody's
         { "soak", "--failed" }, { "soak", "--fresh" }, { "soak", "--for" }, { "soak", "--stall" }, { "soak", "--stop-after" },
-        { "soak", "--ledger" },
+        { "soak", "--ledger" }, { "soak", "--interleaved" }, { "soak", "--neighbours" }, { "soak", "--seed" },
         { "preview", "--framework" }, { "preview", "--feature" }, { "preview", "--configuration" }, { "preview", "--chapter" },
         { "watch", "--scenario" }, { "watch", "--slice" }, { "watch", "--results" },
         // results-schema: --baseline and --baseline-name were both -b

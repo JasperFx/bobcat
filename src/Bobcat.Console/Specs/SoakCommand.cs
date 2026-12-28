@@ -42,6 +42,18 @@ public class SoakInput : SpecTargetInput
     [Description("Also write the JSON report to this file")]
     public string? OutFlag { get; set; }
 
+    [Description("Interleaved: run each repetition among 20 of the suite's other tests (see --neighbours), whose verdicts are not counted")]
+    [FlagAlias("interleaved", true)]
+    public bool InterleavedFlag { get; set; }
+
+    [Description("Interleaved: how many of the suite's other tests to run in every repetition; implies --interleaved")]
+    [FlagAlias("neighbours", true)]
+    public int? NeighboursFlag { get; set; }
+
+    [Description("Interleaved: the seed the neighbours are drawn from, to replay a soak's; the report prints the one it used")]
+    [FlagAlias("seed", true)]
+    public int? SeedFlag { get; set; }
+
     [Description("Record each specification's soak in this test ledger file, created if missing; `bobcat flakiness` reads it")]
     [FlagAlias("ledger", true)]
     public string? LedgerFlag { get; set; }
@@ -60,6 +72,8 @@ public class SoakInput : SpecTargetInput
         if (TimesFlag < 1) return "--times must be 1 or more.";
         if (WorkersFlag < 1) return "--workers must be 1 or more.";
         if (StopAfterFlag is < 1) return "--stop-after must be 1 or more.";
+        if (NeighboursFlag is < 1) return "--neighbours must be 1 or more.";
+        if (SeedFlag is not null && Neighbours is null) return "--seed draws the neighbours of an interleaved soak; add --interleaved or --neighbours.";
 
         if (ForFlag is not null)
         {
@@ -84,6 +98,12 @@ public class SoakInput : SpecTargetInput
             ? null
             : "Say what to soak: --failed, --feature, --scenario, --slice, --chapter, --domain, --pattern, --rule or --trait.";
     }
+
+    /// <summary>The neighbours an interleaved soak asks for; null when it is not interleaved.</summary>
+    internal int? Neighbours => NeighboursFlag ?? (InterleavedFlag ? DefaultNeighbours : null);
+
+    /// <summary>What <c>--interleaved</c> asks for without <c>--neighbours</c>.</summary>
+    internal const int DefaultNeighbours = 20;
 
     private static string notADuration(string flag, string value)
         => $"{flag} '{value}' is not a duration; write it as 90s, 5m, 1h, 500ms or 00:05:00.";
@@ -154,6 +174,8 @@ public class SoakCommand : JasperFxAsyncCommand<SoakInput>
             StopAfterFailures = input.StopAfterFlag,
             StallThreshold = stall,
             Specifications = SpecSelection.Of(chosen.Identities),
+            Neighbours = input.Neighbours,
+            Seed = input.SeedFlag,
             Commit = await commitOf(project.Directory)
         };
 

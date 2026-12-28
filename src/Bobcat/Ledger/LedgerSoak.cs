@@ -23,8 +23,9 @@ public sealed record LedgerSoakCause(string? Type, string Shape, int Count);
 /// <param name="DisplayName">The test's display name, the ledger's key, as for <see cref="LedgerRun"/>.</param>
 /// <param name="Mode">
 /// How the soak ran it: <c>serial</c> (one process), <c>parallel</c> (<see cref="Workers"/> processes running
-/// copies of it), <c>fresh</c> (a new process for every run, <see cref="Workers"/> of them at a time), or
-/// <c>isolated</c> (marked <c>Isolated</c>, so alone and fresh whatever the soak was asked).
+/// copies of it), <c>fresh</c> (a new process for every run, <see cref="Workers"/> of them at a time),
+/// <c>interleaved</c> (among a sample of the suite's other tests), or <c>isolated</c> (marked <c>Isolated</c>,
+/// so alone and fresh whatever the soak was asked).
 /// </param>
 /// <param name="Runs">The runs that reached a verdict, which is what the rate is over.</param>
 /// <param name="Failed">How many of them failed.</param>

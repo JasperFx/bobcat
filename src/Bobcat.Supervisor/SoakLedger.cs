@@ -40,9 +40,10 @@ public static class SoakLedger
         ];
     }
 
-    /// <summary><c>isolated</c>, <c>fresh</c>, <c>parallel</c> or <c>serial</c>: see <see cref="LedgerSoak.Mode"/>.</summary>
+    /// <summary><c>isolated</c>, <c>interleaved</c>, <c>fresh</c>, <c>parallel</c> or <c>serial</c>: see <see cref="LedgerSoak.Mode"/>.</summary>
     internal static string ModeOf(SoakResults results, SoakTest test)
         => test.Isolated ? "isolated"
+            : results.Neighbours is not null ? "interleaved"
             : results.FreshProcesses ? "fresh"
             : results.Workers > 1 ? "parallel"
             : "serial";
