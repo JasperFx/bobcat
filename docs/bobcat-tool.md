@@ -236,7 +236,7 @@ the plain run. `--results`, `--verbose` and every selection flag work on both.
   the last verdict for a specification is the one that counts.
 - **`--workers N`** runs N lanes, each a worker process, partitioned by test class, never by test:
   a class's fixtures and static state stay in one process. Classes that share a database still
-  collide; give each lane its own database before raising it.
+  collide; give each lane its own database before raising it, using [the lane number](#lane).
 - **There is no default per-specification timeout**; that is the test framework's job. A supervised
   run instead **names** a specification that has been in flight for 5 minutes (`--stall` changes
   that) in a "Stalled" section of the report, and does nothing else unless `--stall-action` says
@@ -306,6 +306,18 @@ the plain run. `--results`, `--verbose` and every selection flag work on both.
 - **`--json` is refused** for a supervised run: it writes one results file per worker request, so
   there is no single file to print. Use `--results <dir>`.
 - `--repeat` replays the supervision flags with the rest, the seed, the shard, the ledger and the distribution included.
+
+### The lane number: `BOBCAT_LANE` <Badge type="tip" text="1.6.0" /> {#lane}
+
+Each worker a supervised run starts is told its lane: the `BOBCAT_LANE` environment variable holds its
+number, from 0 to N-1 for `--workers N`, and `Bobcat.Runtime.WorkerLane.Current` reads it, or gives null
+when nothing supervised the process. So a suite can give each lane its own database, schema or port:
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/LaneSpecs.cs#database-per-lane{cs}
+
+A discovery, isolated or recycled worker is lane 0, because it never runs while the lanes do, so a suite
+needs as many databases as workers asked for. `bobcat soak --workers N` sets it the same way. A host of
+your own sets it too, under its `EnvironmentFor`, which wins if it sets `BOBCAT_LANE` itself.
 
 ### A suite that quietly stopped testing: `--counts` <Badge type="tip" text="1.6.0" /> {#counts}
 
@@ -568,8 +580,8 @@ Each **repetition** runs every selected specification once.
 With `--workers`, a specification runs **against copies of itself**, which an ordinary run never
 does. If the workers share a database, a queue or a port, the copies can collide. Give each worker
 its own first, or treat a parallel-only failure as unproven until a serial soak shows it too.
-The command line doesn't tell a worker which lane it is, so a database per lane needs either a suite
-that sets one up per process or [a host of your own](#soak-from-code).
+Each worker is told its lane in `BOBCAT_LANE` <Badge type="tip" text="1.6.0" />, so a suite can name
+a database per lane from it ([the lane number](#lane)), or a [host of your own](#soak-from-code) can.
 :::
 
 A specification with an `Isolated` trait is always soaked by itself, one at a time and in a fresh

@@ -63,6 +63,7 @@ declares on itself (issue #469). They're green unless `BOBCAT_HINT_PROBE` is set
 | — | `NarratedSpecs.*` | the marker-comment style, for contrast |
 | — (`docs/failure-telemetry.md`) | `TelemetrySpecs.*` | a step log, a scenario report with a judged red row, and an `IFailureCapture` attachment over `DispatchSteps`; one fails on purpose so the run writes them out |
 | — (`docs/expected-objects.md`) | `ExpectedObjectSpecs.*` | every expected-object form over `OrderGrammar`, once holding and once disagreeing: partial objects, whole objects, `Expect.Value`, collection members, inspectors (bobcat#992), a keyed dictionary, member checks; nine fail on purpose |
+| — (`docs/bobcat-tool.md#lane`) | `LaneSpecs.*` | a database named per lane from `WorkerLane.Current` (`BOBCAT_LANE`, bobcat#984); green |
 | — (`docs/shouldly.md`) | `ConditionSpecs.*` | Shouldly's `ShouldSatisfyAllConditions` as a step with a sub-step per condition, both overloads (bobcat#992); one fails on purpose |
 | — (`docs/getting-started.md`) | `GettingStartedSpecs.using_sentences` | the first specification over the cut-down `CalculatorSteps` grammar; green |
 | — (`docs/tutorials/specifications-with-code.md`) | `WithdrawalSpecs.*` | the tutorial's specs over `Account`: narrated, vocabulary, decision table, set verification, theory; three fail on purpose for the page's failure renderings |

@@ -19,8 +19,9 @@ namespace Bobcat.Supervisor;
 /// repetitions are shared between <see cref="MaxParallelWorkers"/> workers, so each test runs
 /// <see cref="Times"/> times however many workers there are. Parallel workers run a test against
 /// copies of itself, so a test whose copies share a database can fail from that alone: give each
-/// lane its own (<see cref="LaneDatabases"/>, <see cref="MtpWorkerFactory.ConnectionStrings"/>)
-/// before reading anything into a failure only a parallel soak finds.
+/// lane its own (<see cref="LaneDatabases"/>, <see cref="MtpWorkerFactory.ConnectionStrings"/>, or the
+/// suite's own from <see cref="WorkerLane.Current"/>) before reading anything into a failure only a
+/// parallel soak finds.
 /// </para>
 /// <para>
 /// A test marked <c>Isolated</c> does not tolerate company, so it is soaked after the others, by

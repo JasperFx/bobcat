@@ -180,6 +180,31 @@ public class SupervisorEndToEndTests : IDisposable
     }
 
     [Fact]
+    public async Task every_worker_of_a_parallel_soak_is_told_its_lane()
+    {
+        // bobcat#984: BOBCAT_LANE reaches a real worker process, one number per lane
+        var directory = Path.Combine(Path.GetTempPath(), $"bobcat-lanes-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var results = await new Soak(factory(new Dictionary<string, string> { ["BOBCAT_LANE_PROBE"] = directory }))
+            {
+                Times = 2,
+                MaxParallelWorkers = 2,
+                Filter = test => WorkerHosts.IsNamed(test.DisplayName, "Basics.passes")
+            }.Run();
+
+            results.Tests.ShouldHaveSingleItem().Passed.ShouldBe(2);
+            Directory.GetFiles(directory).Select(Path.GetFileName).Order()
+                .ShouldBe(["lane-0", "lane-1"]);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task a_worker_reads_its_connection_strings_through_configuration_as_an_aspire_app_would()
     {
         // Issue #414: the same IConfiguration.GetConnectionString call an application makes under an
