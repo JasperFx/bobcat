@@ -274,6 +274,20 @@ public class BobcatGenerator : IIncrementalGenerator
             spc.ReportDiagnostic(Diagnostic.Create(
                 Diagnostics.StepInSetup, finding.Location, finding.Method, finding.Setup)));
 
+        // 3f'''. BOBCAT049 (bobcat#1026): a class with tests of its own whose [BobcatFeature] is only on a base class,
+        //        so its specifications run but are missing from the preview, the manifest and the Event Model.
+        var inheritedFeatures = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                predicate: (node, _) => InheritedFeatures.IsCandidate(node),
+                transform: InheritedFeatures.Check)
+            .WithTrackingName("InheritedFeatures")
+            .Where(f => f != null)
+            .Select((f, _) => f!.Value);
+
+        context.RegisterSourceOutput(inheritedFeatures, (spc, finding) =>
+            spc.ReportDiagnostic(Diagnostic.Create(
+                Diagnostics.FeatureOnlyInherited, finding.Location, finding.Class, finding.Base, finding.Title)));
+
         // 3c''''. BOBCAT044 (bobcat#624): a member check the runtime cannot read as one assertion on one
         //         member (chained Shouldly, mostly), refused at the lambda instead of thrown at run time.
         var memberChecks = context.SyntaxProvider
@@ -564,7 +578,7 @@ internal static class Diagnostics
     /// <summary>The help link for <paramref name="id"/>: its section on <see cref="DocsPage"/>.</summary>
     public static string HelpLink(string id) => DocsPage + "#" + id.ToLowerInvariant();
 
-    // Ids are never renumbered or reused; the next new one is BOBCAT049 (048 is bobcat#987's, 047 is bobcat#967's, 040 is bobcat#610's, 041 bobcat#615's, 042 bobcat#570's, 043 bobcat#623's, 044 bobcat#624's, 045 bobcat#681's, 046 bobcat#552's). BOBCAT001-022, 030, 031 and 035 belonged to the Gherkin
+    // Ids are never renumbered or reused; the next new one is BOBCAT050 (049 is bobcat#1026's, 048 is bobcat#987's, 047 is bobcat#967's, 040 is bobcat#610's, 041 bobcat#615's, 042 bobcat#570's, 043 bobcat#623's, 044 bobcat#624's, 045 bobcat#681's, 046 bobcat#552's). BOBCAT001-022, 030, 031 and 035 belonged to the Gherkin
     // lane and were retired with it (bobcat#471); 025/026 went with the spec-ownership manifest
     // (issue #406); 033 is an MSBuild warning (buildTransitive/Bobcat.Generators.targets). A
     // diagnostic id a consumer has suppressed or searched for must keep meaning one thing.
@@ -958,6 +972,28 @@ internal static class Diagnostics
         DiagnosticSeverity.Warning,
         true,
         helpLinkUri: HelpLink("BOBCAT048"));
+
+    /// <summary>
+    /// bobcat#1026: a class with test methods of its own that inherits <c>[BobcatFeature]</c> from a base class without
+    /// carrying <c>[BobcatFeature]</c> or <c>[BobcatRule]</c> itself. Its specifications run and pass, because the
+    /// runtime records the class as a feature, but nothing at compile time lists them: they are missing from
+    /// <c>bobcat preview</c>, the spec manifest and the Event Model.
+    /// </summary>
+    /// <remarks>
+    /// A warning, and the attribute stays uninherited: inheriting it would move the identity of every subclass of a
+    /// shared test base (bobcat#600). The fix names the base's title, which is what adding the attribute keeps.
+    /// </remarks>
+    public static readonly DiagnosticDescriptor FeatureOnlyInherited = new(
+        "BOBCAT049",
+        "A specification class inherits [BobcatFeature] without carrying it",
+        "'{0}' has tests of its own and inherits [BobcatFeature] from '{1}', but the attribute isn't inherited. Its " +
+        "specifications run, but they are missing from bobcat preview, the spec manifest and the Event Model. Add " +
+        "[BobcatRule(\"...\")] to '{0}' if its tests illustrate one rule of the feature \"{2}\", or " +
+        "[BobcatFeature(\"{2}\")] to make them part of that feature without one.",
+        "Bobcat",
+        DiagnosticSeverity.Warning,
+        true,
+        helpLinkUri: HelpLink("BOBCAT049"));
 
     public static readonly DiagnosticDescriptor SliceBindingConflict = new(
         "BOBCAT023",

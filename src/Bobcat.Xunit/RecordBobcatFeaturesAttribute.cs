@@ -56,7 +56,9 @@ public sealed class RecordBobcatFeaturesAttribute : Attribute, IBeforeAfterTestA
     /// nothing on the class or the method opens one already.
     /// </summary>
     public static bool Applies(Type testClass, MethodInfo method)
-        => testClass.IsDefined(typeof(BobcatFeatureAttribute), inherit: true)
+        => (testClass.IsDefined(typeof(BobcatFeatureAttribute), inherit: true)
+            // bobcat#1026: a rule's class is part of the feature around it, nested in it or not
+            || testClass.IsDefined(typeof(BobcatRuleAttribute), inherit: false))
            && !opensItself(testClass.GetCustomAttributes(inherit: true))
            && !opensItself(method.GetCustomAttributes(inherit: true));
 

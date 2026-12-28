@@ -20,6 +20,48 @@ public sealed class BobcatFeatureAttribute : Attribute
 }
 
 /// <summary>
+/// States the Example Mapping rule for every specification in a class (bobcat#1026, new in 1.6.0): a class per rule,
+/// each one part of the feature around it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>The feature comes from the class around it.</b> A class carrying this and no <see cref="BobcatFeatureAttribute"/>
+/// of its own takes its feature title from the <c>[BobcatFeature]</c> of the class it is nested in, else from the
+/// <c>[BobcatFeature]</c> of a base class. With neither, the title is the enclosing class's name (or its own, when it is
+/// not nested) read as a sentence. So the specifications of several rule classes share one feature, and a
+/// specification moved into one keeps its <c>{Feature}/{Scenario}</c> identity.
+/// </para>
+/// <para>
+/// <b>A specification's own rule wins</b>: <c>[BobcatSpec(Rule = "…")]</c> or a method-level
+/// <c>[BobcatSlice(Rule = "…")]</c>. This attribute is the class's rule, the same claim as a class-level
+/// <c>[BobcatSlice(Rule = "…")]</c>, and wins over that one when a class states both.
+/// </para>
+/// <para>
+/// <see cref="BobcatFeatureAttribute"/> is still never inherited, so no identity moves for a class that does not carry
+/// this. A class with test methods of its own that only inherits <c>[BobcatFeature]</c> is BOBCAT049.
+/// </para>
+/// <code>
+/// [BobcatFeature("Library loans")]
+/// public abstract class LoanSpecs
+/// {
+///     [BobcatRule("A member can have at most three books on loan")]
+///     public class LoanLimit : LoanSpecs
+///     {
+///         [BobcatSpec] public void a_fourth_book_is_refused() { }
+///     }
+/// }
+/// </code>
+/// </remarks>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
+public sealed class BobcatRuleAttribute : Attribute
+{
+    public BobcatRuleAttribute(string rule) => Rule = rule;
+
+    /// <summary>The rule, as the model declares it: trimmed, otherwise matched exactly.</summary>
+    public string Rule { get; }
+}
+
+/// <summary>
 /// An attribute on a projected test method that states the scenario part of its
 /// <c>{Feature}/{Scenario}</c> identity outright (bobcat#489), instead of having it read off the
 /// method name. <c>Bobcat.Xunit</c>'s <c>[BobcatSpec(Name = "…")]</c> implements it.
@@ -147,8 +189,9 @@ public sealed class BobcatSliceAttribute : Attribute
     /// this (or only it and <see cref="TriggeredBy"/>) keeps the class's slice binding.
     /// </para>
     /// <para>
-    /// <b>There is no nested class per rule</b>, on purpose: a class name feeds the feature title, so moving a spec
-    /// under a rule would change its identity. A rule is a claim, not a grouping in code.
+    /// <b>A rule is a claim, not a grouping in code.</b> Nothing in a specification's identity comes from its rule. To
+    /// state a rule once for several specifications, put them in a class carrying <see cref="BobcatRuleAttribute"/>,
+    /// which takes its feature title from the class around it (bobcat#1026).
     /// </para>
     /// </remarks>
     public string? Rule { get; set; }

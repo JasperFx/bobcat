@@ -53,9 +53,12 @@ internal static class InheritedSpecs
 
         var spec = new MarkerCommentSpecs.MarkedSpec
         {
-            FeatureTitle = MarkerSpecNaming.FeatureTitle(symbol.Name, featureTitleOf(symbol, out var marked)),
-            TestClass = MarkerCommentSpecs.FilterNameOf(symbol)
+            FeatureTitle = FeatureClasses.Title(symbol),
+            TestClass = MarkerCommentSpecs.FilterNameOf(symbol),
+            // bobcat#1026: a rule's class states its rule for the tests it inherits, too
+            Rule = FeatureClasses.RuleOf(symbol)
         };
+        var marked = FeatureClasses.IsMarked(symbol);
 
         // The class's own methods — and every more derived class's, as the walk climbs — hide a base
         // method of the same name. A test the class declares itself is MarkerCommentSpecs' to bind.
@@ -67,7 +70,8 @@ internal static class InheritedSpecs
             ct.ThrowIfCancellationRequested();
 
             classOpens |= opensRecording(type);
-            var baseTitle = MarkerSpecNaming.FeatureTitle(type.Name, featureTitleOf(type, out var baseMarked));
+            var baseTitle = FeatureClasses.Title(type);
+            var baseMarked = FeatureClasses.IsMarked(type);
 
             var contributed = false;
             foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
@@ -144,13 +148,27 @@ internal static class InheritedSpecs
             chain.Add(current);
         }
 
-        var classOpens = chain.Any(opensRecording)
-                         || (MarkerCommentSpecs.RecordsFeaturesAssemblyWide(compilation)
-                             && chain.Any(t => { featureTitleOf(t, out var marked); return marked; }));
+        var classOpens = OpensRecordingFor(type, compilation);
 
         return chain.SelectMany(t => t.GetMembers().OfType<IMethodSymbol>())
             .Any(m => hasAttribute(m, MarkerCommentSpecs.TestMethodAttributeNames)
                       && (classOpens || hasAttribute(m, MarkerCommentSpecs.ScenarioOpeningAttributes)));
+    }
+
+    /// <summary>
+    /// Whether every test of <paramref name="type"/> records, whatever its own attributes: <c>[BobcatScenario]</c> on the
+    /// class or a base, or a feature class anywhere in the chain under xUnit's assembly-wide hook.
+    /// </summary>
+    internal static bool OpensRecordingFor(INamedTypeSymbol type, Compilation compilation)
+    {
+        var chain = new List<INamedTypeSymbol>();
+        for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
+        {
+            chain.Add(current);
+        }
+
+        return chain.Any(opensRecording)
+               || (MarkerCommentSpecs.RecordsFeaturesAssemblyWide(compilation) && chain.Any(FeatureClasses.IsMarked));
     }
 
     private static bool opensRecording(INamedTypeSymbol type)
@@ -168,22 +186,6 @@ internal static class InheritedSpecs
         }
 
         return false;
-    }
-
-    /// <summary><c>[BobcatFeature]</c>'s title on the class itself, never inherited — the runtime's rule.</summary>
-    private static string? featureTitleOf(INamedTypeSymbol type, out bool marked)
-    {
-        marked = false;
-        foreach (var attribute in type.GetAttributes())
-        {
-            if (attribute.AttributeClass is null
-                || MarkerCommentSpecs.ShortName(attribute.AttributeClass.Name) != MarkerCommentSpecs.AttributeName) continue;
-
-            marked = true;
-            return attribute.ConstructorArguments.FirstOrDefault().Value as string;
-        }
-
-        return null;
     }
 
     /// <summary><c>Name = "…"</c> on the method's <c>[BobcatSpec]</c>/<c>[BobcatTheory]</c> (bobcat#489).</summary>

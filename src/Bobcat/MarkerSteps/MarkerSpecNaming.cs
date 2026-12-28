@@ -25,15 +25,49 @@ public static partial class MarkerSpecNaming
 
     /// <summary>The feature title: <c>[BobcatFeature]</c>'s title, else the class name derived.</summary>
     /// <remarks>
+    /// <para>
     /// The attribute is read off <paramref name="testClass"/> itself, never inherited (bobcat#600): a
     /// subclass of a shared test base is its own feature, and a base's title reaching every subclass
     /// would collapse them back into one. The generator reads the class's own attribute list, which is
     /// the same rule.
+    /// </para>
+    /// <para>
+    /// A class carrying <see cref="BobcatRuleAttribute"/> and no <c>[BobcatFeature]</c> of its own (bobcat#1026) takes
+    /// its title from the class around it: the nearest enclosing class's <c>[BobcatFeature]</c>, else the nearest base
+    /// class's, else the enclosing class's name (its own, when not nested). The generator's
+    /// <c>FeatureClasses.Title</c> is the copy of this that has to agree.
+    /// </para>
     /// </remarks>
     public static string FeatureTitle(Type? testClass)
-        => FeatureTitle(
-            testClass?.Name ?? "Specifications",
-            testClass?.GetCustomAttribute<BobcatFeatureAttribute>(inherit: false)?.Title);
+    {
+        if (testClass is null) return FeatureTitle("Specifications", null);
+
+        if (testClass.GetCustomAttribute<BobcatFeatureAttribute>(inherit: false) is { } own)
+            return FeatureTitle(testClass.Name, own.Title);
+
+        if (!testClass.IsDefined(typeof(BobcatRuleAttribute), inherit: false))
+            return FeatureTitle(testClass.Name, null);
+
+        for (var outer = testClass.DeclaringType; outer is not null; outer = outer.DeclaringType)
+        {
+            if (outer.GetCustomAttribute<BobcatFeatureAttribute>(inherit: false) is { } feature)
+                return FeatureTitle(outer.Name, feature.Title);
+        }
+
+        for (var parent = testClass.BaseType; parent is not null && parent != typeof(object); parent = parent.BaseType)
+        {
+            if (parent.GetCustomAttribute<BobcatFeatureAttribute>(inherit: false) is { } feature)
+                return FeatureTitle(parent.Name, feature.Title);
+        }
+
+        return FeatureTitle((testClass.DeclaringType ?? testClass).Name, null);
+    }
+
+    /// <summary>The rule <see cref="BobcatRuleAttribute"/> states for <paramref name="testClass"/>, trimmed, or null.</summary>
+    public static string? ClassRule(Type? testClass)
+        => testClass?.GetCustomAttribute<BobcatRuleAttribute>(inherit: false)?.Rule?.Trim() is { Length: > 0 } rule
+            ? rule
+            : null;
 
     /// <summary>
     /// The feature title for a class name: the attribute's value when one is present, otherwise

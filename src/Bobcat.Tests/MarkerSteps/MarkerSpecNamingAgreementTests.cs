@@ -250,6 +250,64 @@ public class MarkerSpecNamingAgreementTests
     public void a_generic_base_reads_without_its_arity()
         => MarkerSpecNaming.FeatureTitle(typeof(UnmarkedGeneric<int>)).ShouldBe("Unmarked Generic");
 
+    /// <summary>
+    /// bobcat#1026: a <c>[BobcatRule]</c> class takes its title from the class around it -- the enclosing class's
+    /// <c>[BobcatFeature]</c>, then a base class's, then the enclosing class's name -- the same values
+    /// <c>RuleClassTests</c> pins for the generator. A class without the attribute keeps its own name.
+    /// </summary>
+    [Theory]
+    [InlineData(typeof(LoanSpecs.LoanLimit), "Library loans")]
+    [InlineData(typeof(OutsideLoanLimit), "Library loans")]
+    [InlineData(typeof(LoanSpecs.TitledRule), "Renewals")]
+    [InlineData(typeof(UnmarkedOuter.Overdue), "Unmarked Outer")]
+    [InlineData(typeof(LoneRule), "Marker Spec Naming Agreement Tests")]
+    [InlineData(typeof(LoanSpecs.NoRule), "No Rule")]
+    public void a_rule_class_is_titled_by_the_class_around_it(Type testClass, string expected)
+    {
+        MarkerSpecNaming.FeatureTitle(testClass).ShouldBe(expected);
+        MarkerStepRun.FeatureNameFor(testClass.GetMethod(nameof(LoanSpecs.runs))!).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void a_rule_class_states_its_rule_trimmed()
+    {
+        MarkerSpecNaming.ClassRule(typeof(LoanSpecs.LoanLimit)).ShouldBe("At most three books");
+        MarkerSpecNaming.ClassRule(typeof(LoanSpecs.NoRule)).ShouldBeNull();
+    }
+
+    [BobcatFeature("Library loans")]
+    public abstract class LoanSpecs
+    {
+        public void runs() { }
+
+        [BobcatRule("  At most three books  ")]
+        public class LoanLimit : LoanSpecs;
+
+        [BobcatFeature("Renewals"), BobcatRule("Twice at most")]
+        public class TitledRule : LoanSpecs;
+
+        // bobcat#600 holds: without [BobcatRule], nothing is inherited
+        public class NoRule : LoanSpecs;
+    }
+
+    [BobcatRule("At most three books")]
+    public class OutsideLoanLimit : LoanSpecs;
+
+    public class UnmarkedOuter
+    {
+        [BobcatRule("Fines")]
+        public class Overdue
+        {
+            public void runs() { }
+        }
+    }
+
+    [BobcatRule("Alone")]
+    public class LoneRule
+    {
+        public void runs() { }
+    }
+
     [BobcatFeature("Shared compliance")]
     public abstract class SharedCompliance<T>
     {
