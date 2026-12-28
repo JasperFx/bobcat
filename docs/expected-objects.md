@@ -354,6 +354,53 @@ and that is deliberate: a `StepTable` converts implicitly from a string, so an
 single string argument -- and `Expect.Containing("vip")` over a collection of strings would silently
 have meant "a table that happens to have no rows", which asserts nothing and passes.
 
+### Inspectors: every item, exactly n, at least n, none <Badge type="tip" text="1.6.0" /> {#inspectors}
+
+An inspector judges every element of a collection by one claim, and the expectation is about how many
+elements hold it. They follow Kotest's inspectors:
+
+| | |
+|---|---|
+| `Expect.ForAll<T>(claim)` | every element holds the claim |
+| `Expect.ForExactly<T>(n, claim)` | exactly `n` elements hold it |
+| `Expect.ForAtLeast<T>(n, claim)` | at least `n` elements hold it |
+| `Expect.ForNone<T>(claim)` | no element holds it |
+
+The claim is either a predicate, `l => l.Quantity > 0`, or a Shouldly assertion per element,
+`l => l.Quantity.ShouldBeGreaterThan(0)`. Both are supported. A predicate's failure reads `was false`,
+and an assertion's reads with the assertion's own message.
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/ExpectedObjectSpecs.cs#inspectors-hold{cs}
+
+**Every element that broke it is reported**, by its position, not only the first. The member's cell
+says what was claimed and how many held it, then names each element: for `ForAll` and `ForAtLeast`
+the ones that failed, for `ForNone` the ones that matched, and for a `ForExactly` that too many
+matched, the ones that matched.
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/ExpectedObjectSpecs.cs#inspectors-disagree{cs}
+
+```
+  an inspector names every line that broke it FAILED
+  ─────────────────────────────────────────────────────
+    ✗ Then  the order matches (55ms)
+╭───┬────────────────────────────────────────────────────────────────┬─────────╮
+│ # │ Lines                                                          │ Verdict │
+├───┼────────────────────────────────────────────────────────────────┼─────────┤
+│ 1 │ expected 'every item satisfies l =>                            │  FAIL   │
+│   │ l.Quantity.ShouldBeGreaterThan(1), [1]: a match (FAILED:       │         │
+│   │ should be greater than 1 but was 1)', got '1 of 2 matched, not │         │
+│   │ all, [1]: OrderLine(Sku: "DEF", Quantity: 1) (FAILED: should   │         │
+│   │ be greater than 1 but was 1)'                                  │         │
+╰───┴────────────────────────────────────────────────────────────────┴─────────╯
+```
+
+The claim's source text is the description, read with `[CallerArgumentExpression]`, so pass your own
+as the last argument when you want a shorter one. An element of another type than `T` fails the
+inspector. An exception from the claim that is not an assertion is not caught: the code broke rather
+than disagreed. An inspector says what a collection must hold, so a partial object carrying one cannot
+be built. It works on a collection compared on its own too, as the forms above do
+([A collection on its own](#a-collection-on-its-own)).
+
 ### Shouldly's `ShouldBe` over a collection stays ordered
 
 ```csharp

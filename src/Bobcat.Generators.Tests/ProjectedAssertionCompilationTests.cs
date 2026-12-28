@@ -186,4 +186,69 @@ public class ProjectedAssertionCompilationTests
 
         byValue.GetParameters().ShouldAllBe(p => !p.ParameterType.IsByRef);
     }
+
+    // bobcat#992: ShouldSatisfyAllConditions, one sub-step per condition
+    [Theory]
+    [InlineData("count.ShouldSatisfyAllConditions(() => count.ShouldBe(7), () => name.ShouldStartWith(\"a\"));")]
+    [InlineData("count.ShouldSatisfyAllConditions(\"why\", () => count.ShouldBe(7), () => name.ShouldStartWith(\"a\"));")]
+    [InlineData("count.ShouldSatisfyAllConditions(x => x.ShouldBe(7), x => x.ShouldBeGreaterThan(1));")]
+    [InlineData("count.ShouldSatisfyAllConditions(\"why\", x => x.ShouldBe(7), x => x.ShouldBeGreaterThan(1));")]
+    public void satisfy_all_conditions_compiles_with_a_sub_step_per_condition(string statement)
+    {
+        var outcome = GeneratorHarness.Run(specCalling(statement), _projectedAssertionsOn);
+
+        var source = outcome.GeneratedSource("Interceptors");
+        source.ShouldContain("global::Bobcat.AssertionRun.SatisfyAll(");
+        source.ShouldContain("\"count satisfies all of\"");
+        outcome.CompilationErrors.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void each_condition_reads_as_the_assertion_it_makes()
+    {
+        var source = GeneratorHarness.Run(specCalling(
+                "count.ShouldSatisfyAllConditions(() => count.ShouldBe(7), () => { name.ShouldStartWith(\"a\"); }, () => items.Clear());"),
+                _projectedAssertionsOn)
+            .GeneratedSource("Interceptors");
+
+        source.ShouldContain("new string[] { \"count should be 7\", \"name should start with \\\"a\\\"\", \"items.Clear()\" }");
+    }
+
+    [Fact]
+    public void a_condition_handed_the_subject_reads_with_its_name()
+    {
+        var source = GeneratorHarness.Run(specCalling(
+                "name.ShouldSatisfyAllConditions(x => x.Length.ShouldBe(3), x => x.ShouldStartWith(\"a\"));"),
+                _projectedAssertionsOn)
+            .GeneratedSource("Interceptors");
+
+        source.ShouldContain("\"name.Length should be 3\"");
+        source.ShouldContain("\"name should start with \\\"a\\\"\"");
+    }
+
+    [Fact]
+    public void an_assertion_inside_a_condition_is_not_a_step_of_its_own()
+    {
+        var outcome = GeneratorHarness.Run(specCalling(
+            "count.ShouldSatisfyAllConditions(() => { count.ShouldBe(7); });"), _projectedAssertionsOn);
+
+        var source = outcome.GeneratedSource("Interceptors");
+
+        // One interceptor, for the outer call: the inner ShouldBe is its condition's sub-step already
+        System.Text.RegularExpressions.Regex.Matches(source, "var __bobcatStep = ").Count.ShouldBe(1);
+        outcome.CompilationErrors.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void conditions_handed_over_as_an_array_stay_one_step()
+    {
+        var outcome = GeneratorHarness.Run(specCalling(
+            "System.Action[] checks = [() => count.ShouldBe(7)]; count.ShouldSatisfyAllConditions(checks);"),
+            _projectedAssertionsOn);
+
+        var source = outcome.GeneratedSource("Interceptors");
+        source.ShouldNotContain("SatisfyAll(");
+        source.ShouldContain("count should satisfy all conditions");
+        outcome.CompilationErrors.ShouldBeEmpty();
+    }
 }

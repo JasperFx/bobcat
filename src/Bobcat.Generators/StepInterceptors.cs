@@ -92,6 +92,12 @@ internal static class StepInterceptors
         /// member for — in which case NO cell is emitted at all (issue #384).
         /// </summary>
         public string? Comparison;
+
+        /// <summary>
+        /// bobcat#992: a <c>ShouldSatisfyAllConditions</c> whose conditions are written out, one sub-step text per
+        /// condition; null for any other assertion, or when the conditions are handed over as an array.
+        /// </summary>
+        public List<string>? Conditions;
         public List<string> ParameterTypes = new();
 
         /// <summary>
@@ -473,6 +479,9 @@ internal static class StepInterceptors
         // alone.
         if (ProjectedAssertions.StatementOf(invocation) is not { } statement) return null;
 
+        // bobcat#992: an assertion inside a ShouldSatisfyAllConditions condition is that condition's sub-step already
+        if (SatisfyAllConditions.IsInsideCondition(invocation)) return null;
+
         var uid = UidOf(invocation, model, ct);
         if (uid is null) return null;
 
@@ -516,6 +525,14 @@ internal static class StepInterceptors
         call.Subject = dialect.Subject(method, invocation);
         call.Comparison = dialect.ComparisonOf(method);
         call.Template = dialect.Sentence(method, invocation, model);
+
+        // bobcat#992: "x satisfies all of", each condition its own sub-step
+        if (SatisfyAllConditions.Read(method, invocation, call.Subject, model, ct) is { } conditions)
+        {
+            call.Conditions = conditions;
+            call.Template = $"{call.Subject} satisfies all of";
+        }
+
         call.StepText = call.Template;
 
         return call;
@@ -758,11 +775,24 @@ internal static class StepInterceptors
         // plain line with its verdict and duration and says nothing it cannot support. The choice
         // is made HERE, by picking the overload, so the runtime never has to decide whether a cell
         // it was handed is describable.
-        sb.AppendLine(call.Comparison is null
-            ? $"            global::Bobcat.AssertionRun.Gather({invoke}, __bobcatStep, {flush});"
-            : $"            global::Bobcat.AssertionRun.Gather({invoke}, __bobcatStep, {flush}, "
-              + $"{Quote(call.Subject)}, {receiver}, {expectation}, "
-              + $"global::Bobcat.Engine.Comparison.{call.Comparison});");
+        // bobcat#992: ShouldSatisfyAllConditions, a sub-step per condition. The conditions are the params array
+        // (the last parameter); the Action<T> overload hands each one the receiver
+        if (call.Conditions is { } conditions)
+        {
+            var texts = "new string[] { " + string.Join(", ", conditions.Select(Quote)) + " }";
+            var array = Identifier(definition.Parameters[definition.Parameters.Length - 1].Name);
+            sb.AppendLine(definition.IsGenericMethod
+                ? $"            global::Bobcat.AssertionRun.SatisfyAll({invoke}, __bobcatStep, {flush}, {texts}, {receiver}, {array});"
+                : $"            global::Bobcat.AssertionRun.SatisfyAll({invoke}, __bobcatStep, {flush}, {texts}, {array});");
+        }
+        else
+        {
+            sb.AppendLine(call.Comparison is null
+                ? $"            global::Bobcat.AssertionRun.Gather({invoke}, __bobcatStep, {flush});"
+                : $"            global::Bobcat.AssertionRun.Gather({invoke}, __bobcatStep, {flush}, "
+                  + $"{Quote(call.Subject)}, {receiver}, {expectation}, "
+                  + $"global::Bobcat.Engine.Comparison.{call.Comparison});");
+        }
 
         if (!definition.ReturnsVoid)
         {

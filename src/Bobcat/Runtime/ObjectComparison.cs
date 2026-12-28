@@ -211,6 +211,20 @@ public static class ObjectComparison
         var name = path.Length == 0 ? "value" : path;
         var isIgnored = rules.Ignores(name);
 
+        // bobcat#992: an inspector, every element judged by one predicate
+        if (expected is InspectedItems inspection)
+        {
+            if (ExpectedItems.ItemsOf(actual) is not { } inspected)
+                leaves.Add(new Leaf(name, isIgnored, isIgnored, inspection.ToString(), actual,
+                    isIgnored ? null : "Expected a collection"));
+            else if (isIgnored)
+                leaves.Add(new Leaf(name, true, true, null, actual));
+            else
+                leaves.AddRange(inspection.Inspect(inspected, name));
+
+            return;
+        }
+
         // A collection the specification has an opinion about: order, "among others", or forbidden
         if (expected is IExpectedItems items)
         {
@@ -453,7 +467,7 @@ public static class ObjectComparison
     // depth so a graph that cycles through a collection terminates
     private static IReadOnlyList<ValueDifference> elementDifferences(object actual, object expected, int depth)
     {
-        if (expected is IPartialObject or Type or IExpectedItems) return PartialMatching.Differences(actual, expected);
+        if (expected is IPartialObject or Type or IExpectedItems or InspectedItems) return PartialMatching.Differences(actual, expected);
 
         var leaves = new List<Leaf>();
         compare(actual, expected is IExpectedValue value ? value.Value : expected, "", depth,

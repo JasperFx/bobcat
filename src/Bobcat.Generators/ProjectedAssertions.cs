@@ -242,7 +242,7 @@ internal sealed class ShouldlyDialect : IAssertionDialect
     /// Everything absent from this switch deliberately produces <b>no cell</b>:
     /// <c>ShouldBeTrue</c>/<c>ShouldBeFalse</c> (the subject IS the claim, so there is no pair),
     /// <c>ShouldBeEquivalentTo</c>, <c>ShouldBeOfType</c>, <c>ShouldThrow</c>,
-    /// <c>ShouldSatisfyAllConditions</c>. The sentence still renders, with a verdict and a
+    /// <c>ShouldSatisfyAllConditions</c> (whose conditions are sub-steps of their own, bobcat#992). The sentence still renders, with a verdict and a
     /// duration; only the cell is withheld, because a cell would have to state a comparison
     /// Bobcat cannot describe.
     /// </para>

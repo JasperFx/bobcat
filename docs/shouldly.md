@@ -139,6 +139,45 @@ can render or check, and the same closed set is what travels on the monitor wire
 results file, so every consumer agrees about what a cell claims
 ([A cell says what it compared](monitor-design.md#a-cell-says-what-it-compared-issue-384)).
 
+## `ShouldSatisfyAllConditions` is a step per condition <Badge type="tip" text="1.6.0" />
+
+`x.ShouldSatisfyAllConditions(...)` renders as one step, `x satisfies all of`, with **each condition as
+its own sub-step**. A condition reads as the sentence the same assertion gets when it stands on its own
+line. Every condition runs, as Shouldly runs them all, and each one that disagrees is red under its own
+line with its own cell. Both of Shouldly's overloads are projected: conditions written as
+`() => order.Total.ShouldBe(…)`, and the `Action<T>` form, `o => o.Id.ShouldBe(…)`, whose conditions are
+handed the subject and read with its name.
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/ConditionSpecs.cs#satisfy-all-conditions{cs}
+
+One that disagrees:
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/ConditionSpecs.cs#satisfy-all-conditions-disagree{cs}
+
+```
+  every condition runs and each failure is its own line FAILED
+  ────────────────────────────────────────────────────────────
+    ✗ Then  order satisfies all of (73ms)
+      ✗ And   order.Total should be 25m (65ms)
+          ✗ order.Total: expected '25m', got '30.004m'
+      ✓ And   order.ShipTo.City should be "Austin"
+      ✗ And   order.Lines.Count should be 3 (3ms)
+          ✗ order.Lines.Count: expected '3', got '2'
+  Failed with Rights: 1, Wrongs: 3, Errors: 0
+```
+
+A failed condition is gathered like any other assertion in the run, so the test still fails at the next
+action, with every failure listed. A condition that throws something other than an assertion fails its
+own line, the remaining conditions still run, and that exception is then rethrown, because the code
+broke rather than disagreed.
+
+Conditions passed as an array (`ShouldSatisfyAllConditions(checks)`) have no source to read a sentence
+from, so that call stays one plain step. An assertion written inside a condition is that condition's
+sub-step, not a step of its own as well.
+
+Several claims about one object can be written this way, or as one
+[partial object with member checks](#shouldly-inside-an-expected-object). Both are supported.
+
 ## Only a statement is projected
 
 `x.ShouldNotBeNull().Name.ShouldBe("a")` consumes the first assertion's result. Gathering that first
@@ -160,7 +199,9 @@ site, and at run time every call records its own step, so the report shows what 
   really ran, and a failing iteration needs its own row to say which value was wrong. If that is not
   the specification you want to read, say it once over the whole collection, outside the loop:
   `events.ShouldAllBe(e => e.Version == 1)` is one step, with no cell and Shouldly's own message
-  listing the items that did not match.
+  listing the items that did not match. An [inspector](expected-objects.md#inspectors) such as
+  `Expect.ForAll<Event>(e => e.Version == 1)` <Badge type="tip" text="1.6.0" /> says the same inside an
+  expected object, naming each element that broke it.
 - **An assertion in a branch that did not run renders as `○ … — not run`**, greyed out, even in a
   green scenario. The call site was planned and never reached, the same as a step after a failure. It
   is not a failure and does not change the verdict.

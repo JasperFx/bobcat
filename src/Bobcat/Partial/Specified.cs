@@ -87,6 +87,14 @@ public sealed class Specified<T> : IPartialObject, ITaggedExpectation
     }
 
     /// <summary>
+    /// An inspector over a collection member (bobcat#992, new in 1.6.0):
+    /// <c>.With(x =&gt; x.Lines, Expect.ForAll&lt;Line&gt;(l =&gt; l.Quantity &gt; 0))</c>, or <c>ForExactly</c>,
+    /// <c>ForAtLeast</c> and <c>ForNone</c>. Every element that broke it is reported by its position.
+    /// </summary>
+    public Specified<T> With<TValue>(Expression<Func<T, TValue>> member, InspectedItems inspection)
+        => with(MemberPaths.Of(member), inspection);
+
+    /// <summary>
     /// Specify part of a nested object: <c>.With(x =&gt; x.Address, Specify&lt;Address&gt;().With(a =&gt; a.City, "Austin"))</c>
     /// is the same as <c>.With(x =&gt; x.Address.City, "Austin")</c>.
     /// </summary>
@@ -293,7 +301,7 @@ public static class PartialObjects
 
         // Same rule for a collection expectation: "exactly these, in any order" says what a
         // collection must hold, not what to put in one (bobcat#456)
-        if (partial.Values.FirstOrDefault(x => x.Value is IExpectedItems) is { } items)
+        if (partial.Values.FirstOrDefault(x => x.Value is IExpectedItems or InspectedItems) is { } items)
             throw new SpecCriticalException(
                 $"{partial.Type.Name}.{items.Path} expects {items.Value}, which is what a collection must hold rather than "
                 + $"a collection, so this {partial.Type.Name} cannot be built. Give the items themselves with .With(...) to build one.");
