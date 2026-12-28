@@ -1029,8 +1029,8 @@ the examples are its specifications, and a specification says which rule it is a
   own claims it, unless the test binds another slice than the class does, since a rule belongs to its slice. A
   method's own `Rule` always wins. A method-level `[BobcatSlice]` that sets only `Rule` (or only `Rule` and
   `TriggeredBy`) keeps the class's slice.
-- **There is no nested class per rule.** A class name feeds the feature title, so grouping specs under a rule in
-  code would change their identities. A rule is a claim, not a place.
+- **A rule is a claim, not a place.** Nothing about a specification's identity comes from its rule, so a feature
+  with several rules can state each one on its tests, as above, or [once per class](#rule-groups).
 - **It reaches everything a slice binding reaches**: the generated Event Model (`SpecificationDescriptor.Rule`, and
   the body's `Rule` when the spec states a body), the spec manifest (`SpecificationBindingDescriptor.Rule`), the
   `Rule` platform trait, and [`bobcat run --rule`](bobcat-tool.md#selecting-by-coordinates). The descriptor members
@@ -1042,6 +1042,45 @@ the examples are its specifications, and a specification says which rule it is a
 
 Questions, Example Mapping's red cards, live on the model only (`.Question("…")`): a question is a conversation, not
 a test, so no specification claims one.
+
+#### Several rules, each stated once {#rule-groups}
+
+When several specifications illustrate each rule, write a class per rule and state the rule on the class. Nest them
+in an abstract class that holds the steps, so each one inherits what it needs:
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/LoanSpecs.cs#rule-groups{cs}
+
+`bobcat preview`, a run and the results pages show one feature with its rules under it:
+
+```text
+Feature: Library loans
+  Rule: A member can have at most three books on loan
+  ○ a third book is lent Specs/LoanSpecs.cs:18
+      Given the member has 2 books on loan
+      When  Ann borrows the book
+      Then  the book is lent
+  ○ a fourth book is refused Specs/LoanSpecs.cs:26
+      Given the member has 3 books on loan
+      When  Ann borrows the book
+      Then  the loan is refused
+  Rule: A reserved book goes only to the member who reserved it
+  ○ someone else is refused Specs/LoanSpecs.cs:38
+      Given the book is reserved for Bob
+      When  Ann borrows the book
+      Then  the loan is refused
+```
+
+- **Give every rule's class the same `[BobcatFeature("…")]`, title included.** The attribute isn't inherited. On the
+  outer class alone the specifications still run and pass, but they are missing from the preview and the spec
+  manifest, and nothing warns you.
+- **Moving a specification into a rule's class keeps its identity**, `Library loans/a third book is lent`, because the
+  title is the same. Its history and links hold. Its class name does change, and so does a test runner's filter by
+  class.
+- **Scenario names must differ across the feature's classes**, since they share the title: two alike are
+  [BOBCAT036](diagnostics.md#bobcat036).
+- **`[BobcatSlice]` takes the slice as well**, when the rules belong to one:
+  `[BobcatSlice(SliceType = typeof(LendBook), Rule = "…")]`. Without one it states only the rule.
+- **On TUnit, NUnit and MSTest**, add `[BobcatScenario]` to each class, as on any other.
 
 ### The act's route -- a template, an interpolation or a route name (bobcat#500) {#act-route}
 
