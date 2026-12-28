@@ -604,11 +604,11 @@ public sealed class CritterCrushImportTests : IDisposable
     {
         importAs(Fostering, "critterstack import-event-model");
 
-        // The board drops the BookingAppointments chapter; its definition is still the import's own, so its slice is reported
+        // The board has no BookingAppointments chapter; its definition is still the import's own, so the chapter is reported
         var fosteringOnly = Fostering[..Fostering.IndexOf("  BookingAppointments:", StringComparison.Ordinal)]
                             + Fostering[Fostering.IndexOf("  FosteringADog:", StringComparison.Ordinal)..];
         var result = importAs(fosteringOnly, "bobcat import-event-model");
 
-        result.Callouts.Where(x => x.Code == ImportCalloutCodes.SliceRemovedOnBoard).Select(x => x.Slice).ShouldBe(["BookHandover"]);
+        result.Callouts.Single(x => x.Code == ImportCalloutCodes.ChapterNotOnBoard).Message.ShouldContain("1 slice (BookHandover)");
     }
 }

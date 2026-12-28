@@ -85,6 +85,22 @@ public static class ImportCalloutCodes
     /// </summary>
     public const string SliceFromUnimportedChapter = "slice-from-unimported-chapter";
 
+    /// <summary>
+    /// An example gives a text field an empty value beside others with one, so it was kept as <c>""</c> (bobcat#1022).
+    /// The board's export writes a field nobody filled in the same way, so the import asks. <c>slice</c> and
+    /// <c>examples</c> name the example.
+    /// </summary>
+    public const string EmptyExampleValue = "empty-example-value";
+
+    /// <summary>
+    /// An example acts and its <c>then</c> is empty, so it was read as "the act succeeds and emits nothing"
+    /// (bobcat#1023). An example nobody finished looks the same, so the import asks.
+    /// </summary>
+    public const string NothingEmittedAssumed = "nothing-emitted-assumed";
+
+    /// <summary>An example acts and states no outcome the import can read, so its specification asserts nothing (bobcat#1023).</summary>
+    public const string ExampleWithoutOutcome = "example-without-outcome";
+
     // The spec project and the application it runs against (bobcat: import writes the spec project).
     // These are about the project, not a slice, so their Slice is empty and File names what they are about.
 
@@ -174,6 +190,7 @@ public static class ImportCalloutCodes
     /// The board gives an existing slice roles no declaration of it says (an event it emits, a message it
     /// publishes, an event it is on, what it reads, produces or projects), so a statement reopening the slice by
     /// name, <c>model.Slice("X").Emits&lt;E&gt;()</c>, was added at the end of the definition's <c>Configure</c>.
+    /// A rule, a question (bobcat#575) and an example's specification link (bobcat#1024) are added the same way.
     /// The slice's own declaration was left alone. <see cref="ImportCallout.Roles"/> lists what was added.
     /// </summary>
     public const string MergedSliceRoles = "merged-slice-roles";
@@ -207,6 +224,13 @@ public static class ImportCalloutCodes
     /// declared by hand. Report only: nothing is ever removed.
     /// </summary>
     public const string SliceRemovedOnBoard = "slice-removed-on-board";
+
+    /// <summary>
+    /// A definition declares slices of a chapter the board file does not have at all (bobcat#1025): the chapter is kept
+    /// in another board file, or the board dropped it, and the import can't tell which. One callout per chapter, with
+    /// no <see cref="ImportCallout.Fix"/>; <see cref="ImportCallout.Chapters"/> names it. Nothing was changed.
+    /// </summary>
+    public const string ChapterNotOnBoard = "chapter-not-on-board";
 
     /// <summary>
     /// A type the board names was left out of the stub file the import wrote, because another file in the project
@@ -269,7 +293,7 @@ public sealed record ImportCallout(string Slice, string Code, IReadOnlyList<stri
     /// <summary>The examples (tests) the guess was drawn from, by name.</summary>
     public IReadOnlyList<string> Examples { get; init; } = [];
 
-    /// <summary>The chapters the evidence came from that were not imported, for <see cref="ImportCalloutCodes.StreamStartFromUnimportedChapter"/>.</summary>
+    /// <summary>The chapters the evidence came from that were not imported, for <see cref="ImportCalloutCodes.StreamStartFromUnimportedChapter"/>, or the chapter a callout is about.</summary>
     public IReadOnlyList<string> Chapters { get; init; } = [];
 
     /// <summary>The file a project-level callout is about (a .csproj, global.json or Program.cs); null for a slice's callout.</summary>

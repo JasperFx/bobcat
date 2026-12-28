@@ -76,7 +76,8 @@ public static class EventModelImport
             ? null
             : EmlangImport.ToCurated(board, options.Model, options.Namespace, null, null, labels).Model.Slices.Select(ImportMerge.SliceName).ToList();
 
-        return write(result, boardSlices, outDirectory, options);
+        // The chapters likewise, every one the file has: a chapter left empty is still on the board (bobcat#1025)
+        return write(result, boardSlices, board.Chapters.Select(x => x.ChapterTitle).ToList(), outDirectory, options);
     }
 
     /// <summary>
@@ -90,7 +91,7 @@ public static class EventModelImport
         curated = applyOverrides(curated, options.Overrides ?? []);
 
         var chapters = options.Chapters ?? [];
-        if (chapters.Count == 0) return write(curated, null, outDirectory, options);
+        if (chapters.Count == 0) return write(curated, null, null, outDirectory, options);
 
         var known = curated.Model.Slices.Select(x => x.Chapter).OfType<string>().Where(x => x.Length > 0).Distinct(StringComparer.Ordinal).ToList();
         var unknown = chapters.Where(x => !known.Contains(x, StringComparer.Ordinal)).ToList();
@@ -113,7 +114,7 @@ public static class EventModelImport
         };
 
         var result = new EmlangImportResult(narrowed, curated.Report) { Callouts = curated.Callouts, Board = curated.Board };
-        return write(result, whole.Slices.Select(ImportMerge.SliceName).ToList(), outDirectory, options);
+        return write(result, whole.Slices.Select(ImportMerge.SliceName).ToList(), known, outDirectory, options);
     }
 
     /// <summary>
@@ -161,7 +162,7 @@ public static class EventModelImport
         return new EmlangImportResult(curated.Model, report) { Callouts = callouts, Board = curated.Board };
     }
 
-    private static EventModelImportResult write(EmlangImportResult result, IReadOnlyList<string>? boardSlices, string outDirectory,
+    private static EventModelImportResult write(EmlangImportResult result, IReadOnlyList<string>? boardSlices, IReadOnlyList<string>? boardChapters, string outDirectory,
         EventModelImportOptions options)
     {
         var ns = options.Namespace ?? CSharpModelWriter.Identifiers.Sanitize(options.Model);
@@ -185,7 +186,7 @@ public static class EventModelImport
             : [new GeneratedFile($"{options.Model}.cs", generated.Definition)];
 
         // bobcat#448: one definition per chapter, beside its stubs, each joining the application's model
-        var definitions = files.WriteDefinitions(outDirectory, definitionFiles, result.Model, boardSlices);
+        var definitions = files.WriteDefinitions(outDirectory, definitionFiles, result.Model, boardSlices, boardChapters);
 
         return new EventModelImportResult(result, identities, generated, definitionFiles, files, stubs, definitions);
     }

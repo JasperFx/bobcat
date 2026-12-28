@@ -374,6 +374,15 @@ public static class ImportMerge
     /// </param>
     public static Result MergeDefinition(string existing, string generated, IReadOnlyList<CuratedSlice> slices, string path, SourceIndex index,
         IReadOnlyCollection<string>? boardSlices)
+        => MergeDefinition(existing, generated, slices, path, index, boardSlices, null);
+
+    /// <inheritdoc cref="MergeDefinition(string, string, IReadOnlyList{CuratedSlice}, string, SourceIndex, IReadOnlyCollection{string})"/>
+    /// <param name="boardChapters">
+    /// Every chapter on the board, so slices of a chapter the board file does not have at all are one
+    /// <c>chapter-not-on-board</c> rather than a <c>slice-removed-on-board</c> each (bobcat#1025); null compares slices only.
+    /// </param>
+    public static Result MergeDefinition(string existing, string generated, IReadOnlyList<CuratedSlice> slices, string path, SourceIndex index,
+        IReadOnlyCollection<string>? boardSlices, IReadOnlyCollection<string>? boardChapters)
     {
         var tree = TryParse(existing, out var error);
         if (tree is null) return Result.Unchanged(unparseable(path, error));
@@ -524,7 +533,7 @@ public static class ImportMerge
             }.OfType<ImportCallout>());
         }
 
-        if (boardSlices is not null) reported.AddRange(removedSlices([body], path, boardSlices));
+        if (boardSlices is not null) reported.AddRange(removedSlices([method], path, boardSlices, boardChapters));
 
         var statements = new List<string>();
         var aggregates = new List<string>();
@@ -630,7 +639,7 @@ public static class ImportMerge
         calls.AddRange(roles.Select(x => x.Call));
 
         var opener = $"{parameter}.Slice({literal(name)})";
-        if (calls.Count == 1) return $"{opener}{calls[0]};";
+        if (calls.Count == 1 && !calls[0].Contains('\n')) return $"{opener}{calls[0]};";
 
         // One call per line under the opener, the shape the import writes a declaration in
         return opener + "\n" + string.Join("\n", calls.Select((x, i) => "    " + x + (i == calls.Count - 1 ? ";" : "")));
@@ -866,16 +875,34 @@ public static class ImportMerge
 
     /// <summary>
     /// A <c>slice-removed-on-board</c> callout for each slice the definitions in <paramref name="bodies"/> declare
-    /// and the board does not have. Report only: the slice may have been declared by hand.
+    /// and the board does not have. Report only: the slice may have been declared by hand. The slices of a chapter
+    /// the board file does not have at all are one <c>chapter-not-on-board</c> with no edit to make: a model kept as a
+    /// board file for each chapter imports them one at a time (bobcat#1025).
     /// </summary>
-    private static IEnumerable<ImportCallout> removedSlices(IEnumerable<BlockSyntax> bodies, string path, IReadOnlyCollection<string> boardSlices)
+    private static IEnumerable<ImportCallout> removedSlices(IEnumerable<MethodDeclarationSyntax> configures, string path, IReadOnlyCollection<string> boardSlices,
+        IReadOnlyCollection<string>? boardChapters)
     {
         var file = Path.GetFileName(path);
         var board = boardSlices as IReadOnlySet<string> ?? boardSlices.ToHashSet(StringComparer.Ordinal);
-        foreach (var group in bodies.SelectMany(x => x.Statements)
-                     .Select(x => (Statement: x, Slice: openerName(x)))
-                     .Where(x => x.Slice is not null && !board.Contains(x.Slice))
-                     .GroupBy(x => x.Slice!, StringComparer.Ordinal))
+        var missing = configures.SelectMany(slicesWithChapters).Where(x => !board.Contains(x.Slice)).ToList();
+
+        // A definition says its chapter as the import wrote it, with a backtick swapped for a single quote
+        var chapters = boardChapters?.Select(x => x.Replace('`', '\'')).ToHashSet(StringComparer.Ordinal);
+        bool elsewhere(string? chapter) => chapters is not null && chapter is { Length: > 0 } && !chapters.Contains(chapter.Replace('`', '\''));
+
+        // A statement reopening a slice may say no chapter, so a slice is elsewhere only when every statement of it is
+        var kept = missing.GroupBy(x => x.Slice, StringComparer.Ordinal).Where(x => x.All(s => elsewhere(s.Chapter)))
+            .ToDictionary(x => x.Key, x => x.First().Chapter!, StringComparer.Ordinal);
+        foreach (var chapter in kept.GroupBy(x => x.Value, x => x.Key, StringComparer.Ordinal))
+        {
+            var names = chapter.ToList();
+            yield return callout(ImportCalloutCodes.ChapterNotOnBoard, path,
+                    $"{file} declares {counted(names, "slice")} of chapter '{chapter.Key}', which this board file does not have. Nothing was changed: "
+                    + "if the chapter is kept in another board file, there is nothing to do; if the board dropped it, its slices are still in the model until you remove them.")
+                with { Chapters = [chapter.Key] };
+        }
+
+        foreach (var group in missing.Where(x => !kept.ContainsKey(x.Slice)).GroupBy(x => x.Slice, StringComparer.Ordinal))
         {
             var lines = group.Select(x => x.Statement.GetLocation().GetLineSpan().StartLinePosition.Line + 1).ToList();
             yield return callout(ImportCalloutCodes.SliceRemovedOnBoard, path,
@@ -890,6 +917,29 @@ public static class ImportMerge
     }
 
     /// <summary>
+    /// Every statement of a <c>Configure</c> that opens a slice, with the slice's name and its chapter: the statement's own
+    /// <c>InChapter</c>, else the default in force where it stands; null when neither says one.
+    /// </summary>
+    private static IEnumerable<(StatementSyntax Statement, string Slice, string? Chapter)> slicesWithChapters(MethodDeclarationSyntax configure)
+    {
+        var parameter = configure.ParameterList.Parameters.FirstOrDefault()?.Identifier.ValueText ?? "";
+        string? current = null;
+        foreach (var statement in configure.Body?.Statements ?? [])
+        {
+            if (openerName(statement) is { } slice)
+            {
+                yield return (statement, slice, FactsOf([statement]).Chapter ?? current);
+                continue;
+            }
+
+            foreach (var call in builderChain(statement, parameter) ?? [])
+            {
+                if (memberName((MemberAccessExpressionSyntax)call.Expression) == "InChapter") current = Named(call) ?? current;
+            }
+        }
+    }
+
+    /// <summary>
     /// <c>slice-removed-on-board</c> callouts for a definition file the import did not write to this time, such
     /// as one for a chapter the board no longer has. Only files carrying the import's own header are compared.
     /// </summary>
@@ -897,14 +947,22 @@ public static class ImportMerge
     /// <param name="path">Its full path.</param>
     /// <param name="boardSlices">Every slice name on the board.</param>
     public static IReadOnlyList<ImportCallout> SlicesRemovedOnBoard(string existing, string path, IReadOnlyCollection<string> boardSlices)
+        => SlicesRemovedOnBoard(existing, path, boardSlices, null);
+
+    /// <inheritdoc cref="SlicesRemovedOnBoard(string, string, IReadOnlyCollection{string})"/>
+    /// <param name="boardChapters">
+    /// Every chapter on the board, so slices of a chapter the board file does not have at all are one
+    /// <c>chapter-not-on-board</c> (bobcat#1025); null compares slices only.
+    /// </param>
+    public static IReadOnlyList<ImportCallout> SlicesRemovedOnBoard(string existing, string path, IReadOnlyCollection<string> boardSlices,
+        IReadOnlyCollection<string>? boardChapters)
     {
         var tree = TryParse(existing, out _);
         if (tree is null) return [];
 
-        var bodies = DefinitionClasses(tree.GetCompilationUnitRoot())
-            .SelectMany(x => x.Members.OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == "Configure"))
-            .Select(x => x.Body).OfType<BlockSyntax>();
-        return removedSlices(bodies, path, boardSlices).ToList();
+        var configures = DefinitionClasses(tree.GetCompilationUnitRoot())
+            .SelectMany(x => x.Members.OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == "Configure"));
+        return removedSlices(configures, path, boardSlices, boardChapters).ToList();
     }
 
     /// <summary>
@@ -958,16 +1016,17 @@ public static class ImportMerge
 
     /// <summary>
     /// The roles a slice is compared on and a re-import adds: what the board says the slice does, not how it is
-    /// wired. <c>LinksToSpecification</c> is left out: a generated specification binds itself with
-    /// <c>[BobcatSlice]</c>, and the spec project publishes its own links, so a missing one changes nothing.
-    /// <c>From</c> is <c>On</c>'s other name.
+    /// wired. <c>From</c> is <c>On</c>'s other name.
     /// </summary>
     private static readonly Dictionary<string, string> ComparedRoles = new(StringComparer.Ordinal)
     {
         ["Emits"] = "Emits", ["Publishes"] = "Publishes", ["On"] = "On", ["From"] = "On", ["Reads"] = "Reads",
         ["Produces"] = "Produces", ["Projects"] = "Projects",
         // bobcat#575: a rule or a question the board states is added on a re-import like a role; see AuthoredInCode
-        ["Rule"] = "Rule", ["Question"] = "Question"
+        ["Rule"] = "Rule", ["Question"] = "Question",
+        // bobcat#1024: the link carries the board's example (bobcat#861), which until a specification answers it is
+        // nowhere else in the model
+        ["LinksToSpecification"] = "LinksToSpecification"
     };
 
     /// <summary>One role a slice statement declares.</summary>
@@ -986,8 +1045,9 @@ public static class ImportMerge
         /// <summary>
         /// A rule or a question (bobcat#575): added when the board states one the code does not, never reported as
         /// removed when the board does not state it, because most boards cannot state one and the author writes it.
+        /// A specification link (bobcat#1024) likewise: a specification the board never had is the normal case.
         /// </summary>
-        public bool AuthoredInCode => Verb is "Rule" or "Question";
+        public bool AuthoredInCode => Verb is "Rule" or "Question" or "LinksToSpecification";
     }
 
     /// <summary>The roles a slice statement declares, in the order written, including any its opener implies.</summary>

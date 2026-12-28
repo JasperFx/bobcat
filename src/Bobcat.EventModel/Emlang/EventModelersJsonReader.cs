@@ -453,6 +453,20 @@ public static class EventModelersJsonReader
         var expectError = flag(scenario, "expectError");
         var reason = text(scenario, "errorDescription") is { Length: > 0 } described ? described : title;
 
+        // bobcat#1022: an export writes "example": "" for a field nobody filled in, which is also how a board says
+        // "an empty address". Kept on a step that was filled in, and noted either way
+        var emptyValues = new List<string>();
+        var unfilled = new List<string>();
+        foreach (var item in items(scenario, "given").Concat(items(scenario, "context")).Concat(items(scenario, "when")).Concat(items(scenario, "then")))
+        {
+            if (item.ValueKind != JsonValueKind.Object || kindOf(item) is EmlangElementKind.Error) continue;
+
+            var element = index.Resolve(item)?.Title ?? text(item, "title");
+            var kept = examples(item, index);
+            emptyValues.AddRange(kept.Where(x => x.Value.Length == 0).Select(x => $"{element}.{x.Key}"));
+            if (kept.Count == 0 && emptyExamples(item).Count > 0) unfilled.Add(element);
+        }
+
         // The element-naming shape, as before
         var then = refs(scenario, "then", index).ToList();
         if (expectError) then.Add(new EmlangRef(EmlangElementKind.Error, "", reason));
@@ -465,7 +479,7 @@ public static class EventModelersJsonReader
         foreach (var item in items(scenario, "given").Concat(items(scenario, "context")))
         {
             var resolved = index.Resolve(item);
-            var values = examples(item);
+            var values = examples(item, index);
             switch (kindOf(item))
             {
                 case EmlangElementKind.Event:
@@ -487,7 +501,7 @@ public static class EventModelersJsonReader
         {
             var resolved = index.Resolve(item);
             var name = resolved?.Title ?? text(item, "title");
-            var values = examples(item);
+            var values = examples(item, index);
             var kind = text(item, "type").Replace("SPEC_", "", StringComparison.Ordinal);
 
             if (kind == "QUERY")
@@ -508,7 +522,7 @@ public static class EventModelersJsonReader
         {
             var resolved = index.Resolve(item);
             var name = resolved?.Title ?? text(item, "title");
-            var values = examples(item);
+            var values = examples(item, index);
             switch (kindOf(item))
             {
                 case EmlangElementKind.Event:
@@ -546,6 +560,13 @@ public static class EventModelersJsonReader
             outcomes.Add(new Refusal(reason, RefusalKind.Refused, []));
         }
 
+        // bobcat#1023: a command whose `then` is there and empty records nothing. A `then` that is absent, or holds
+        // only what this reader has no outcome for, states none; the import calls either out
+        if (outcomes.Count == 0 && act is MessageReceived or HttpRequest && emptyArray(scenario, "then") && !flag(scenario, "expectEmptyList"))
+        {
+            outcomes.Add(new NothingEmitted());
+        }
+
         var model = new ScenarioModel(title)
         {
             SourceId = text(scenario, "id") is { Length: > 0 } id ? id : null,
@@ -556,7 +577,10 @@ public static class EventModelersJsonReader
             Outcomes = outcomes,
         };
 
-        return new EmlangTest(title, given, when, then) { Model = model };
+        return new EmlangTest(title, given, when, then)
+        {
+            Model = model, EmptyValues = emptyValues.Distinct(StringComparer.Ordinal).ToList(), UnfilledSteps = unfilled.Distinct(StringComparer.Ordinal).ToList(),
+        };
     }
 
     /// <summary>
@@ -578,7 +602,7 @@ public static class EventModelersJsonReader
         var routeValues = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (name, value) in values)
         {
-            if (route.Contains("{" + name + "}", StringComparison.OrdinalIgnoreCase)) routeValues[name] = value;
+            if (value.Length > 0 && route.Contains("{" + name + "}", StringComparison.OrdinalIgnoreCase)) routeValues[name] = value;
         }
 
         return new HttpRequest(verb, route, command, values) { RouteValues = routeValues };
@@ -591,7 +615,7 @@ public static class EventModelersJsonReader
         var tags = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var tag in element.Tags)
         {
-            if (values.TryGetValue(tag, out var value)) tags[tag] = value;
+            if (values.TryGetValue(tag, out var value) && value.Length > 0) tags[tag] = value;
         }
 
         return tags;
@@ -610,21 +634,51 @@ public static class EventModelersJsonReader
     private static string errorLabel(JsonElement item)
         => text(item, "description") is { Length: > 0 } described ? described : text(item, "title");
 
-    /// <summary>The values an item's fields carry as examples, by field name; a field with no example says nothing.</summary>
-    private static Dictionary<string, string> examples(JsonElement item)
+    /// <summary>
+    /// The values an item's fields carry as examples, by field name; a field with no example says nothing. An empty
+    /// string is a value only for a text field, and only where another field of the item has one (bobcat#1022): an
+    /// export writes every field nobody filled in as <c>"example": ""</c>.
+    /// </summary>
+    private static Dictionary<string, string> examples(JsonElement item, ElementIndex index)
     {
+        var filled = false;
         var props = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var field in items(item, "fields"))
         {
             if (field.TryGetProperty("example", out var example) && example.ValueKind != JsonValueKind.Null)
             {
                 var value = example.ValueKind == JsonValueKind.String ? example.GetString()! : example.GetRawText();
-                if (value.Length > 0 && text(field, "name") is { Length: > 0 } name) props[name] = value;
+                if (text(field, "name") is not { Length: > 0 } name) continue;
+                if (value.Length == 0 && !isText(item, field, name, index)) continue;
+
+                props[name] = value;
+                filled |= value.Length > 0;
             }
         }
 
-        return props;
+        return filled ? props : [];
     }
+
+    /// <summary>The names of an item's fields whose example is the empty string.</summary>
+    private static List<string> emptyExamples(JsonElement item)
+        => items(item, "fields")
+            .Where(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("example", out var example) && example.ValueKind == JsonValueKind.String && example.GetString()!.Length == 0)
+            .Select(x => text(x, "name")).Where(x => x.Length > 0).ToList();
+
+    /// <summary>
+    /// Whether an empty string can be a value of the field: a single <c>String</c>, by the type the step gives it, else
+    /// the one its element declares. A field nothing types might be one.
+    /// </summary>
+    private static bool isText(JsonElement item, JsonElement field, string name, ElementIndex index)
+    {
+        if (text(field, "cardinality").Equals("List", StringComparison.OrdinalIgnoreCase)) return false;
+
+        var type = text(field, "type") is { Length: > 0 } own ? own : index.TypeOf(item, name);
+        return type is null || type.Equals("String", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool emptyArray(JsonElement element, string property)
+        => element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Array && value.GetArrayLength() == 0;
 
     /// <summary>A list read model's expected rows (<c>examples[]</c>, each an object keyed by field name), as text.</summary>
     private static List<IReadOnlyDictionary<string, string>> rowsOf(JsonElement owner)
@@ -664,7 +718,7 @@ public static class EventModelersJsonReader
                 ? errorLabel(item)
                 : index.Resolve(item)?.Title ?? text(item, "title");
 
-            var props = examples(item);
+            var props = examples(item, index);
             yield return new EmlangRef(kind.Value, "", label)
             {
                 Props = props,
@@ -680,15 +734,26 @@ public static class EventModelersJsonReader
     /// </summary>
     internal sealed class ElementIndex
     {
-        internal sealed record Entry(string Title, string Type, string? Stream, IReadOnlyList<string> Generated, IReadOnlyList<string> Tags, string? ApiEndpoint, string? Origin);
+        internal sealed record Entry(string Title, string Type, string? Stream, IReadOnlyList<string> Generated, IReadOnlyList<string> Tags, string? ApiEndpoint, string? Origin)
+        {
+            /// <summary>The type the element declares for each field, by field name; <c>List</c> for a list.</summary>
+            public IReadOnlyDictionary<string, string> FieldTypes { get; init; } = ScenarioModel.None;
+        }
 
         private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
+
+        // Elements with no id, which only a step's title can name
+        private readonly List<Entry> _unidentified = [];
 
         /// <summary>A config.json element: keyed by its <c>id</c>, with its <c>linkedId</c> as the origin when it is a copy.</summary>
         public void Add(JsonElement element, string? sliceStream)
         {
             var id = text(element, "id");
-            if (id.Length == 0) return;
+            if (id.Length == 0)
+            {
+                _unidentified.Add(entry(element, aggregateOf(element) ?? sliceStream, null));
+                return;
+            }
 
             var linked = text(element, "linkedId");
             var origin = flag(element, "elementCopy") && linked.Length > 0 && linked != id ? linked : null;
@@ -706,7 +771,24 @@ public static class EventModelersJsonReader
 
         private static Entry entry(JsonElement element, string? stream, string? origin)
             => new(text(element, "title"), text(element, "type"), stream, flagged(element, "generated"), flagged(element, "tag"),
-                text(element, "apiEndpoint") is { Length: > 0 } endpoint ? endpoint : null, origin);
+                text(element, "apiEndpoint") is { Length: > 0 } endpoint ? endpoint : null, origin)
+            {
+                FieldTypes = fields(element).ToDictionary(x => x.Name, x => x.List ? "List" : x.Type, StringComparer.Ordinal),
+            };
+
+        /// <summary>
+        /// The type the element a step names declares for a field, or null when none does. The element is found by id,
+        /// else by the step's title, which an export with no ids has only.
+        /// </summary>
+        public string? TypeOf(JsonElement item, string field)
+        {
+            if (Resolve(item) is { } resolved && resolved.FieldTypes.TryGetValue(field, out var type)) return type;
+
+            var title = text(item, "title");
+            return title.Length == 0
+                ? null
+                : _entries.Values.Concat(_unidentified).Where(x => x.Title == title).Select(x => x.FieldTypes.GetValueOrDefault(field)).FirstOrDefault(x => x is not null);
+        }
 
         /// <summary>The element a scenario step names, by its <c>linkedId</c> or <c>id</c>, followed to its origin; null when the step names none the board has.</summary>
         public Entry? Resolve(JsonElement item)

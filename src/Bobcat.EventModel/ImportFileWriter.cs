@@ -91,8 +91,18 @@ public sealed class ImportFileWriter(bool force)
     /// </param>
     public ImportWriteCounts WriteDefinitions(string directory, IEnumerable<GeneratedFile> files, ImportedEventModel model,
         IReadOnlyCollection<string>? boardSlices)
+        => WriteDefinitions(directory, files, model, boardSlices, null);
+
+    /// <inheritdoc cref="WriteDefinitions(string, IEnumerable{GeneratedFile}, ImportedEventModel, IReadOnlyCollection{string})"/>
+    /// <param name="boardChapters">
+    /// Every chapter on the whole board, so a definition of a chapter the board file does not have is reported once, as
+    /// <c>chapter-not-on-board</c> (bobcat#1025); null means <paramref name="model"/>'s.
+    /// </param>
+    public ImportWriteCounts WriteDefinitions(string directory, IEnumerable<GeneratedFile> files, ImportedEventModel model,
+        IReadOnlyCollection<string>? boardSlices, IReadOnlyCollection<string>? boardChapters)
     {
         var index = IndexOf(directory);
+        var chapters = boardChapters ?? model.Slices.Select(x => x.Chapter).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         var board = (boardSlices ?? model.Slices.Select(ImportMerge.SliceName).ToList()).ToHashSet(StringComparer.Ordinal);
         var targets = new HashSet<string>(StringComparer.Ordinal);
 
@@ -120,7 +130,7 @@ public sealed class ImportFileWriter(bool force)
                 .ToHashSet(StringComparer.Ordinal);
             var slices = model.Slices.Where(x => declared.Contains(ImportMerge.SliceName(x))).ToList();
 
-            var result = ImportMerge.MergeDefinition(File.ReadAllText(path), file.Content, slices, path, index, board);
+            var result = ImportMerge.MergeDefinition(File.ReadAllText(path), file.Content, slices, path, index, board, chapters);
             return merged(path, relative, result, index, "declaration", "declarations");
         });
 
@@ -130,7 +140,7 @@ public sealed class ImportFileWriter(bool force)
         {
             foreach (var other in index.ImportedDefinitionFiles.Where(x => !targets.Contains(x)).Order(StringComparer.Ordinal))
             {
-                Callouts.AddRange(ImportMerge.SlicesRemovedOnBoard(File.ReadAllText(other), other, board));
+                Callouts.AddRange(ImportMerge.SlicesRemovedOnBoard(File.ReadAllText(other), other, board, chapters));
             }
         }
 

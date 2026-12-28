@@ -108,7 +108,12 @@ public static class EmlangImport
 
         foreach (var chapter in board.Chapters)
         {
-            attachTests(chapter, touched[chapter], context);
+            attachTests(chapter, touched[chapter], context, shape);
+        }
+
+        if (context.Unfilled.Count > 0)
+        {
+            report.Add($"{context.Unfilled.Count} example step(s) give only empty values, read as not filled in and left out: {string.Join("; ", context.Unfilled)}.");
         }
 
         shape.AddRange(foreignCallouts(context));
@@ -200,8 +205,11 @@ public static class EmlangImport
             // The scenario as the reader stated it, resolved the same way, so the specification body and the
             // element-naming shape agree
             var model = Scenario(test.Model);
-            return new EmlangTest(test.Name, test.Given.Select(reference).ToList(), test.When.Select(reference).ToList(),
-                test.Then.Select(reference).ToList()) { Model = model };
+            return test with
+            {
+                Given = test.Given.Select(reference).ToList(), When = test.When.Select(reference).ToList(),
+                Then = test.Then.Select(reference).ToList(), Model = model,
+            };
         }
 
         private EmlangRef reference(EmlangRef reference)
@@ -687,7 +695,8 @@ public static class EmlangImport
         element.Description ??= description;
         foreach (var (key, value) in fields)
         {
-            element.Fields.TryAdd(key, value);
+            // An empty example (bobcat#1022) names the field and says nothing about its type, so a later sample does
+            if (!element.Fields.TryGetValue(key, out var sketched) || sketched.Length == 0) element.Fields[key] = value;
         }
 
         // bobcat#851: the typed declaration beside the sketch, first declaration wins like the sketch does
@@ -760,7 +769,35 @@ public static class EmlangImport
         return text + "\n" + string.Join("\n", lines);
     }
 
-    private static void attachTests(EmlangChapter chapter, List<CuratedSlice> touched, Segmentation context)
+    /// <summary>What an example says that the import had to interpret (bobcat#1022, #1023), each with the question it leaves.</summary>
+    private static IEnumerable<ImportCallout> exampleCallouts(string slice, string scenario, EmlangTest test)
+    {
+        ImportCallout about(string code, string message) => new(slice, code, [], message, null) { Examples = [scenario] };
+
+        if (test.EmptyValues.Count > 0)
+        {
+            var one = test.EmptyValues.Count == 1;
+            yield return about(ImportCalloutCodes.EmptyExampleValue,
+                $"⚠ slice '{slice}': example '{test.Name}' gives {string.Join(", ", test.EmptyValues)} an empty value, kept as \"\". "
+                + $"If nobody filled {(one ? "it" : "them")} in, give {(one ? "it a value" : "them values")} on the board, or delete {(one ? "it" : "them")} from the example.");
+        }
+
+        if (test.Model.Act is null) yield break;
+
+        if (test.Model.Outcomes is [Scenarios.NothingEmitted])
+        {
+            yield return about(ImportCalloutCodes.NothingEmittedAssumed,
+                $"⚠ slice '{slice}': example '{test.Name}' has an empty then, read as: the act succeeds and emits nothing. "
+                + "If the example is unfinished, or the act is refused, say so on the board.");
+        }
+        else if (test.Model.Outcomes.Count == 0)
+        {
+            yield return about(ImportCalloutCodes.ExampleWithoutOutcome,
+                $"⚠ slice '{slice}': example '{test.Name}' states no outcome, so its specification asserts nothing. Say on the board what happens.");
+        }
+    }
+
+    private static void attachTests(EmlangChapter chapter, List<CuratedSlice> touched, Segmentation context, List<ImportCallout> callouts)
     {
         var (_, byName, report, _) = context;
         foreach (var test in chapter.Tests)
@@ -831,6 +868,13 @@ public static class EmlangImport
                 hints(target, PascalName(reference.Label), sketches(reference.Props, reference.Values), description: null);
             }
 
+            context.Unfilled.AddRange(test.UnfilledSteps.Select(x => $"{x} in '{test.Name}'"));
+            foreach (var callout in exampleCallouts(target.Name, scenario, test))
+            {
+                report.Add(callout.Message);
+                callouts.Add(callout);
+            }
+
             target.Specifications.Scenarios.Add(new CuratedScenario
             {
                 Name = scenario,
@@ -881,6 +925,9 @@ public static class EmlangImport
     {
         /// <summary>The slices another chapter declares, by name, that an imported chapter repeats.</summary>
         public Dictionary<string, SkippedSlice> Skipped { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The example steps read as not filled in (bobcat#1022), as "Step in 'example'".</summary>
+        public List<string> Unfilled { get; } = [];
 
         /// <summary>Events no slice took during segmentation, in board order.</summary>
         public List<DroppedEvent> Dropped { get; } = [];

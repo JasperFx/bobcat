@@ -147,6 +147,19 @@ public sealed record EmlangTest(
         get => _model ??= Scenarios.ScenarioModel.From(this);
         init => _model = value;
     }
+
+    /// <summary>
+    /// The fields the example gives an empty text value, each as <c>Element.field</c> (bobcat#1022). Kept as values,
+    /// because the step they are on was filled in, and called out, because an export writes a field nobody filled in
+    /// the same way.
+    /// </summary>
+    public IReadOnlyList<string> EmptyValues { get; init; } = [];
+
+    /// <summary>
+    /// The steps whose every example value is empty, by element name (bobcat#1022): read as not filled in, so none of
+    /// their values is kept.
+    /// </summary>
+    public IReadOnlyList<string> UnfilledSteps { get; init; } = [];
 }
 
 /// <summary>

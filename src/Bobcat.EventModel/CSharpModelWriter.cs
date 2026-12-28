@@ -785,9 +785,10 @@ public static class CSharpModelWriter
     }
 
     /// <summary>
-    /// The fields the model names for one stub, gathered from every slice's element hints in model
-    /// order: the first sketch of a field wins, and a sketch the type table does not know (a
-    /// sample such as <c>order-123</c>) is a <c>string</c>.
+    /// The fields the model names for one stub, gathered from every slice's element hints: what the board
+    /// declares first, whichever slice declares it (bobcat#1021), then what its examples sketch, in model
+    /// order. The first sketch of a field wins, and a sketch the type table does not know (a sample such as
+    /// <c>order-123</c>) is a <c>string</c>.
     /// </summary>
     public static IReadOnlyList<StubField> FieldsOf(ImportedEventModel model, string stub) => fieldsOf(model, stub);
 
@@ -818,32 +819,47 @@ public static class CSharpModelWriter
     private static IReadOnlyList<StubField> fieldsOf(ImportedEventModel model, string stub)
     {
         var fields = new List<StubField>();
+        var hints = model.Slices
+            .SelectMany(slice => slice.Elements.Where(x => Identifiers.Sanitize(x.Key) == stub).Select(x => (Slice: slice, Element: x.Value)))
+            .ToList();
 
-        foreach (var slice in model.Slices)
+        // bobcat#1021: the board's declaration (bobcat#851) wins over a sketch whichever slice made it, so an example
+        // in an earlier slice never decides a field a later slice declares
+        var declarations = new Dictionary<string, (CuratedSlice Slice, CuratedField Field)>(StringComparer.Ordinal);
+        foreach (var (slice, element) in hints)
         {
-            foreach (var (typeName, element) in slice.Elements)
+            foreach (var (fieldName, declared) in element.DeclaredFields) declarations.TryAdd(memberName(stub, fieldName), (slice, declared));
+        }
+
+        // The elements that declare fields come first, so the members are in the order the board declares them
+        foreach (var (_, element) in hints.OrderBy(x => x.Element.DeclaredFields.Count == 0))
+        {
+            foreach (var (fieldName, sketch) in element.Fields)
             {
-                if (Identifiers.Sanitize(typeName) != stub) continue;
+                var name = memberName(stub, fieldName);
+                if (name.Length == 0 || fields.Any(x => x.Name == name)) continue;
 
-                foreach (var (fieldName, sketch) in element.Fields)
-                {
-                    var name = Identifiers.Sanitize(Emlang.EmlangImport.PascalName(fieldName));
-                    if (name.Length == 0) continue;
-
-                    // A positional member may not share its record's name
-                    if (name == stub) name += "Value";
-                    if (fields.Any(x => x.Name == name)) continue;
-
-                    // bobcat#851: the board's declaration wins over the sketch, where it made one
-                    fields.Add(element.DeclaredFields.TryGetValue(fieldName, out var declared)
-                        ? declaredField(model, slice, stub, name, declared)
-                        : new StubField(name, typeOf(name, sketch)));
-                }
+                fields.Add(declarations.TryGetValue(name, out var declaration)
+                    ? declaredField(model, declaration.Slice, stub, name, declaration.Field)
+                    : new StubField(name, typeOf(name, sketch.Length > 0 ? sketch : sampleOf(hints.Select(x => x.Element), stub, name))));
             }
         }
 
         return fields;
     }
+
+    /// <summary>The member a board field becomes on <paramref name="stub"/>; empty when its name holds no identifier.</summary>
+    private static string memberName(string stub, string fieldName)
+    {
+        var name = Identifiers.Sanitize(Emlang.EmlangImport.PascalName(fieldName));
+
+        // A positional member may not share its record's name
+        return name == stub ? name + "Value" : name;
+    }
+
+    /// <summary>The first example of a field that is not empty: an empty one (bobcat#1022) says nothing about its type.</summary>
+    private static string sampleOf(IEnumerable<CuratedElement> elements, string stub, string name)
+        => elements.SelectMany(x => x.Fields).Where(x => x.Value.Length > 0 && memberName(stub, x.Key) == name).Select(x => x.Value).FirstOrDefault() ?? "";
 
     /// <summary>
     /// A field as the board declares it (bobcat#851): its type, a <c>List&lt;T&gt;</c> for a list, the flags,

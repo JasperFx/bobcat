@@ -536,7 +536,7 @@ public sealed class ImportMergeTests : IDisposable
     }
 
     [Fact]
-    public void the_slices_of_a_chapter_the_board_no_longer_has_are_reported_from_its_definition()
+    public void a_chapter_the_board_does_not_have_is_reported_once_from_its_definition()
     {
         import(Full);
         var before = snapshot();
@@ -544,10 +544,12 @@ public sealed class ImportMergeTests : IDisposable
         var writer = import(volunteeringOnly());
 
         snapshot().ShouldBe(before);
-        writer.Callouts.Where(x => x.Code == ImportCalloutCodes.SliceRemovedOnBoard).Select(x => x.Slice).ShouldBe(
-            ["ProposeHomeCheckAppointment", "ProposeFosterHandoverAppointment", "ConfirmAppointment", "CancelAppointment"]);
-        writer.Callouts.Where(x => x.Code == ImportCalloutCodes.SliceRemovedOnBoard)
-            .ShouldAllBe(x => x.File == Path.Combine(app, "Features", "Booking", "BookingModel.cs"));
+        // bobcat#1025: the chapter may be in another board file, so it is said once and nothing advises deleting it
+        writer.Callouts.ShouldNotContain(x => x.Code == ImportCalloutCodes.SliceRemovedOnBoard);
+        var callout = writer.Callouts.Single(x => x.Code == ImportCalloutCodes.ChapterNotOnBoard);
+        callout.Message.ShouldContain("4 slices (ProposeHomeCheckAppointment, ProposeFosterHandoverAppointment, ConfirmAppointment, CancelAppointment)");
+        callout.File.ShouldBe(Path.Combine(app, "Features", "Booking", "BookingModel.cs"));
+        callout.Fix.ShouldBeNull();
     }
 
     [Fact]

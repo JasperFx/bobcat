@@ -989,6 +989,10 @@ a board whose command carries every kind of field the platform can declare:
 | `mapping: patientEmail` | a declared mapping on the model's field shape, resolved to the element that declares a field of that name — the slice's consumed events first, then its command, then any element the model knows; unresolved, it is left off |
 | `description` on a slice, an element | a `<summary>` doc comment on the stub, and `.Describe(…)` on the slice's declaration, so a canvas shows the prose |
 
+A declared field wins over an example's value for it, whichever slice comes first on the board: an example in an
+earlier slice that gives a `Decimal` the value `250` doesn't make the member an `int`. Only a field no element
+declares is typed from its examples.
+
 The same fields go onto the chapter's `EventModelDefinition` through `model.Shape<T>()` (JasperFx 3.17's
 fluent verbs for jasperfx#1299), so the **Declared** rung carries them before the code does:
 
@@ -1026,6 +1030,18 @@ list read model instead of hard-coding `WhenReceived`.
 Three decisions of record: a list read model's rows are the **exact set, in any order**; an empty list
 (`expectEmptyList`) is "no items", not "nothing asserted"; and a source with its own match mode (prooph
 board's `match`) is honoured when present.
+
+**What an eventmodelers.ai export leaves empty** {#empty-examples} is ambiguous, because the export writes
+`"example": ""` for every field nobody filled in. The import reads it like this, and says so:
+
+- **An empty example is the value `""`** when the field is a `String` and another field of the same step has a value:
+  "a ride with no address is refused" keeps `["address"] = ""`. An `empty-example-value` callout names the field, in
+  case nobody filled it in. An empty example of any other type is never a value and is left out.
+- **A step whose every example is empty was not filled in**, so none of its values is kept. One line of the report
+  lists those steps.
+- **An empty `then` after a command means the act succeeds and emits nothing** (`NothingEmitted`), with a
+  `nothing-emitted-assumed` callout, since an unfinished example looks the same. `expectError` still makes it a
+  refusal. An example with no `then` at all claims nothing, and `example-without-outcome` says so.
 
 **The example rides the definition as the specification's body** (bobcat#861, JasperFx 3.18). Each link the
 import writes carries the example itself -- `LinksToSpecification("RegisterUser/registers", new SpecificationBody
@@ -1165,6 +1181,9 @@ Non-ASCII characters such as `⚠` and `—` arrive escaped (`\u26A0`), as any J
 | `command-without-event` | The command slice emits no event and raises no exception, so nothing on the board says what it does. The Emlang Project's lint rule of the same name | the board |
 | `view-without-event` | No event precedes the view's read model in any chapter, so the view consumes nothing. The same lint rule | the board |
 | `stream-start-overridden` | `--aggregate` says the slice decides against a stream its examples alone would have it start. The slice appends | `--starts-stream Slice=Type`, if it starts the stream |
+| `empty-example-value` | An example gives a text field an empty value beside others with one, so it was kept as `""`. An export writes a field nobody filled in the same way ([how it is read](#empty-examples)) | the board: a value, or no example for that field |
+| `nothing-emitted-assumed` | An example acts and its `then` is empty, read as "the act succeeds and emits nothing" | nothing, if that is what it means; otherwise finish the example on the board |
+| `example-without-outcome` | An example acts and states no outcome the import can read, so its specification asserts nothing | the board |
 | `slice-from-unimported-chapter` | `--chapter` left out the chapter that first names a command or view an imported chapter repeats, so it was not imported here. `chapters` names that chapter | import that chapter |
 | `orphan-event` | An event step no command precedes in its chapter (it comes first, or after a screen with no command between), that no example produces and no view consumes; not attached. `slice` is empty and `chapters` names the chapter | the board |
 | `event-attached-from-example` | An event step no command precedes was attached to the slice whose example acts with its command and expects the event | the board |
@@ -1179,13 +1198,14 @@ Non-ASCII characters such as `⚠` and `—` arrive escaped (`\u26A0`), as any J
 | `field-differs-from-board` | The board types a field differently from the code, or names a field a type that has grown behaviour lacks. Nothing was changed. `type` and `field` name it | the `fix`, if the board is right |
 | `field-removed-on-board` | A stub declares a field the board does not give its type, because the board removed it or you added it by hand. Nothing was removed. Only a type that is still a stub is compared this way | the `fix`, if the board is right; nothing, if you added the field |
 | `type-differs-from-board` | No longer raised since 1.2: the difference is said per field, as `field-differs-from-board`, and a missing field is appended while the type is still a stub (`merged-field`). The code stays, because codes are never removed | — |
-| `merged-slice-roles` | The board gives an existing slice roles (`Emits`, `Publishes`, `On`, `Reads`, `Produces`, `Projects`), rules or questions no declaration of it says, so a statement reopening the slice by name was added at the end of the definition's `Configure`. `roles` lists them | nothing; review it |
+| `merged-slice-roles` | The board gives an existing slice roles (`Emits`, `Publishes`, `On`, `Reads`, `Produces`, `Projects`), rules, questions or examples (`LinksToSpecification`) no declaration of it says, so a statement reopening the slice by name was added at the end of the definition's `Configure`. `roles` lists them | nothing; review it |
 | `slice-differs-from-board` | The board gives an existing slice roles no declaration says, and they could not be added: the slice is declared in a file other than its chapter's definition | the `fix`: the calls to add, and where |
 | `slice-aggregate-differs` | The board's aggregate for an existing slice (the stream it starts, what it decides against) isn't what its declaration says. Nothing was changed | the `fix`, if the board is right; the `override` flags, when the board's aggregate is inferred and the code is right |
 | `slice-trigger-differs` | The board's trigger for an existing slice (its label or kind) isn't what its declaration says. Nothing was changed | the `fix`, if the board is right |
 | `slice-pattern-differs` | The board's pattern for an existing slice isn't what its declaration says. Nothing was changed | the `fix`, if the board is right |
 | `slice-role-removed-on-board` | A declaration says a role the board doesn't give the slice. Nothing was removed | the `fix`, if the board is right; nothing, if you added the role by hand |
-| `slice-removed-on-board` | A definition declares a slice the board doesn't have. Nothing was removed | the `fix`, if the board is right; nothing, if you declared the slice by hand |
+| `slice-removed-on-board` | A definition declares a slice the board doesn't have, in a chapter it does have. Nothing was removed | the `fix`, if the board is right; nothing, if you declared the slice by hand |
+| `chapter-not-on-board` | A definition declares slices of a chapter this board file doesn't have at all: the chapter is in another board file, or the board dropped it. Once per chapter, with no `fix`. `chapters` names it | nothing, when each chapter has [its own board file](#reimport-chapter-files) |
 | `type-declared-elsewhere` | A type the board names was left out of a new stub file because another file already declares it. `type` names it and `file` the file that declares it; files that name it get a `using` for that file's namespace | nothing |
 | `slice-declared-elsewhere` | A slice was left out of a new definition because another definition already declares it. `file` names that definition | nothing |
 | `merge-skipped-unparseable` | An existing file does not parse, so nothing was merged into it | fix the file and import again |
@@ -1369,7 +1389,7 @@ does exist gets what the board has and the file lacks, and nothing in it is chan
 
 | File | What is added | What is never touched |
 |---|---|---|
-| The chapter's `EventModelDefinition` | a declaration for each slice no definition in `--out` declares, at the end of `Configure`, written to agree with the file's own `InChapter` / `InDomain` / `ForAggregate`; a `model.Aggregate<T>()` for an aggregate such a slice names that nothing declares; a statement reopening an existing slice by name with the roles the board now gives it (see below); a `model.Shape<T>()` for each type whose fields no definition declares (`merged-shape`) | every existing declaration, even where the board now says something else (the `slice-*` callouts say what) |
+| The chapter's `EventModelDefinition` | a declaration for each slice no definition in `--out` declares, at the end of `Configure`, written to agree with the file's own `InChapter` / `InDomain` / `ForAggregate`; a `model.Aggregate<T>()` for an aggregate such a slice names that nothing declares; a statement reopening an existing slice by name with the roles and examples the board now gives it (see below); a `model.Shape<T>()` for each type whose fields no definition declares (`merged-shape`) | every existing declaration, even where the board now says something else (the `slice-*` callouts say what) |
 | A slice's stub file (`Features/{Chapter}/{Slice}.cs`) | each type the board names that no file in `--out` declares, at the end of the file's namespace, plus any `using` it needs; each field the board now gives a type that is still the stub the import wrote, appended to its parameter list or its properties (`merged-field`) | every existing member, even where the board types it differently (`field-differs-from-board`), and every type that has grown behaviour of its own |
 
 - **The whole directory is checked, not just the file.** A type or slice you moved to
@@ -1438,6 +1458,14 @@ markers are read in every order JasperFx takes them, `.Against<T>().Inferred()`,
 `model.ForAggregate<T>().IdentifiedBy<TId>().Inferred()`, `model.ForAggregate<T>().Inferred().IdentifiedBy<TId>()`,
 or a separate `model.Inferred();` after the default.
 
+#### A new example on an existing slice {#reimport-examples}
+
+An example the board adds to a slice that is already declared is added as a role is: its `.LinksToSpecification("…")`,
+with the example's given, when and then, goes on a statement reopening the slice at the end of `Configure`, and
+`merged-slice-roles` names it. Examples are matched by identity (`Slice/title`), so one that is already linked is
+never rewritten, even if the board changed what it says, and one renamed on the board is added under its new name
+beside the old link. A link the board doesn't have is never reported as removed: you may have written it.
+
 #### Rules and questions {#reimport-rules}
 
 A board that states [Example Mapping rules](marker-steps.md#rule) (dcb.events and ESDM, above) gets them as
@@ -1459,11 +1487,21 @@ applies:
 | `slice-trigger-differs` | the board states a trigger label or kind the declaration doesn't say. A trigger you added where the board states none is not reported |
 | `slice-pattern-differs` | the board's pattern isn't the declaration's |
 | `slice-role-removed-on-board` | a declaration says a role the board doesn't give the slice |
-| `slice-removed-on-board` | a definition declares a slice the board doesn't have, including every slice of a chapter the board dropped (any definition in `--out` carrying the import's header comment is compared). With `--chapter`, the whole board counts, so a slice the board moved to a chapter left out isn't reported |
+| `chapter-not-on-board` | a definition declares slices of a chapter this board file doesn't have at all (any definition in `--out` carrying the import's header comment is compared); see [below](#reimport-chapter-files) |
+| `slice-removed-on-board` | a definition declares a slice the board doesn't have, in a chapter it still has. With `--chapter`, the whole board counts, so a slice the board moved to a chapter left out isn't reported |
 
 Each one's `fix` is the edit to make by hand, e.g. `Delete .Emits<ReminderScheduled>() from the
 declaration of slice ConfirmAppointment in BookingModel.cs.` The board can't tell a removal from
 something you added yourself, so a role or slice you declared by hand is reported too; leave it.
+
+#### A board file for each chapter {#reimport-chapter-files}
+
+A model kept as one board file per chapter is imported one file at a time into the same `--out`. Each import reports
+the other files' chapters once, as `chapter-not-on-board`, and advises no edit: from one file, a chapter kept in
+another file and a chapter the board dropped look the same. If the board did drop it, remove its definition and
+stubs yourself.
+
+#### Why it is additive
 
 A re-import is additive because the board keeps moving after the first import, and the generated
 files are where the corrections live: an import that rewrote them would throw away every edit that
