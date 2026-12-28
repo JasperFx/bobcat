@@ -47,20 +47,22 @@ public class RunFailedAndRepeatTests : IDisposable
         IReadOnlyDictionary<string, string> environment, params string[] arguments)
         => command("run", environment, arguments);
 
-    private static async Task<(int ExitCode, string Output, string Error)> command(
+    private static Task<(int ExitCode, string Output, string Error)> command(
         string name, IReadOnlyDictionary<string, string> environment, params string[] arguments)
+        => run([tool, name, project, "--no-build", "--configuration", configuration, .. arguments], environment);
+
+    private static async Task<(int ExitCode, string Output, string Error)> run(
+        string[] commandLine, IReadOnlyDictionary<string, string>? environment = null)
     {
-        var start = new ProcessStartInfo(tool)
+        environment ??= new Dictionary<string, string>();
+        var start = new ProcessStartInfo(commandLine[0])
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false
         };
 
-        foreach (var argument in (string[])[name, project, "--no-build", "--configuration", configuration, .. arguments])
-        {
-            start.ArgumentList.Add(argument);
-        }
+        foreach (var argument in commandLine.Skip(1)) start.ArgumentList.Add(argument);
 
         start.Environment["BOBCAT_MONITOR"] = "0";
         foreach (var (key, value) in environment) start.Environment[key] = value;
@@ -174,8 +176,10 @@ public class RunFailedAndRepeatTests : IDisposable
                 ["BOBCAT_RESULTS"] = Path.Combine(directory, "results")
             };
             var file = Path.Combine(directory, "reports", "soak.json");
+            var ledger = Path.Combine(directory, "ledger", "ledger.json");
 
-            var soak = await command("soak", environment, "--scenario", "flaky until", "--times", "10", "--json", "--out", file);
+            var soak = await command("soak", environment, "--scenario", "flaky until", "--times", "10", "--json", "--out", file,
+                "--ledger", ledger);
 
             soak.ExitCode.ShouldNotBe(0, soak.Error);
             var test = JsonNode.Parse(soak.Output)!["tests"]!.AsArray().ShouldHaveSingleItem()!;
@@ -187,6 +191,17 @@ public class RunFailedAndRepeatTests : IDisposable
             // No results file per repetition, though the environment asked for them, and no last run
             Directory.Exists(environment["BOBCAT_RESULTS"]).ShouldBeFalse();
             File.Exists(lastRun).ShouldBeFalse();
+
+            // bobcat#984: a soak record in the ledger, among no runs, which `bobcat flakiness` reads back
+            var recorded = Bobcat.Ledger.TestLedger.Load(ledger);
+            recorded.Tests.ShouldBeEmpty();
+            recorded.Soaks.ShouldHaveSingleItem().Value.ShouldHaveSingleItem().Failed.ShouldBe(1);
+
+            var flakiness = await run([tool, "flakiness", ledger, "--json"]);
+            flakiness.ExitCode.ShouldBe(0, flakiness.Error);
+            var line = JsonNode.Parse(flakiness.Output)!["tests"]!.AsArray().ShouldHaveSingleItem()!;
+            line["latestSoak"]!["runs"]!.GetValue<int>().ShouldBe(10);
+            line["latestSoak"]!["causes"]![0]!["type"]!.GetValue<string>().ShouldBe("System.InvalidOperationException");
         }
         finally
         {

@@ -1,3 +1,4 @@
+using Bobcat.Ledger;
 using Bobcat.Rendering;
 using Bobcat.Runtime;
 using Bobcat.Supervisor;
@@ -40,6 +41,10 @@ public class SoakInput : SpecTargetInput
 
     [Description("Also write the JSON report to this file")]
     public string? OutFlag { get; set; }
+
+    [Description("Record each specification's soak in this test ledger file, created if missing; `bobcat flakiness` reads it")]
+    [FlagAlias("ledger", true)]
+    public string? LedgerFlag { get; set; }
 
     internal void RouteConsole()
     {
@@ -91,6 +96,8 @@ public class SoakInput : SpecTargetInput
 /// <remarks>
 /// It leaves <c>obj/bobcat/last-run.json</c> alone, so <c>--failed</c> means the same thing before and
 /// after it, and publishes nothing to a console: a hundred repetitions would be a hundred run cards.
+/// With <c>--ledger</c> it writes one soak record per specification to a test ledger, a record kind
+/// of its own that no duration, trend or hint is read from.
 /// </remarks>
 [Description("Run chosen specifications many times and report how often each one fails", Name = "soak")]
 public class SoakCommand : JasperFxAsyncCommand<SoakInput>
@@ -200,7 +207,29 @@ public class SoakCommand : JasperFxAsyncCommand<SoakInput>
             AnsiConsole.MarkupLine($"[dim]report: {Markup.Escape(path)}[/]");
         }
 
+        if (input.LedgerFlag is { Length: > 0 } ledgerFile) recordIn(ledgerFile, results);
+
         return results.ExitCode == 0;
+    }
+
+    /// <summary>
+    /// The soak's records into the ledger (bobcat#984): their own kind, beside the runs and never among them,
+    /// so the durations that balance the lanes are untouched. A ledger that cannot be read is reported and
+    /// left alone, rather than overwritten with this soak alone.
+    /// </summary>
+    private static void recordIn(string file, SoakResults results)
+    {
+        var path = Path.GetFullPath(file);
+        try
+        {
+            var records = SoakLedger.From(results, Guid.NewGuid().ToString("N"));
+            TestLedger.Load(path).RecordSoaks(records).Save(path);
+            AnsiConsole.MarkupLine($"[dim]ledger: {records.Count} soak record(s) in {Markup.Escape(path)}[/]");
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or Bobcat.Engine.BobcatConfigurationException or IOException)
+        {
+            AnsiConsole.MarkupLine($"[red]The ledger at {Markup.Escape(path)} could not be updated: {Markup.Escape(e.Message)}[/]");
+        }
     }
 
     /// <summary>The short commit the project was built from; null outside a git checkout or without git.</summary>

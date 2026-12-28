@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bobcat.Engine;
+using Bobcat.Resilience;
 
 namespace Bobcat.Ledger;
 
@@ -178,6 +179,14 @@ public sealed record HintProposal(
 /// entries until <see cref="PruneTestsNotSeenSince"/> is called with an explicit cutoff; the
 /// caller owns that clock too.
 /// </para>
+/// <para>
+/// <b>Soaks are a record kind of their own</b> (<see cref="LedgerSoak"/>, bobcat#984), filed under the same
+/// keys and folded by the same rules, newest <see cref="MaxRunsPerTest"/> per test, deduplicated by soak
+/// id. They never feed the durations, the trends or the hint proposals: a soak's runs are deliberate
+/// repetitions, not a suite's history. A file with no soak records is the same bytes it always was, so
+/// the schema stays version 3; a Bobcat before 1.6.0 reads such a file and leaves the soaks out when it
+/// writes it back.
+/// </para>
 /// </remarks>
 public sealed class TestLedger
 {
@@ -196,11 +205,16 @@ public sealed class TestLedger
     public const int DefaultMaxRunsPerTest = 5;
 
     private readonly SortedDictionary<string, List<LedgerRun>> _tests;
+    private readonly SortedDictionary<string, List<LedgerSoak>> _soaks;
 
-    private TestLedger(int maxRunsPerTest, SortedDictionary<string, List<LedgerRun>> tests)
+    private TestLedger(
+        int maxRunsPerTest,
+        SortedDictionary<string, List<LedgerRun>> tests,
+        SortedDictionary<string, List<LedgerSoak>>? soaks = null)
     {
         MaxRunsPerTest = maxRunsPerTest;
         _tests = tests;
+        _soaks = soaks ?? new SortedDictionary<string, List<LedgerSoak>>(StringComparer.Ordinal);
     }
 
     /// <summary>How many observations survive per test — the deterministic aging knob.</summary>
@@ -209,6 +223,10 @@ public sealed class TestLedger
     /// <summary>Every test's retained observations, newest first, keyed and sorted by <see cref="LedgerRun.Key"/>.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<LedgerRun>> Tests
         => _tests.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<LedgerRun>)pair.Value);
+
+    /// <summary>Every soaked test's retained soaks, newest first, keyed and sorted like <see cref="Tests"/> (bobcat#984).</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<LedgerSoak>> Soaks
+        => _soaks.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<LedgerSoak>)pair.Value);
 
     /// <summary>
     /// Display names two tests shared in one run, whose observations are therefore keyed by
@@ -254,7 +272,65 @@ public sealed class TestLedger
             tests[uid] = prune(tests[uid]);
         }
 
-        return new TestLedger(MaxRunsPerTest, tests);
+        return new TestLedger(MaxRunsPerTest, tests, copySoaks());
+    }
+
+    /// <summary>
+    /// Fold soak records in (bobcat#984): union by (key, soak id), then the same deterministic prune as runs
+    /// get. Two records from one soak under one key with different uids are two tests that share a display
+    /// name, and are filed by uid instead.
+    /// </summary>
+    public TestLedger RecordSoaks(IEnumerable<LedgerSoak> soaks)
+    {
+        var all = copySoaks();
+
+        var list = soaks.ToList();
+        var shared = list
+            .GroupBy(r => (r.Key, r.SoakId))
+            .Where(g => g.Select(r => r.Uid).Distinct(StringComparer.Ordinal).Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet();
+
+        foreach (var soak in list.Select(r => r with { Key = shared.Contains((r.Key, r.SoakId)) ? r.Uid : r.Key }))
+        {
+            if (!all.TryGetValue(soak.Key, out var kept)) all[soak.Key] = kept = [];
+            kept.Add(soak);
+        }
+
+        foreach (var key in all.Keys.ToList()) all[key] = pruneSoaks(all[key]);
+
+        var tests = new SortedDictionary<string, List<LedgerRun>>(StringComparer.Ordinal);
+        foreach (var pair in _tests) tests[pair.Key] = pair.Value.ToList();
+        return new TestLedger(MaxRunsPerTest, tests, all);
+    }
+
+    /// <summary>The newest soak of the test filed under <paramref name="key"/>; null when it was never soaked.</summary>
+    public LedgerSoak? LatestSoak(string key) => _soaks.TryGetValue(key, out var soaks) && soaks.Count > 0 ? soaks[0] : null;
+
+    private SortedDictionary<string, List<LedgerSoak>> copySoaks()
+    {
+        var copy = new SortedDictionary<string, List<LedgerSoak>>(StringComparer.Ordinal);
+        foreach (var pair in _soaks) copy[pair.Key] = pair.Value.ToList();
+        return copy;
+    }
+
+    /// <summary>Newest first by start, then soak id; one per soak id; <see cref="MaxRunsPerTest"/> kept.</summary>
+    private List<LedgerSoak> pruneSoaks(List<LedgerSoak> soaks)
+    {
+        var kept = soaks
+            .OrderByDescending(r => r.At)
+            .ThenByDescending(r => r.SoakId, StringComparer.Ordinal)
+            .GroupBy(r => r.SoakId, StringComparer.Ordinal)
+            .Select(g => g.First())
+            .OrderByDescending(r => r.At)
+            .ThenByDescending(r => r.SoakId, StringComparer.Ordinal)
+            .Take(MaxRunsPerTest)
+            .ToList();
+
+        if (kept.Count == 0) return kept;
+
+        var displayName = kept[0].DisplayName;
+        return kept.Select(r => r.DisplayName == displayName ? r : r with { DisplayName = displayName }).ToList();
     }
 
     /// <summary>
@@ -296,7 +372,9 @@ public sealed class TestLedger
 
         return merged
             .Record(_tests.Values.SelectMany(runs => runs))
-            .Record(other._tests.Values.SelectMany(runs => runs));
+            .Record(other._tests.Values.SelectMany(runs => runs))
+            .RecordSoaks(_soaks.Values.SelectMany(soaks => soaks))
+            .RecordSoaks(other._soaks.Values.SelectMany(soaks => soaks));
     }
 
     /// <summary>
@@ -312,7 +390,14 @@ public sealed class TestLedger
             if (pair.Value.Count > 0 && pair.Value[0].At >= cutoff) kept[pair.Key] = pair.Value.ToList();
         }
 
-        return new TestLedger(MaxRunsPerTest, kept);
+        // A soak is a sighting of the test too, so its record ages by its own newest soak.
+        var soaks = new SortedDictionary<string, List<LedgerSoak>>(StringComparer.Ordinal);
+        foreach (var pair in _soaks)
+        {
+            if (pair.Value.Count > 0 && pair.Value[0].At >= cutoff) soaks[pair.Key] = pair.Value.ToList();
+        }
+
+        return new TestLedger(MaxRunsPerTest, kept, soaks);
     }
 
     /// <summary>
@@ -402,6 +487,37 @@ public sealed class TestLedger
         }
 
         return trends.OrderByDescending(t => t.GrowthFactor).ToList();
+    }
+
+    /// <summary>
+    /// Each test's retry history beside its newest soak (bobcat#984), for <c>bobcat flakiness</c>: every test
+    /// with a run that passed only on a retry or failed, and every test that was soaked. The most retried
+    /// and failed first, then the highest soak failure rate, then by key.
+    /// </summary>
+    public IReadOnlyList<LedgerFlakiness> Flakiness()
+    {
+        var lines = new List<LedgerFlakiness>();
+        foreach (var key in _tests.Keys.Union(_soaks.Keys, StringComparer.Ordinal))
+        {
+            var runs = _tests.TryGetValue(key, out var kept) ? kept : [];
+            var soak = LatestSoak(key);
+
+            var retried = runs.Count(r => r.Outcome == nameof(RunOutcome.PassOnRetry) && !r.StallInduced);
+            var failed = runs.Count(r => r.Outcome is nameof(RunOutcome.Failed) or nameof(RunOutcome.Aborted));
+            if (retried == 0 && failed == 0 && soak is null) continue;
+
+            lines.Add(new LedgerFlakiness(key, runs.Count > 0 ? runs[0].DisplayName : soak!.DisplayName, runs.Count, retried, failed)
+            {
+                LastFailure = runs.FirstOrDefault(r => r.Failure is not null && !r.StallInduced)?.Failure,
+                LatestSoak = soak
+            });
+        }
+
+        return lines
+            .OrderByDescending(x => x.PassedOnRetry + x.Failed)
+            .ThenByDescending(x => x.LatestSoak?.FailureRate ?? -1)
+            .ThenBy(x => x.Key, StringComparer.Ordinal)
+            .ToList();
     }
 
     /// <summary>
@@ -504,6 +620,31 @@ public sealed class TestLedger
         public int Version { get; set; } = TestLedger.Version;
         public int MaxRunsPerTest { get; set; }
         public SortedDictionary<string, DocumentTest> Tests { get; set; } = new(StringComparer.Ordinal);
+
+        /// <summary>Left out when nothing was soaked, so such a file is the bytes it was before bobcat#984.</summary>
+        public SortedDictionary<string, DocumentSoakTest>? Soaks { get; set; }
+    }
+
+    private sealed class DocumentSoakTest
+    {
+        /// <summary>Left out when it is the key itself.</summary>
+        public string? DisplayName { get; set; }
+
+        public List<DocumentSoak> Soaks { get; set; } = [];
+    }
+
+    private sealed class DocumentSoak
+    {
+        public string SoakId { get; set; } = "";
+        public DateTimeOffset At { get; set; }
+        public string? Commit { get; set; }
+        public string Mode { get; set; } = "";
+        public int Workers { get; set; } = 1;
+        public int Runs { get; set; }
+        public int Failed { get; set; }
+        public double RangeLow { get; set; }
+        public double RangeHigh { get; set; }
+        public List<LedgerSoakCause>? Causes { get; set; }
     }
 
     private sealed class DocumentTest
@@ -568,6 +709,32 @@ public sealed class TestLedger
             };
         }
 
+        if (_soaks.Count > 0)
+        {
+            document.Soaks = new SortedDictionary<string, DocumentSoakTest>(StringComparer.Ordinal);
+            foreach (var (key, soaks) in _soaks)
+            {
+                var displayName = soaks.Count > 0 ? soaks[0].DisplayName : null;
+                document.Soaks[key] = new DocumentSoakTest
+                {
+                    DisplayName = displayName == key ? null : displayName,
+                    Soaks = soaks.Select(r => new DocumentSoak
+                    {
+                        SoakId = r.SoakId,
+                        At = r.At,
+                        Commit = r.Commit,
+                        Mode = r.Mode,
+                        Workers = r.Workers,
+                        Runs = r.Runs,
+                        Failed = r.Failed,
+                        RangeLow = Math.Round(r.RangeLow, 6),
+                        RangeHigh = Math.Round(r.RangeHigh, 6),
+                        Causes = r.Causes.Count == 0 ? null : r.Causes.ToList()
+                    }).ToList()
+                };
+            }
+        }
+
         return JsonSerializer.Serialize(document, json);
     }
 
@@ -578,6 +745,7 @@ public sealed class TestLedger
 
         int maxRunsPerTest;
         IEnumerable<LedgerRun> observations;
+        IEnumerable<LedgerSoak> soaks = [];
 
         if (version <= 1)
         {
@@ -604,6 +772,17 @@ public sealed class TestLedger
 
             // Version 2 was keyed by uid, so its key is a uid to re-key from.
             observations = version == Version ? read : rekeyUidKeyed(read);
+
+            soaks = (document.Soaks ?? []).SelectMany(pair => pair.Value.Soaks.Select(r =>
+                new LedgerSoak(r.SoakId, r.At, pair.Key, pair.Value.DisplayName ?? pair.Key, r.Mode, r.Runs, r.Failed)
+                {
+                    Key = pair.Key,
+                    Workers = r.Workers,
+                    RangeLow = r.RangeLow,
+                    RangeHigh = r.RangeHigh,
+                    Commit = r.Commit,
+                    Causes = r.Causes ?? []
+                }));
         }
         else
         {
@@ -611,7 +790,7 @@ public sealed class TestLedger
                 $"the ledger file is version {version}, newer than this Bobcat reads (version {Version}); upgrade Bobcat to fold it");
         }
 
-        return Empty(maxRunsPerTest > 0 ? maxRunsPerTest : DefaultMaxRunsPerTest).Record(observations);
+        return Empty(maxRunsPerTest > 0 ? maxRunsPerTest : DefaultMaxRunsPerTest).Record(observations).RecordSoaks(soaks);
     }
 
     /// <summary>

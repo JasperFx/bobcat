@@ -66,7 +66,7 @@ public class ShortFlagTests
             "import-event-model", "resident", "ui", "watch-event-model", "generate-ui-contracts",
             "results-schema", "results-html", "results-docs", "list-runs", "run-status", "failing-tests", "failing-spec",
             "flaky-ledger", "event-model", "slice-coverage", "export-run", "await-run",
-            "run", "preview", "pick", "watch", "vocabulary", "soak"
+            "run", "preview", "pick", "watch", "vocabulary", "soak", "flakiness"
         ], ignoreOrder: true);
     }
 
@@ -125,6 +125,7 @@ public class ShortFlagTests
         { "run", "--rule" },
         // soak (bobcat#984): the selection flags' spellings, and -f / -s stay nobody's
         { "soak", "--failed" }, { "soak", "--fresh" }, { "soak", "--for" }, { "soak", "--stall" }, { "soak", "--stop-after" },
+        { "soak", "--ledger" },
         { "preview", "--framework" }, { "preview", "--feature" }, { "preview", "--configuration" }, { "preview", "--chapter" },
         { "watch", "--scenario" }, { "watch", "--slice" }, { "watch", "--results" },
         // results-schema: --baseline and --baseline-name were both -b

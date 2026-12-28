@@ -270,6 +270,46 @@ public class SoakTests
         output.ToString().ShouldContain("0 of 100 runs failed");
     }
 
+    // ------------------------------------------------------------------- the ledger
+
+    [Fact]
+    public async Task a_soaks_ledger_records_say_how_each_test_was_run_and_how_it_failed()
+    {
+        var alone = FakeWorkerFactory.InClass("Ns.Gamma", "alone", "Isolated=true");
+        var factory = new FakeWorkerFactory
+        {
+            Tests = [one, two, alone],
+            Outcome = (uid, attempt, _) => uid == one.Uid && attempt % 4 == 0 ? WorkerTestState.Failed
+                : uid == two.Uid ? WorkerTestState.Skipped
+                : WorkerTestState.Passed,
+            ErrorType = (_, _) => "System.TimeoutException",
+            ErrorMessageFor = (_, _) => "timed out"
+        };
+
+        var results = await new Soak(factory) { Times = 8, MaxParallelWorkers = 2, Commit = "abc1234" }.Run();
+        var records = SoakLedger.From(results, "s1");
+
+        // A test with no verdict has nothing to record
+        records.Select(x => x.DisplayName).ShouldBe([one.DisplayName, alone.DisplayName], ignoreOrder: true);
+
+        var flaky = records.Single(x => x.DisplayName == one.DisplayName);
+        flaky.SoakId.ShouldBe("s1");
+        flaky.At.ShouldBe(results.StartedAt);
+        flaky.Mode.ShouldBe("parallel");
+        flaky.Workers.ShouldBe(2);
+        flaky.Runs.ShouldBe(8);
+        flaky.Failed.ShouldBe(results.Tests.Single(t => t.Uid == one.Uid).Failed);
+        flaky.Failed.ShouldBeGreaterThan(0);
+        flaky.Commit.ShouldBe("abc1234");
+        flaky.RangeLow.ShouldBe(results.Tests.Single(t => t.Uid == one.Uid).Range!.Low);
+        flaky.Causes.ShouldHaveSingleItem().ShouldBe(new Bobcat.Ledger.LedgerSoakCause("System.TimeoutException", "timed out", flaky.Failed));
+
+        var isolated = records.Single(x => x.DisplayName == alone.DisplayName);
+        isolated.Mode.ShouldBe("isolated");
+        isolated.Workers.ShouldBe(1);
+        isolated.Causes.ShouldBeEmpty();
+    }
+
     // ------------------------------------------------------------------- the report
 
     [Fact]

@@ -101,6 +101,7 @@ knows only the templates.
 | **[`pick`](#run-preview-pick-watch)** | choose specifications from a menu, then run them |
 | **[`watch`](#run-preview-pick-watch)** | run a spec project, and again whenever its source changes |
 | **[`soak`](#soak)** | run chosen specifications many times with retries off, and report how often each one fails, how, and how sure that figure is |
+| **[`flakiness`](#flakiness)** | read a test ledger file: each specification's retry history beside its latest soak |
 | **[`vocabulary`](#vocabulary)** | list the step helpers a spec project can call: its own and its references', with their text, keyword, parameters and class; `--usage` adds calls, specs and p95 |
 | **[`import-event-model`](#import-event-model)** | convert an eventmodelers.ai board export into **C#**: stub records and an `EventModelDefinition` per chapter (specifications per example moved to a Wolverine-side command in 1.0.0-rc.2) |
 | **[`results-html`](#results-page)** | write the self-contained HTML results page from results files already written |
@@ -633,6 +634,7 @@ flakiness.
 | `--stall 5m` | how long a specification may be in flight before it counts as hung |
 | `--json` | the report as JSON on standard output, everything else on standard error |
 | `--out <file>` | also write the JSON report to a file |
+| `--ledger <file>` <Badge type="tip" text="1.6.0" /> | record each specification's soak in this [test ledger](#soak-ledger), creating the file if it is missing |
 
 **Exit 0 means every run passed**, so a soak can be a gate step ("stable over 500 runs"). It is non-zero
 when anything failed, and also when the soak can't say: it was aborted or interrupted, a worker died,
@@ -640,9 +642,52 @@ or nothing ran. A soak cut short by `--for` still exits 0 if nothing failed, so 
 managed. The JSON's `exitCode` separates the two: 1 failed, 2 not established. Ctrl+C reports the
 repetitions finished so far.
 
-A soak doesn't publish to `bobcat ui`, writes no [results files](#results-file), and doesn't touch a
-[test ledger](tutorials/reliable-integration-testing.md): hundreds of deliberate repetitions would push
-the real runs out of its history and skew the durations that balance the lanes.
+A soak doesn't publish to `bobcat ui`, writes no [results files](#results-file), and leaves
+`last-run.json` alone, so `--failed` means the same thing before and after it.
+
+### Soak records in the ledger <Badge type="tip" text="1.6.0" /> {#soak-ledger}
+
+`--ledger <file>` writes what the soak found to a [test ledger](tutorials/reliable-integration-testing.md),
+one record per specification:
+
+- the specification, under the same key its supervised runs use;
+- the mode: `serial`, `parallel` (with the number of workers), `fresh`, or `isolated` for one marked `Isolated`;
+- how many runs reached a verdict, how many failed, and the 95% range;
+- the failures grouped by cause (exception type and folded message, with a count);
+- when it started, and the commit.
+
+```bash
+bobcat soak --feature Shipping --times 200 --workers 4 --ledger artifacts/ledger/ledger.json
+```
+
+A soak record is a kind of its own. It never becomes one of a specification's runs, so it feeds none of
+the durations that balance the lanes and the `--shard` legs, the duration trends or the recovery hints
+the ledger proposes. Hundreds of deliberate repetitions would push the real runs out of the history.
+The ledger keeps each specification's newest five soaks, and merges them the way it merges runs. A ledger
+with no soak records is written exactly as before. A Bobcat older than 1.6.0 can still read the file,
+but it drops the soak records when it writes the file back.
+
+Without `--ledger` a soak writes nothing to any ledger. It was that way in 1.5 too.
+
+### `flakiness` <Badge type="tip" text="1.6.0" /> {#flakiness}
+
+`bobcat flakiness <ledger>` reads a ledger file. For each specification that was retried, failed or
+soaked, it shows the runs the ledger keeps, how many of them passed only on a retry, how many failed,
+the last failure class, and the latest soak beside them:
+
+```text
+┌─────────────────┬──────┬─────────────────┬────────┬─────────────────────────┬──────────────────────────────────────────────────────────────┐
+│ Test            │ Runs │ Passed on retry │ Failed │ Last failure            │ Latest soak                                                  │
+├─────────────────┼──────┼─────────────────┼────────┼─────────────────────────┼──────────────────────────────────────────────────────────────┤
+│ Shipping.flaky  │ 5    │ 2               │ 0      │ System.TimeoutException │ 3 of 200 failed (0.5%–4.3%), parallel ×4, 2026-12-28, abc1234 │
+│ Billing.retried │ 5    │ 1               │ 0      │ System.IO.IOException   │ never soaked                                                 │
+└─────────────────┴──────┴─────────────────┴────────┴─────────────────────────┴──────────────────────────────────────────────────────────────┘
+```
+
+`--json` prints the same as JSON on standard output, with each soak's causes. A specification retried on
+CI whose soak found it stable may be failing because of something else in the suite; run it again with
+`--workers`. One whose soak failed as often as its retries suggest needs a fix, or its `Retry` trait
+needs a reason written next to it.
 
 ### From code {#soak-from-code}
 
