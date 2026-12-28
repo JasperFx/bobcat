@@ -112,6 +112,23 @@ public class ExpectedObjectSpecs
             """)));
     // #endregion collection-as-table
 
+    // ---- inspectors (bobcat#992) ----------------------------------------------------------------
+
+    // #region inspectors-hold
+    [Fact]
+    public void every_line_satisfies_an_inspector()
+        => _orders.TheOrderMatches(Specify<PlacedOrder>()
+            .With(x => x.Lines, Expect.ForAll<OrderLine>(l => l.Quantity > 0))
+            .With(x => x.Lines, Expect.ForExactly<OrderLine>(1, l => l.Sku == "ABC")));
+    // #endregion inspectors-hold
+
+    // #region inspectors-disagree
+    [Fact]
+    public void an_inspector_names_every_line_that_broke_it()
+        => _orders.TheOrderMatches(Specify<PlacedOrder>()
+            .With(x => x.Lines, Expect.ForAll<OrderLine>(l => l.Quantity.ShouldBeGreaterThan(1))));
+    // #endregion inspectors-disagree
+
     // ---- a dictionary member -------------------------------------------------------------------
 
     // #region dictionary-keyed

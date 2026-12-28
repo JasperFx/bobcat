@@ -1,3 +1,4 @@
+using Bobcat.Runtime;
 using Shouldly;
 
 namespace Bobcat.Supervisor.Tests;
@@ -117,13 +118,56 @@ public class PerWorkerEnvironmentTests
     }
 
     [Fact]
-    public void a_factory_with_no_per_worker_environment_is_unchanged()
+    public void a_factory_with_no_per_worker_environment_is_unchanged_but_for_the_lane()
     {
         var shared = new Dictionary<string, string> { ["SHARED"] = "value" };
         var factory = new MtpWorkerFactory("worker", shared);
 
         environmentOf(factory, new WorkerLaunchContext(3, WorkerPurpose.Lane))
-            .ShouldBe(shared);
+            .ShouldBe(new Dictionary<string, string> { ["SHARED"] = "value", [WorkerLane.Variable] = "3" }, ignoreOrder: true);
+    }
+
+    // bobcat#984: a worker the command line started can tell which lane it is
+    [Fact]
+    public void every_worker_is_told_its_lane()
+    {
+        var factory = new MtpWorkerFactory("worker");
+
+        environmentOf(factory, new WorkerLaunchContext(2, WorkerPurpose.Lane))![WorkerLane.Variable].ShouldBe("2");
+        environmentOf(factory, WorkerLaunchContext.Discovery)![WorkerLane.Variable].ShouldBe("0");
+        environmentOf(factory, new WorkerLaunchContext(0, WorkerPurpose.Isolated))![WorkerLane.Variable].ShouldBe("0");
+    }
+
+    [Fact]
+    public void a_host_that_names_the_lane_itself_keeps_its_own_value()
+    {
+        var factory = new MtpWorkerFactory("worker")
+        {
+            EnvironmentFor = worker => new Dictionary<string, string> { [WorkerLane.Variable] = $"w{worker.Lane}" }
+        };
+
+        environmentOf(factory, new WorkerLaunchContext(1, WorkerPurpose.Lane))![WorkerLane.Variable].ShouldBe("w1");
+    }
+
+    [Fact]
+    public void the_lane_reads_back_as_a_number()
+    {
+        var before = Environment.GetEnvironmentVariable(WorkerLane.Variable);
+        try
+        {
+            Environment.SetEnvironmentVariable(WorkerLane.Variable, "3");
+            WorkerLane.Current.ShouldBe(3);
+
+            Environment.SetEnvironmentVariable(WorkerLane.Variable, null);
+            WorkerLane.Current.ShouldBeNull();
+
+            Environment.SetEnvironmentVariable(WorkerLane.Variable, "w1");
+            WorkerLane.Current.ShouldBeNull();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(WorkerLane.Variable, before);
+        }
     }
 
     [Fact]

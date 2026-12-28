@@ -236,6 +236,93 @@ public class AssertionRunTests
         cell.DisplayText.ShouldBe("expected '7', got '6'");
     }
 
+    // bobcat#992: ShouldSatisfyAllConditions, a sub-step per condition
+    [Fact]
+    public void every_condition_runs_as_its_own_sub_step()
+    {
+        using var recording = begin();
+        var evaluated = 0;
+
+        var thrown = Should.Throw<SpecAssertionException>(() => AssertionRun.SatisfyAll(
+            () => throw new InvalidOperationException("the original must not run"),
+            ScenarioRecorder.Step("Then", "order satisfies all of"),
+            flush: true,
+            ["order.Total should be 30", "order.Lines should be empty", "order.Status should be \"open\""],
+            [
+                () => { evaluated++; throw new ShouldAssertException("Total should be 30 but was 25"); },
+                () => evaluated++,
+                () => { evaluated++; throw new ShouldAssertException("Status should be open but was closed"); }
+            ]));
+
+        evaluated.ShouldBe(3);
+        thrown.Message.ShouldContain("Total should be 30 but was 25");
+        thrown.Message.ShouldContain("Status should be open but was closed");
+
+        var parent = recording.Steps.Where(x => x.Depth == 0).ShouldHaveSingleItem();
+        parent.Text.ShouldBe("order satisfies all of");
+        parent.Status.ShouldBe(ResultStatus.failed);
+        parent.Children.Select(x => (x.Text, x.Status)).ShouldBe([
+            ("order.Total should be 30", ResultStatus.failed),
+            ("order.Lines should be empty", ResultStatus.success),
+            ("order.Status should be \"open\"", ResultStatus.failed)
+        ]);
+    }
+
+    [Fact]
+    public void conditions_handed_the_subject_get_it()
+    {
+        using var recording = begin();
+        var seen = new List<int>();
+
+        AssertionRun.SatisfyAll(
+            () => throw new InvalidOperationException("the original must not run"),
+            ScenarioRecorder.Step("Then", "count satisfies all of"),
+            flush: true,
+            ["count should be 7", "count should be greater than 1"],
+            7,
+            [x => seen.Add(x), x => seen.Add(x * 2)]);
+
+        seen.ShouldBe([7, 14]);
+        var parent = recording.Steps.Single(x => x.Depth == 0);
+        parent.Status.ShouldBe(ResultStatus.success);
+        parent.Children.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void a_condition_that_breaks_rather_than_disagrees_is_rethrown_after_the_rest_run()
+    {
+        using var recording = begin();
+        var reached = false;
+
+        Should.Throw<InvalidOperationException>(() => AssertionRun.SatisfyAll(
+            () => { },
+            ScenarioRecorder.Step("Then", "order satisfies all of"),
+            flush: true,
+            ["first", "second"],
+            [() => throw new InvalidOperationException("boom"), () => reached = true]));
+
+        reached.ShouldBeTrue();
+        var parent = recording.Steps.Single(x => x.Depth == 0);
+        parent.Children.Select(x => x.Status).ShouldBe([ResultStatus.error, ResultStatus.success]);
+    }
+
+    [Fact]
+    public void satisfy_all_with_no_scenario_open_runs_the_call_as_written()
+    {
+        var original = false;
+        var condition = false;
+
+        AssertionRun.SatisfyAll(() => original = true, new NoStep(), flush: true, ["a"], [() => condition = true]);
+
+        original.ShouldBeTrue();
+        condition.ShouldBeFalse();
+    }
+
+    private sealed class NoStep : IDisposable
+    {
+        public void Dispose() { }
+    }
+
     /// <summary>Stands in for Shouldly's, which core cannot reference.</summary>
     private sealed class ShouldAssertException(string message) : Exception(message);
 }

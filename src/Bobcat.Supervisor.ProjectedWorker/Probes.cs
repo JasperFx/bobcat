@@ -52,6 +52,20 @@ public class Basics
         writeConnectionStrings();
         // And what its publisher would do if BOBCAT_MONITOR_PROBE is set
         writeMonitorDecision();
+        writeLane();
+    }
+
+    /// <summary>
+    /// Writes the lane the supervisor told this worker (<c>BOBCAT_LANE</c>, bobcat#984) as a file named for it in the
+    /// directory <c>BOBCAT_LANE_PROBE</c> names. Not a probe of its own either.
+    /// </summary>
+    private static void writeLane()
+    {
+        var directory = Environment.GetEnvironmentVariable("BOBCAT_LANE_PROBE");
+        if (directory is null) return;
+
+        File.WriteAllText(Path.Combine(directory, $"lane-{Bobcat.Runtime.WorkerLane.Current?.ToString() ?? "none"}"),
+            Environment.ProcessId.ToString());
     }
 
     /// <summary>

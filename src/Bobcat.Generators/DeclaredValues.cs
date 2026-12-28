@@ -113,7 +113,7 @@ internal static class DeclaredValues
 
             for (var t = current; t is not null; t = t.BaseType)
             {
-                if (t.GetAttributes().Any(a => a.AttributeClass?.Name is "BobcatFeatureAttribute" or "BobcatFeature")) return true;
+                if (t.GetAttributes().Any(a => a.AttributeClass?.Name is "BobcatFeatureAttribute" or "BobcatFeature" or "BobcatRuleAttribute" or "BobcatRule")) return true;
             }
         }
 

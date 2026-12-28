@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 using Bobcat.Partial;
 using Bobcat.Runtime;
 
@@ -179,4 +180,47 @@ public static class Expect
 
     /// <summary>No element like any row of <paramref name="rows" /> — <see cref="NoneOf" /> as a table.</summary>
     public static ExpectedItems NoRowsLike(StepTable rows) => new(SetMode.Contains, true, rows);
+
+    // bobcat#992, new in 1.6.0: Kotest's inspectors. The description is the predicate as written, so a failure reads
+    // "every item satisfies x => x.Quantity > 0" rather than naming a delegate
+
+    /// <summary>Every element satisfies <paramref name="predicate" />; each one that does not is reported.</summary>
+    public static InspectedItems ForAll<T>(Func<T, bool> predicate,
+        [CallerArgumentExpression(nameof(predicate))] string? description = null)
+        => new(InspectedItems.Kind.All, 0, typeof(T), InspectedItems.Predicate(predicate), description ?? "the predicate");
+
+    /// <summary>Every element passes <paramref name="assertion" /> (a Shouldly lambda); each one that does not is reported with its message.</summary>
+    public static InspectedItems ForAll<T>(Action<T> assertion,
+        [CallerArgumentExpression(nameof(assertion))] string? description = null)
+        => new(InspectedItems.Kind.All, 0, typeof(T), InspectedItems.Assertion(assertion), description ?? "the assertion");
+
+    /// <summary>Exactly <paramref name="count" /> elements satisfy <paramref name="predicate" />.</summary>
+    public static InspectedItems ForExactly<T>(int count, Func<T, bool> predicate,
+        [CallerArgumentExpression(nameof(predicate))] string? description = null)
+        => new(InspectedItems.Kind.Exactly, count, typeof(T), InspectedItems.Predicate(predicate), description ?? "the predicate");
+
+    /// <summary>Exactly <paramref name="count" /> elements pass <paramref name="assertion" />.</summary>
+    public static InspectedItems ForExactly<T>(int count, Action<T> assertion,
+        [CallerArgumentExpression(nameof(assertion))] string? description = null)
+        => new(InspectedItems.Kind.Exactly, count, typeof(T), InspectedItems.Assertion(assertion), description ?? "the assertion");
+
+    /// <summary>At least <paramref name="count" /> elements satisfy <paramref name="predicate" />.</summary>
+    public static InspectedItems ForAtLeast<T>(int count, Func<T, bool> predicate,
+        [CallerArgumentExpression(nameof(predicate))] string? description = null)
+        => new(InspectedItems.Kind.AtLeast, count, typeof(T), InspectedItems.Predicate(predicate), description ?? "the predicate");
+
+    /// <summary>At least <paramref name="count" /> elements pass <paramref name="assertion" />.</summary>
+    public static InspectedItems ForAtLeast<T>(int count, Action<T> assertion,
+        [CallerArgumentExpression(nameof(assertion))] string? description = null)
+        => new(InspectedItems.Kind.AtLeast, count, typeof(T), InspectedItems.Assertion(assertion), description ?? "the assertion");
+
+    /// <summary>No element satisfies <paramref name="predicate" />; each one that does is reported.</summary>
+    public static InspectedItems ForNone<T>(Func<T, bool> predicate,
+        [CallerArgumentExpression(nameof(predicate))] string? description = null)
+        => new(InspectedItems.Kind.None, 0, typeof(T), InspectedItems.Predicate(predicate), description ?? "the predicate");
+
+    /// <summary>No element passes <paramref name="assertion" />; each one that does is reported.</summary>
+    public static InspectedItems ForNone<T>(Action<T> assertion,
+        [CallerArgumentExpression(nameof(assertion))] string? description = null)
+        => new(InspectedItems.Kind.None, 0, typeof(T), InspectedItems.Assertion(assertion), description ?? "the assertion");
 }

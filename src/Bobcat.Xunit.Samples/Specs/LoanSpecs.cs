@@ -1,17 +1,18 @@
 namespace Bobcat.Xunit.Samples.Specs;
 
 /// <summary>
-/// The <c>docs/marker-steps.md</c> example of a feature with several rules, each stated once: a class per
-/// rule, nested in the class that holds the steps. Green.
+/// The <c>docs/marker-steps.md</c> example of a feature with several rules, each stated once (bobcat#1026): a class per
+/// rule carrying <c>[BobcatRule]</c>, nested in the feature class that holds the steps. Green.
 /// </summary>
 // #region rule-groups
+[BobcatFeature("Library loans")]
 public abstract class LoanSpecs
 {
     private int _onLoan;
     private string? _reservedFor;
     private bool _lent;
 
-    [BobcatFeature("Library loans"), BobcatSlice(Rule = "A member can have at most three books on loan")]
+    [BobcatRule("A member can have at most three books on loan")]
     public class LoanLimit : LoanSpecs
     {
         [BobcatSpec]
@@ -31,7 +32,7 @@ public abstract class LoanSpecs
         }
     }
 
-    [BobcatFeature("Library loans"), BobcatSlice(Rule = "A reserved book goes only to the member who reserved it")]
+    [BobcatRule("A reserved book goes only to the member who reserved it")]
     public class Reservations : LoanSpecs
     {
         [BobcatSpec]

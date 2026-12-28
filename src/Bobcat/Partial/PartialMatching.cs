@@ -68,7 +68,7 @@ public static class PartialMatching
     /// </summary>
     public static bool IsCollectionExpectation(object expected) => expected switch
     {
-        IExpectedItems => true,
+        IExpectedItems or InspectedItems => true,
         IPartialObject or Type => false,
         IExpectedValue value => isCollectionValue(value.Value),
         _ => isCollectionValue(expected)
@@ -136,6 +136,7 @@ public static class PartialMatching
             IPartialObject partial => PartialObjects.DescribeValues(partial),
             IExpectedValue value => ScenarioValues.DescribeProperties(value.Value),
             IExpectedItems items => ExpectedItems.Describe(items, null),
+            InspectedItems inspection => inspection.ToString(),
             Type => "",
             _ => ScenarioValues.DescribeProperties(expected)
         }, Tagging.ExpectedTagsOf(expected));
@@ -215,7 +216,7 @@ public static class PartialMatching
 
     // What this comparison matches as a set rather than as one value
     private static bool isCollection(object? value)
-        => value is IExpectedItems || ExpectedItems.ItemsOf(value) is not null;
+        => value is IExpectedItems or InspectedItems || ExpectedItems.ItemsOf(value) is not null;
 
     private static bool agrees(object? actual, SpecifiedValue specified)
     {

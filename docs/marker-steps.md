@@ -1043,10 +1043,11 @@ the examples are its specifications, and a specification says which rule it is a
 Questions, Example Mapping's red cards, live on the model only (`.Question("…")`): a question is a conversation, not
 a test, so no specification claims one.
 
-#### Several rules, each stated once {#rule-groups}
+#### Several rules, each stated once -- `[BobcatRule]` <Badge type="tip" text="1.6.0" /> {#rule-groups}
 
-When several specifications illustrate each rule, write a class per rule and state the rule on the class. Nest them
-in an abstract class that holds the steps, so each one inherits what it needs:
+When several specifications illustrate each rule, write a class per rule and put `[BobcatRule("…")]` on it. Nest the
+rule classes in the feature's class, which carries `[BobcatFeature]` and holds the steps, and derive them from it so
+each one inherits what it needs:
 
 <<< ../src/Bobcat.Xunit.Samples/Specs/LoanSpecs.cs#rule-groups{cs}
 
@@ -1055,32 +1056,45 @@ in an abstract class that holds the steps, so each one inherits what it needs:
 ```text
 Feature: Library loans
   Rule: A member can have at most three books on loan
-  ○ a third book is lent Specs/LoanSpecs.cs:18
+  ○ a third book is lent Specs/LoanSpecs.cs:19
       Given the member has 2 books on loan
       When  Ann borrows the book
       Then  the book is lent
-  ○ a fourth book is refused Specs/LoanSpecs.cs:26
+  ○ a fourth book is refused Specs/LoanSpecs.cs:27
       Given the member has 3 books on loan
       When  Ann borrows the book
       Then  the loan is refused
   Rule: A reserved book goes only to the member who reserved it
-  ○ someone else is refused Specs/LoanSpecs.cs:38
+  ○ someone else is refused Specs/LoanSpecs.cs:39
       Given the book is reserved for Bob
       When  Ann borrows the book
       Then  the loan is refused
 ```
 
-- **Give every rule's class the same `[BobcatFeature("…")]`, title included.** The attribute isn't inherited. On the
-  outer class alone the specifications still run and pass, but they are missing from the preview and the spec
-  manifest, and nothing warns you.
+- **A rule's class takes its feature title from the class around it**: the `[BobcatFeature]` of the class it is
+  nested in, else the `[BobcatFeature]` of a base class. With neither, the title is the enclosing class's name (or
+  its own, when it is not nested) read as a sentence. A `[BobcatFeature]` on the rule's class itself wins.
+- **A specification's own rule wins**: `[BobcatSpec(Rule = "…")]` or a method-level `[BobcatSlice(Rule = "…")]`.
+  `[BobcatRule]` is the class's rule, the same claim as a class-level `[BobcatSlice(Rule = "…")]`, and wins over that
+  one when a class states both.
 - **Moving a specification into a rule's class keeps its identity**, `Library loans/a third book is lent`, because the
   title is the same. Its history and links hold. Its class name does change, and so does a test runner's filter by
   class.
 - **Scenario names must differ across the feature's classes**, since they share the title: two alike are
   [BOBCAT036](diagnostics.md#bobcat036).
-- **`[BobcatSlice]` takes the slice as well**, when the rules belong to one:
-  `[BobcatSlice(SliceType = typeof(LendBook), Rule = "…")]`. Without one it states only the rule.
+- **`[BobcatSlice]` adds the slice**, when the rules belong to one: `[BobcatSlice(SliceType = typeof(LendBook))]`
+  beside `[BobcatRule]`.
 - **On TUnit, NUnit and MSTest**, add `[BobcatScenario]` to each class, as on any other.
+
+**`[BobcatFeature]` itself is still not inherited**, so a class that only inherits it from a base class is not part of
+that feature. When such a class has tests of its own, they run and pass but are missing from the preview and the spec
+manifest. That is [BOBCAT049](diagnostics.md#bobcat049), a warning: add `[BobcatRule]` or `[BobcatFeature]` to the
+class.
+
+Both ways of stating a rule once per class are supported. The other one gives every rule's class the same
+`[BobcatFeature("…")]`, title included, and states the rule with `[BobcatSlice(Rule = "…")]`:
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/RenewalSpecs.cs#shared-title{cs}
 
 ### The act's route -- a template, an interpolation or a route name (bobcat#500) {#act-route}
 

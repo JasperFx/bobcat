@@ -219,20 +219,20 @@ internal static class MarkerCommentSpecs
     public static MarkedSpec? Extract(GeneratorSyntaxContext ctx, CancellationToken ct)
     {
         var declaration = (ClassDeclarationSyntax)ctx.Node;
-        var title = featureAttributeTitle(declaration, ctx.SemanticModel, ct, out var marked);
-        if (!marked) return null;
+        if (!TryFeatureTitle(declaration, ctx.SemanticModel, ct, out var featureTitle)) return null;
 
         var symbol = ctx.SemanticModel.GetDeclaredSymbol(declaration, ct);
         var spec = new MarkedSpec
         {
-            FeatureTitle = MarkerSpecNaming.FeatureTitle(declaration.Identifier.Text, title),
+            FeatureTitle = featureTitle,
             TestClass = FilterNameOf(symbol),
             IsAbstract = symbol?.IsAbstract == true
         };
 
         spec.Tags.AddRange(sliceTags(declaration, ctx.SemanticModel, spec.Problems));
         spec.TriggeredBy = triggeredBy(declaration);
-        spec.Rule = RuleOf(declaration, ctx.SemanticModel, ct);
+        // bobcat#1026: [BobcatRule("…")] is the class's rule, and wins over a class-level [BobcatSlice(Rule = "…")]
+        spec.Rule = (symbol is null ? null : FeatureClasses.RuleOf(symbol)) ?? RuleOf(declaration, ctx.SemanticModel, ct);
         spec.Description = DocSummary.Of(declaration);
 
         // Issue #379. A marked class renders nothing unless something OPENS a recording:
@@ -1147,15 +1147,27 @@ internal static class MarkerCommentSpecs
     /// The feature title for a class that carries <c>[BobcatFeature]</c>, or false when it does not
     /// carry one at all — which is how a call site decides whether it sits in a projected test.
     /// </summary>
+    /// <remarks>
+    /// A class carrying <c>[BobcatRule]</c> counts too (bobcat#1026), titled by the class around it
+    /// (<see cref="FeatureClasses.Title"/>).
+    /// </remarks>
     internal static bool TryFeatureTitle(
         ClassDeclarationSyntax declaration, SemanticModel model, CancellationToken ct, out string title)
     {
         var attributeTitle = featureAttributeTitle(declaration, model, ct, out var marked);
-        title = marked
-            ? MarkerSpecNaming.FeatureTitle(declaration.Identifier.ValueText, attributeTitle)
-            : "";
+        if (marked)
+        {
+            title = MarkerSpecNaming.FeatureTitle(declaration.Identifier.ValueText, attributeTitle);
+            return true;
+        }
 
-        return marked;
+        title = "";
+        if (!declaration.AttributeLists.SelectMany(list => list.Attributes)
+                .Any(a => ShortName(a.Name.ToString()) == FeatureClasses.RuleAttributeName)) return false;
+        if (model.GetDeclaredSymbol(declaration, ct) is not INamedTypeSymbol symbol) return false;
+
+        title = FeatureClasses.Title(symbol);
+        return true;
     }
 
     private static string? featureAttributeTitle(

@@ -165,6 +165,73 @@ public static class AssertionRun
     }
 
     /// <summary>
+    /// Shouldly's <c>ShouldSatisfyAllConditions</c> as a step with one sub-step per condition (bobcat#992, new in
+    /// 1.6.0): <paramref name="step"/> is "x satisfies all of", and each condition runs inside its own step titled
+    /// <paramref name="texts"/>[i], so every condition is evaluated and each failure shows under its own line.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every condition runs, as Shouldly runs them all. An assertion failure is gathered like any other in the run, so
+    /// it is thrown at the next action, with the rest. Any other exception fails its condition's step, the remaining
+    /// conditions still run, and the first such exception is then rethrown: the code broke rather than disagreed.
+    /// </para>
+    /// <para>
+    /// With no scenario open, or texts that do not line up with the conditions, <paramref name="original"/> runs, the
+    /// Shouldly call exactly as written, inside <see cref="Gather(Action, IDisposable, bool)"/>.
+    /// </para>
+    /// </remarks>
+    public static void SatisfyAll(Action original, IDisposable step, bool flush, string[] texts, Action[] conditions)
+    {
+        if (ScenarioRecorder.Current is not { } recording || texts.Length != conditions.Length)
+        {
+            Gather(original, step, flush);
+            return;
+        }
+
+        Exception? broke = null;
+        for (var i = 0; i < conditions.Length; i++)
+        {
+            var condition = ScenarioRecorder.Step("Then", texts[i]);
+            try
+            {
+                conditions[i]();
+            }
+            catch (Exception e) when (ProjectedFailure.IsAssertion(e))
+            {
+                (condition as IStepHandle)?.Fail(e);
+                recording.GatherAssertionFailure(e);
+            }
+            catch (Exception e)
+            {
+                (condition as IStepHandle)?.Fail(e);
+                broke ??= e;
+            }
+
+            condition.Dispose();
+        }
+
+        if (broke is not null)
+        {
+            (step as IStepHandle)?.Fail(broke);
+            step.Dispose();
+            ExceptionDispatchInfo.Capture(broke).Throw();
+        }
+
+        step.Dispose();
+
+        if (flush) recording.FlushAssertionRun();
+    }
+
+    /// <summary>
+    /// <see cref="SatisfyAll(Action, IDisposable, bool, string[], Action[])"/> for the <c>Action&lt;T&gt;</c> overload,
+    /// each condition handed <paramref name="actual"/>.
+    /// </summary>
+    public static void SatisfyAll<T>(Action original, IDisposable step, bool flush, string[] texts, T actual,
+        Action<T>[] conditions)
+        => SatisfyAll(original, step, flush, texts,
+            conditions.Select(condition => (Action)(() => condition(actual))).ToArray());
+
+    /// <summary>
     /// Throw what a run gathered: the original exception when there was one — so an IDE still shows
     /// the library's own expected/actual diff — and a summary when there were several.
     /// </summary>

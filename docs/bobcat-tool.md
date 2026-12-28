@@ -101,6 +101,7 @@ knows only the templates.
 | **[`pick`](#run-preview-pick-watch)** | choose specifications from a menu, then run them |
 | **[`watch`](#run-preview-pick-watch)** | run a spec project, and again whenever its source changes |
 | **[`soak`](#soak)** | run chosen specifications many times with retries off, and report how often each one fails, how, and how sure that figure is |
+| **[`flakiness`](#flakiness)** | read a test ledger file: each specification's retry history beside its latest soak |
 | **[`vocabulary`](#vocabulary)** | list the step helpers a spec project can call: its own and its references', with their text, keyword, parameters and class; `--usage` adds calls, specs and p95 |
 | **[`import-event-model`](#import-event-model)** | convert an eventmodelers.ai board export into **C#**: stub records and an `EventModelDefinition` per chapter (specifications per example moved to a Wolverine-side command in 1.0.0-rc.2) |
 | **[`results-html`](#results-page)** | write the self-contained HTML results page from results files already written |
@@ -236,7 +237,7 @@ the plain run. `--results`, `--verbose` and every selection flag work on both.
   the last verdict for a specification is the one that counts.
 - **`--workers N`** runs N lanes, each a worker process, partitioned by test class, never by test:
   a class's fixtures and static state stay in one process. Classes that share a database still
-  collide; give each lane its own database before raising it.
+  collide; give each lane its own database before raising it, using [the lane number](#lane).
 - **There is no default per-specification timeout**; that is the test framework's job. A supervised
   run instead **names** a specification that has been in flight for 5 minutes (`--stall` changes
   that) in a "Stalled" section of the report, and does nothing else unless `--stall-action` says
@@ -306,6 +307,18 @@ the plain run. `--results`, `--verbose` and every selection flag work on both.
 - **`--json` is refused** for a supervised run: it writes one results file per worker request, so
   there is no single file to print. Use `--results <dir>`.
 - `--repeat` replays the supervision flags with the rest, the seed, the shard, the ledger and the distribution included.
+
+### The lane number: `BOBCAT_LANE` <Badge type="tip" text="1.6.0" /> {#lane}
+
+Each worker a supervised run starts is told its lane: the `BOBCAT_LANE` environment variable holds its
+number, from 0 to N-1 for `--workers N`, and `Bobcat.Runtime.WorkerLane.Current` reads it, or gives null
+when nothing supervised the process. So a suite can give each lane its own database, schema or port:
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/LaneSpecs.cs#database-per-lane{cs}
+
+A discovery, isolated or recycled worker is lane 0, because it never runs while the lanes do, so a suite
+needs as many databases as workers asked for. `bobcat soak --workers N` sets it the same way. A host of
+your own sets it too, under its `EnvironmentFor`, which wins if it sets `BOBCAT_LANE` itself.
 
 ### A suite that quietly stopped testing: `--counts` <Badge type="tip" text="1.6.0" /> {#counts}
 
@@ -563,17 +576,43 @@ Each **repetition** runs every selected specification once.
 | serial, the default | races and timeouts, and a specification that its own leftovers break: a static, a table nobody truncates, a port still held |
 | `--fresh` | the same without leftovers in memory, because each repetition gets a new process. Slower: every repetition pays for the start. Fails serially but not here? State in the process is the cause |
 | `--workers N` | failures under load. The repetitions are shared, not multiplied: `--times 100 --workers 4` is still 100 runs of each specification |
+| `--interleaved` <Badge type="tip" text="1.6.0" /> | a specification that another one breaks. [Below](#soak-interleaved) |
 
 ::: warning A failure only a parallel soak finds may be the soak's own doing
 With `--workers`, a specification runs **against copies of itself**, which an ordinary run never
 does. If the workers share a database, a queue or a port, the copies can collide. Give each worker
 its own first, or treat a parallel-only failure as unproven until a serial soak shows it too.
-The command line doesn't tell a worker which lane it is, so a database per lane needs either a suite
-that sets one up per process or [a host of your own](#soak-from-code).
+Each worker is told its lane in `BOBCAT_LANE` <Badge type="tip" text="1.6.0" />, so a suite can name
+a database per lane from it ([the lane number](#lane)), or a [host of your own](#soak-from-code) can.
 :::
 
 A specification with an `Isolated` trait is always soaked by itself, one at a time and in a fresh
 process, after the others.
+
+### Interleaved: among the rest of the suite <Badge type="tip" text="1.6.0" /> {#soak-interleaved}
+
+A specification that passes on its own and fails in a full run is usually being broken by another one
+that ran before it in the same process. `--interleaved` runs each repetition alongside 20 of the suite's other
+specifications. A fresh sample is drawn every time and shuffled together with the selected specifications,
+all in one process. `--neighbours K` takes K instead of 20 (and turns the mode on by itself).
+
+```bash
+bobcat soak --scenario "ships the order" --times 200 --interleaved
+bobcat soak --scenario "ships the order" --times 200 --neighbours 50 --seed 1234   # replay a soak's draw
+```
+
+- **Only the selected specifications count.** The neighbours' verdicts are not reported, and a failing
+  neighbour changes no rate.
+- **A failure names the neighbour that failed just before it**, the nearest one in that repetition, with
+  how many of the failures it preceded: `3 of 4 just after a neighbour failed: Billing.refund_a_paid_order`.
+  That is a lead, not a proof. Soak the two together to check it.
+- **The seed is printed** (`Interleaved: 20 of 140 other test(s) in every repetition, not counted; seed 1234
+  (--seed 1234 replays it)`), and `--seed` draws the same neighbours for every repetition again, as long
+  as the suite and the selection are the same. The JSON report carries `neighbours`, `neighbourPool` and
+  `seed`, and each failure's `failedNeighbours`.
+- The neighbours come from everything the test project has besides the selection. A specification
+  marked `Isolated` is never a neighbour, and one selected for the soak still runs alone.
+- It combines with `--workers` and `--fresh`. In the ledger its mode is `interleaved`.
 
 ### Reading the range {#soak-range}
 
@@ -621,6 +660,10 @@ flakiness.
 | `--stall 5m` | how long a specification may be in flight before it counts as hung |
 | `--json` | the report as JSON on standard output, everything else on standard error |
 | `--out <file>` | also write the JSON report to a file |
+| `--ledger <file>` <Badge type="tip" text="1.6.0" /> | record each specification's soak in this [test ledger](#soak-ledger), creating the file if it is missing |
+| `--interleaved` <Badge type="tip" text="1.6.0" /> | run each repetition among 20 of the suite's other specifications, which aren't counted ([interleaved](#soak-interleaved)) |
+| `--neighbours K` <Badge type="tip" text="1.6.0" /> | K neighbours instead of 20; turns on `--interleaved` |
+| `--seed N` <Badge type="tip" text="1.6.0" /> | the seed the neighbours are drawn from, to replay a soak's; only with `--interleaved` or `--neighbours` |
 
 **Exit 0 means every run passed**, so a soak can be a gate step ("stable over 500 runs"). It is non-zero
 when anything failed, and also when the soak can't say: it was aborted or interrupted, a worker died,
@@ -628,9 +671,53 @@ or nothing ran. A soak cut short by `--for` still exits 0 if nothing failed, so 
 managed. The JSON's `exitCode` separates the two: 1 failed, 2 not established. Ctrl+C reports the
 repetitions finished so far.
 
-A soak doesn't publish to `bobcat ui`, writes no [results files](#results-file), and doesn't touch a
-[test ledger](tutorials/reliable-integration-testing.md): hundreds of deliberate repetitions would push
-the real runs out of its history and skew the durations that balance the lanes.
+A soak doesn't publish to `bobcat ui`, writes no [results files](#results-file), and leaves
+`last-run.json` alone, so `--failed` means the same thing before and after it.
+
+### Soak records in the ledger <Badge type="tip" text="1.6.0" /> {#soak-ledger}
+
+`--ledger <file>` writes what the soak found to a [test ledger](tutorials/reliable-integration-testing.md),
+one record per specification:
+
+- the specification, under the same key its supervised runs use;
+- the mode: `serial`, `parallel` (with the number of workers), `fresh`, `interleaved`, or `isolated` for one
+  marked `Isolated`;
+- how many runs reached a verdict, how many failed, and the 95% range;
+- the failures grouped by cause (exception type and folded message, with a count);
+- when it started, and the commit.
+
+```bash
+bobcat soak --feature Shipping --times 200 --workers 4 --ledger artifacts/ledger/ledger.json
+```
+
+A soak record is a kind of its own. It never becomes one of a specification's runs, so it feeds none of
+the durations that balance the lanes and the `--shard` legs, the duration trends or the recovery hints
+the ledger proposes. Hundreds of deliberate repetitions would push the real runs out of the history.
+The ledger keeps each specification's newest five soaks, and merges them the way it merges runs. A ledger
+with no soak records is written exactly as before. A Bobcat older than 1.6.0 can still read the file,
+but it drops the soak records when it writes the file back.
+
+Without `--ledger` a soak writes nothing to any ledger. It was that way in 1.5 too.
+
+### `flakiness` <Badge type="tip" text="1.6.0" /> {#flakiness}
+
+`bobcat flakiness <ledger>` reads a ledger file. For each specification that was retried, failed or
+soaked, it shows the runs the ledger keeps, how many of them passed only on a retry, how many failed,
+the last failure class, and the latest soak beside them:
+
+```text
+┌─────────────────┬──────┬─────────────────┬────────┬─────────────────────────┬──────────────────────────────────────────────────────────────┐
+│ Test            │ Runs │ Passed on retry │ Failed │ Last failure            │ Latest soak                                                  │
+├─────────────────┼──────┼─────────────────┼────────┼─────────────────────────┼──────────────────────────────────────────────────────────────┤
+│ Shipping.flaky  │ 5    │ 2               │ 0      │ System.TimeoutException │ 3 of 200 failed (0.5%–4.3%), parallel ×4, 2026-12-28, abc1234 │
+│ Billing.retried │ 5    │ 1               │ 0      │ System.IO.IOException   │ never soaked                                                 │
+└─────────────────┴──────┴─────────────────┴────────┴─────────────────────────┴──────────────────────────────────────────────────────────────┘
+```
+
+`--json` prints the same as JSON on standard output, with each soak's causes. A specification retried on
+CI whose soak found it stable may be failing because of something else in the suite; run it again with
+`--workers`. One whose soak failed as often as its retries suggest needs a fix, or its `Retry` trait
+needs a reason written next to it.
 
 ### From code {#soak-from-code}
 

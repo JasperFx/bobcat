@@ -111,10 +111,12 @@ public class WorkerConnectionStringsTests
             ConnectionStrings = new WorkerConnectionStrings().Add("postgres", worker => $"Database=w{worker.Lane}")
         };
 
+        // The lane number every worker is told (bobcat#984), and the connection string
         environmentOf(factory, lane2).ShouldBe(new Dictionary<string, string>
         {
+            ["BOBCAT_LANE"] = "2",
             ["ConnectionStrings__postgres"] = "Database=w2"
-        });
+        }, ignoreOrder: true);
     }
 
     private static IReadOnlyDictionary<string, string>? environmentOf(MtpWorkerFactory factory, WorkerLaunchContext context)

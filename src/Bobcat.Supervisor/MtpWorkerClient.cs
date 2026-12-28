@@ -763,10 +763,11 @@ public sealed class MtpWorkerFactory : IWorkerFactory
 internal static class WorkerEnvironment
 {
     /// <summary>
-    /// Four layers, most specific wins: the context's run-scoped baseline, the factory's shared
-    /// environment, the worker's connection strings, then the lane's own.
+    /// Five layers, most specific wins: the lane number (<see cref="Bobcat.Runtime.WorkerLane.Variable"/>,
+    /// bobcat#984), the context's run-scoped baseline, the factory's shared environment, the worker's
+    /// connection strings, then the lane's own.
     /// </summary>
-    public static IReadOnlyDictionary<string, string>? Layer(
+    public static IReadOnlyDictionary<string, string> Layer(
         WorkerLaunchContext context,
         IReadOnlyDictionary<string, string>? shared,
         WorkerConnectionStrings? connectionStrings,
@@ -774,11 +775,15 @@ internal static class WorkerEnvironment
     {
         var strings = connectionStrings?.EnvironmentFor(context);
         var perWorker = environmentFor?.Invoke(context);
-        if (context.Environment is null && perWorker is null && strings is null) return shared;
-        if (context.Environment is null && shared is null && strings is null) return perWorker;
+
+        // Lowest, so a host that already names its lanes some other way keeps its own value
+        var lane = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [Bobcat.Runtime.WorkerLane.Variable] = context.Lane.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
 
         var merged = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var layer in new[] { context.Environment, shared, strings, perWorker })
+        foreach (var layer in new[] { lane, context.Environment, shared, strings, perWorker })
         {
             if (layer is null) continue;
             foreach (var pair in layer) merged[pair.Key] = pair.Value;

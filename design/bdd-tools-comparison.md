@@ -146,8 +146,14 @@ Append-only. One entry per discussion: date, candidate ids, who decided, what, a
   catches a typo.
 - **Questions live on the model only**: `model.Command<X>().Question("…")` → a hotspot on the
   canvas. A red card is a conversation, not a test.
-- **No nested class per rule**: a class name feeds the feature title, so moving a spec under a rule
-  would change its identity.
+- ~~**No nested class per rule**: a class name feeds the feature title, so moving a spec under a rule
+  would change its identity.~~ **Softened 2026-12-28 (bobcat#1026, Bobcat 1.6.0):** a class per rule is
+  allowed when it carries `[BobcatRule("…")]`, because that class takes its feature title from the
+  enclosing class's `[BobcatFeature]`, then a base class's, so moving a spec under a rule keeps its
+  `{Feature}/{Scenario}` identity. `[BobcatFeature]` itself stays uninherited (no identity moves for a
+  class without the new attribute), and a class with tests of its own that only inherits it is the
+  BOBCAT049 warning, the trap that pattern used to fall into silently. A spec's own `Rule = …` still
+  wins over its class's.
 - Read per rule: no examples = hotspot; all green = done; any red = in progress; many rules on one
   slice = split candidate (the Example Mapping heuristic, computed).
 - **Post-1.0** because it is purely additive (no identity change), unlike C1. Needs: JasperFx

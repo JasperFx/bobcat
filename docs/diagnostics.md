@@ -36,6 +36,7 @@ the usual way:
 | [BOBCAT046](#bobcat046) | info | A step helper of the project's own is declared and never called |
 | [BOBCAT047](#bobcat047) | warning | A `[StepText]` placeholder names no parameter of its vocabulary method |
 | [BOBCAT048](#bobcat048) | warning | A step is called from a specification's setup |
+| [BOBCAT049](#bobcat049) | warning | A specification class inherits `[BobcatFeature]` without carrying it (new in 1.6.0) |
 
 Ids that are not listed were [retired](#retired).
 
@@ -572,6 +573,32 @@ and setup methods such as `[SetUp]`, `[Before(Test)]` or `[TestInitialize]`. Set
 such as starting a host, belongs in those places. Make it a plain method rather than a step.
 
 <AiSkillCallout covers="BOBCAT048" />
+
+## BOBCAT049 — a specification class inherits `[BobcatFeature]` without carrying it <Badge type="tip" text="1.6.0" /> {#bobcat049}
+
+**Warning.** `'LoanLimit' has tests of its own and inherits [BobcatFeature] from 'LoanSpecs', but the attribute
+isn't inherited. Its specifications run, but they are missing from bobcat preview, the spec manifest and the Event
+Model. …`
+
+**When:** a class declares test methods that are specifications (`[BobcatSpec]`, `[BobcatTheory]`, or tests of a
+class that opens a recording), a base class carries `[BobcatFeature]`, and the class itself carries neither
+`[BobcatFeature]` nor `[BobcatRule]`.
+
+**Why:** `[BobcatFeature]` isn't inherited, so that every subclass of a shared test base stays a feature of its own
+and no identity moves. A run still records the class's tests, because xUnit's hook asks whether the class is a
+feature with inheritance, so they run and pass. But nothing at compile time lists them, and they're missing from
+`bobcat preview`, the spec manifest, `bobcat run` by identity and the Event Model.
+
+**Fix:** if the class's tests illustrate one rule of the base class's feature, add
+[`[BobcatRule("…")]`](marker-steps.md#rule-groups). The class takes the feature title from the class around it, or
+from the base class. Otherwise add `[BobcatFeature("…")]` with the title the message names, or with a title of its
+own when the class is a feature of its own.
+
+**Not reported:** a subclass with no tests of its own (its inherited tests are listed under its own name, see
+[Inherited specifications](spec-identities.md#inherited-specs)), an abstract class, whose tests run under its subclasses, and plain tests
+nothing records.
+
+<AiSkillCallout covers="BOBCAT049" />
 
 ## Retired
 

@@ -20,6 +20,12 @@ public static class SoakReport
         text.AppendLine($"Soak: {results.Tests.Count} test(s), {results.Times} repetition(s) asked for, "
                         + $"{conditions(results.Workers, results.FreshProcesses)}, retries off, {duration(results.Elapsed)}");
 
+        if (results.Neighbours is { } neighbours)
+        {
+            text.AppendLine($"Interleaved: {Math.Min(neighbours, results.NeighbourPool)} of {results.NeighbourPool} other test(s) in every "
+                            + $"repetition, not counted; seed {results.Seed} (--seed {results.Seed} replays it)");
+        }
+
         if (results.AbortReason is { } abort) text.AppendLine($"ABORTED: {abort}");
         if (results.Interrupted) text.AppendLine("INTERRUPTED: these are the repetitions that finished first");
         if (results.OutOfTime) text.AppendLine("The time budget ran out, so tests ran fewer times than asked for");
@@ -44,6 +50,11 @@ public static class SoakReport
                 text.AppendLine($"    x{failure.Count} {headline(failure)}");
                 text.AppendLine($"      repetition {string.Join(", ", failure.Repetitions.Take(repetitionsNamed))}"
                                 + (failure.Count > repetitionsNamed ? $" and {failure.Count - repetitionsNamed} more" : ""));
+
+                foreach (var neighbour in failure.FailedNeighbours.Take(3))
+                {
+                    text.AppendLine($"      {neighbour.Count} of {failure.Count} just after a neighbour failed: {neighbour.DisplayName}");
+                }
             }
 
             if (test.Durations is { } d)
@@ -83,7 +94,10 @@ public static class SoakReport
     public static string EvidenceLine(SoakResults results, SoakTest test)
     {
         var line = $"Soaked {results.StartedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}{(results.Commit is { } commit ? $" at {commit}" : "")}: {rate(test)}, "
-                   + (test.Isolated ? conditions(1, true) : conditions(results.Workers, results.FreshProcesses));
+                   + (test.Isolated ? conditions(1, true) : conditions(results.Workers, results.FreshProcesses))
+                   + (test.Isolated || results.Neighbours is not { } neighbours
+                       ? ""
+                       : $", interleaved with {Math.Min(neighbours, results.NeighbourPool)} other tests (seed {results.Seed})");
 
         return test.Failures.Count == 0
             ? line
@@ -108,7 +122,10 @@ public static class SoakReport
                     ["messageShape"] = failure.MessageShape,
                     ["example"] = failure.Example,
                     ["stackTrace"] = failure.StackTrace,
-                    ["repetitions"] = new JsonArray([.. failure.Repetitions.Select(x => (JsonNode)x)])
+                    ["repetitions"] = new JsonArray([.. failure.Repetitions.Select(x => (JsonNode)x)]),
+                    ["failedNeighbours"] = new JsonArray([
+                        .. failure.FailedNeighbours.Select(n => (JsonNode)new JsonObject { ["displayName"] = n.DisplayName, ["count"] = n.Count })
+                    ])
                 });
             }
 
@@ -152,6 +169,9 @@ public static class SoakReport
             ["outOfTime"] = results.OutOfTime,
             ["interrupted"] = results.Interrupted,
             ["abortReason"] = results.AbortReason,
+            ["neighbours"] = results.Neighbours,
+            ["neighbourPool"] = results.Neighbours is null ? null : results.NeighbourPool,
+            ["seed"] = results.Seed,
             ["exitCode"] = results.ExitCode,
             ["tests"] = tests
         }.ToJsonString(new JsonSerializerOptions

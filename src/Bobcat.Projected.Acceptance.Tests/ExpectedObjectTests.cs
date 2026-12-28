@@ -80,6 +80,34 @@ public class ExpectedObjectTests
         lines.Actual.ShouldBe("[1].Quantity: 1");
     }
 
+    // bobcat#992: an inspector's cell names every line that broke it
+    [Fact]
+    public void an_inspector_names_every_item_that_broke_it_in_the_members_cell()
+    {
+        var order = TheOrder with { Lines = [new("ABC", 2), new("DEF", 0), new("GHI", 0)] };
+
+        var (_, render) = Projected.Run("lines with no quantity", () =>
+            _grammar.TheOrderMatches(order, Specify<PlacedOrder>()
+                .With(x => x.Lines, Expect.ForAll<OrderLine>(l => l.Quantity > 0))));
+
+        var lines = cell(render, "Lines");
+        lines.Status.ShouldBe(ResultStatus.failed);
+        lines.Expected.ShouldContain("every item satisfies l => l.Quantity > 0");
+        lines.Actual.ShouldContain("[1]");
+        lines.Actual.ShouldContain("[2]");
+        lines.Actual.ShouldNotContain("[0]");
+    }
+
+    [Fact]
+    public void an_inspector_that_holds_is_a_green_cell()
+    {
+        var (_, render) = Projected.Run("every line has a quantity", () =>
+            _grammar.TheOrderMatches(TheOrder, Specify<PlacedOrder>()
+                .With(x => x.Lines, Expect.ForAtLeast<OrderLine>(1, l => l.Sku == "ABC"))));
+
+        cell(render, "Lines").Status.ShouldBe(ResultStatus.success);
+    }
+
     [Fact]
     public void an_item_nobody_expected_says_it_is_extra()
     {

@@ -34,6 +34,7 @@ internal static class SpecificationManifest
     public const string GateTypeName = "JasperFx.Events.EventModeling.SpecificationBindingDescriptor";
     public const string ManifestAttributeName = "JasperFx.Events.EventModeling.SpecificationManifestAttribute";
     private const string FeatureAttribute = "Bobcat.BobcatFeatureAttribute";
+    private const string RuleAttribute = "Bobcat.BobcatRuleAttribute";
     private const string SliceAttribute = "Bobcat.BobcatSliceAttribute";
 
     // netstandard2.0: classes with value equality rather than records, so the pipeline stays incremental
@@ -130,10 +131,13 @@ internal static class SpecificationManifest
 
         var feature = attribute(type, FeatureAttribute);
         var classSlice = attribute(type, SliceAttribute);
-        if (feature is null && classSlice is null) return null;
+        // bobcat#1026: a [BobcatRule] class is a feature, titled by the class around it
+        var ruled = attribute(type, RuleAttribute) is not null;
+        if (feature is null && classSlice is null && !ruled) return null;
 
-        var title = feature?.ConstructorArguments.FirstOrDefault().Value as string;
-        var featureTitle = MarkerSpecNaming.FeatureTitle(type.Name, title);
+        var featureTitle = ruled && feature is null
+            ? FeatureClasses.Title(type)
+            : MarkerSpecNaming.FeatureTitle(type.Name, feature?.ConstructorArguments.FirstOrDefault().Value as string);
 
         var bindings = ImmutableArray.CreateBuilder<Binding>();
         foreach (var method in declaration.Members.OfType<MethodDeclarationSyntax>())
@@ -258,7 +262,8 @@ internal static class SpecificationManifest
         var own = ruleOf(method.GetAttributes().Where(isSliceOrSpec));
         if (own is not null) return own;
 
-        var fallback = ruleOf(type.GetAttributes().Where(isSliceOrSpec));
+        // bobcat#1026: [BobcatRule("…")] is the class's rule, and wins over a class-level [BobcatSlice(Rule = "…")]
+        var fallback = FeatureClasses.RuleOf(type) ?? ruleOf(type.GetAttributes().Where(isSliceOrSpec));
         if (fallback is null) return null;
 
         var bound = methodSlice is null ? null : sliceOf(methodSlice);
