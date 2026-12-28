@@ -89,6 +89,20 @@ public class ProjectedSpecIdentityEndToEndTests : IDisposable
         => _harness.RunsExactly(
             projectedHost, ["Calculator/using sentences", "Calculator/asserting values"], requireGreen: false);
 
+    [Fact]
+    public async Task a_class_per_rule_shares_one_feature_and_states_its_rule_once()
+    {
+        // bobcat#1026: the documented pattern, nested classes with one title and a rule each
+        var manifest = await _harness.List(projectedHost);
+
+        manifest.Specs.Where(x => x.Identity.StartsWith("Library loans/")).Select(x => (x.Identity, x.Rule)).ShouldBe(
+        [
+            ("Library loans/a third book is lent", "A member can have at most three books on loan"),
+            ("Library loans/a fourth book is refused", "A member can have at most three books on loan"),
+            ("Library loans/someone else is refused", "A reserved book goes only to the member who reserved it")
+        ], ignoreOrder: true);
+    }
+
     private const string explicitlyNamed =
         "Facts, in one attribute/a spec's name can't always be a method name -- re-stated, verbatim";
 
