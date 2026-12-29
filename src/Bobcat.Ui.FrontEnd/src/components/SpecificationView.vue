@@ -61,6 +61,14 @@ const reports = computed(() => props.scenario.reports ?? [])
       {{ spec.scenarioFailure }}
     </div>
 
+    <!-- bobcat#1036 — the seed each AnyHistory rule broke on, and how to replay it. -->
+    <ul v-if="scenario.historySeeds?.length" class="bm-history-seeds" data-testid="history-seeds">
+      <li v-for="(s, i) in scenario.historySeeds" :key="i">
+        <strong>seed {{ s.seed }}</strong> broke <em>{{ s.rule }}</em> · replay it with
+        <code>BOBCAT_HISTORY_SEED={{ s.seed }}</code>, or <code>bobcat run --failed</code>
+      </li>
+    </ul>
+
     <!-- bobcat#547 — what was logged with no step open, so no line above carries it. -->
     <ul v-if="scenario.logs?.length" class="bm-scenario-logs" data-testid="scenario-logs">
       <li v-for="(line, i) in scenario.logs" :key="i">{{ line }}</li>
@@ -110,6 +118,13 @@ const reports = computed(() => props.scenario.reports ?? [])
 </template>
 
 <style scoped>
+.bm-history-seeds {
+  list-style: none;
+  padding-left: 8px;
+  font-size: 12px;
+  color: var(--bm-menu-text);
+}
+
 .bm-scenario-logs {
   list-style: none;
   padding-left: 8px;

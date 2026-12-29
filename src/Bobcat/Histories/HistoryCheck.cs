@@ -38,7 +38,7 @@ internal sealed class HistoryCheck<TState>(
 
     public void Run(string rule)
     {
-        var seed = seedFrom(Environment.GetEnvironmentVariable(AnyHistory.SeedVariable));
+        var seed = seedFrom(Environment.GetEnvironmentVariable(AnyHistory.SeedVariable), rule);
         var count = countFrom(Environment.GetEnvironmentVariable(AnyHistory.HistoriesVariable));
 
         recordGiven();
@@ -234,6 +234,9 @@ internal sealed class HistoryCheck<TState>(
                       + $" ({(before == 0 ? "the first history" : $"after {before} that held")}; replay it with {AnyHistory.SeedVariable}={seed.ToString(CultureInfo.InvariantCulture)})";
 
         recordWrong(problem);
+
+        // bobcat#1036: kept with the failure, so the results file, the monitor and `bobcat run --failed` have it
+        ScenarioRecorder.Current?.RecordHistorySeed(new HistorySeed(rule, seed));
         for (var i = 0; i < events.Count; i++)
         {
             using (ScenarioRecorder.Step(i > 0 && i == events.Count - 1 ? "When" : "Given", events[i])) { }
@@ -253,9 +256,11 @@ internal sealed class HistoryCheck<TState>(
         if (ScenarioRecorder.Current is null) throw new SpecAssertionException(message);
     }
 
-    private int seedFrom(string? variable)
+    private int seedFrom(string? variable, string rule)
     {
-        if (string.IsNullOrWhiteSpace(variable)) return plan.Seed;
+        // An explicit seed always wins; then the one this rule last failed on, when a replay named it (bobcat#1036)
+        if (string.IsNullOrWhiteSpace(variable))
+            return HistorySeeds.ReplayFor(ScenarioRecorder.Current?.Uid, rule) ?? plan.Seed;
         if (variable.Trim().Equals("random", StringComparison.OrdinalIgnoreCase)) return Random.Shared.Next();
         return int.TryParse(variable, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var seed)
             ? seed

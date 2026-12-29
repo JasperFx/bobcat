@@ -68,7 +68,9 @@ public class FlakinessCommand : JasperFxCommand<FlakinessInput>
                 line.Runs.ToString(CultureInfo.InvariantCulture),
                 line.PassedOnRetry.ToString(CultureInfo.InvariantCulture),
                 line.Failed.ToString(CultureInfo.InvariantCulture),
-                Markup.Escape(line.LastFailure ?? ""),
+                Markup.Escape(line.LastHistorySeed is { } seed
+                    ? $"{line.LastFailure} (seed {seed.ToString(CultureInfo.InvariantCulture)})"
+                    : line.LastFailure ?? ""),
                 Markup.Escape(line.LatestSoak is { } soak ? Describe(soak) : "never soaked"));
         }
 
@@ -101,6 +103,9 @@ public class FlakinessCommand : JasperFxCommand<FlakinessInput>
                 ["failed"] = line.Failed,
                 ["lastFailure"] = line.LastFailure
             };
+
+            // bobcat#1036: the seed a broken AnyHistory rule failed on, absent when none
+            if (line.LastHistorySeed is { } historySeed) node["lastHistorySeed"] = historySeed;
 
             if (line.LatestSoak is { } soak)
             {

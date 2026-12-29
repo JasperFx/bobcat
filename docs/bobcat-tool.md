@@ -200,6 +200,9 @@ and the `seed` of a `--order random` run (null otherwise). `obj/` is git-ignored
   recorded ones. It always builds unless `--no-build` is given now.
 - **A specification renamed or deleted since is refused by name**, and nothing runs: a rerun that
   quietly dropped it would read as green. Start over with a plain `bobcat run`.
+- **A broken `AnyHistory` rule replays its seed** <Badge type="tip" text="1.7.0" />: both flags start each
+  rule that broke from the seed it broke on, so the same history is checked first. An explicit
+  `BOBCAT_HISTORY_SEED` still wins. See [Replaying a failure](any-history.md#replaying-a-failure).
 - **Nothing failed last time:** `--failed` says so and exits 0. **No last run**, or a last run whose
   host died before writing results (so nothing is known about what failed): refused, exit 1.
 - Neither combines with `--feature`/`--scenario` or the coordinate flags (`--slice`, `--chapter`,

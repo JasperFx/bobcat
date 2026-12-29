@@ -301,6 +301,17 @@ export interface ScenarioState {
   reports: ScenarioReportState[]
   /** What `SpecLog.Write` recorded with no step open (bobcat#547), from the terminal scenario_finished. */
   logs?: string[]
+  /**
+   * The seed each `AnyHistory` rule that broke failed on (bobcat#1036), from the terminal
+   * scenario_finished, shown beside the failure with how to replay it. Empty when none broke.
+   */
+  historySeeds?: HistorySeedState[]
+}
+
+/** An `AnyHistory` rule that broke, and the seed whose history broke it (bobcat#1036). */
+export interface HistorySeedState {
+  rule: string
+  seed: number
 }
 
 /** One scenario report (bobcat#408) as the viewer renders it: the shape `ReportGrid` takes. */
@@ -772,6 +783,8 @@ export const useRunsStore = defineStore('runs', () => {
       }))
     }
     scenario.finishedAt = e.at ?? null
+    // bobcat#1036: assigned as sent, so a later passing attempt clears the seed a failing one carried
+    scenario.historySeeds = (e.historySeeds ?? []).map((s) => ({ rule: s.rule, seed: s.seed }))
     // SpecLog lines (bobcat#547) arrive at the close, latched like reports, and are folded onto
     // the steps they were written in — assigned whole, mirroring the C# fold.
     for (const log of e.logs ?? []) {

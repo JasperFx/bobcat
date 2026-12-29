@@ -80,6 +80,12 @@ public sealed record LedgerFlakiness(string Key, string DisplayName, int Runs, i
     /// <summary>The failure class of the newest run that failed or was retried; null when none says.</summary>
     public string? LastFailure { get; init; }
 
+    /// <summary>
+    /// The seed an <c>AnyHistory</c> rule broke on in that same newest failing run (bobcat#1036); null when it
+    /// named none.
+    /// </summary>
+    public int? LastHistorySeed { get; init; }
+
     /// <summary>The newest soak of this test; null when it has never been soaked.</summary>
     public LedgerSoak? LatestSoak { get; init; }
 }

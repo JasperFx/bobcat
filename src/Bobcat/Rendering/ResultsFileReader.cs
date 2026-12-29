@@ -114,7 +114,8 @@ public static class ResultsFileReader
             Logs = scenario.Logs?.ToList() ?? [],
             SuppressedLogs = scenario.SuppressedLogs ?? 0,
             Attachments = (scenario.Attachments ?? []).Select(attachmentOf).ToList(),
-            SuppressedAttachments = scenario.SuppressedAttachments ?? 0
+            SuppressedAttachments = scenario.SuppressedAttachments ?? 0,
+            HistorySeeds = (scenario.HistorySeeds ?? []).Select(x => new HistorySeed(x.Rule, x.Seed)).ToList()
         };
     }
 

@@ -181,7 +181,12 @@ public record ScenarioFinished(
     int? SuppressedAttachments = null,
     // "Acceptance" for an Acceptance spec (bobcat#545); null for the default, Regression. Such a spec
     // that fails outside strict mode arrives with Outcome "AcceptanceFailing", never "Failed".
-    string? Lifecycle = null) : MonitorEvent(RunId);
+    string? Lifecycle = null,
+    // The seed each AnyHistory rule that broke failed on (bobcat#1036); null when none broke.
+    IReadOnlyList<HistorySeedInfo>? HistorySeeds = null) : MonitorEvent(RunId);
+
+/// <summary>An <c>AnyHistory</c> rule that broke, and the seed whose history broke it (bobcat#1036).</summary>
+public record HistorySeedInfo(string Rule, int Seed);
 
 /// <summary>
 /// The log lines one step wrote through <c>SpecLog.Write</c> (bobcat#547), or the scenario's own

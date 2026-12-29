@@ -31,6 +31,12 @@ public class RunFailedAndRepeatTests : IDisposable
 
     private static readonly string lastRun = Path.Combine(Path.GetDirectoryName(project)!, "obj", "bobcat", "last-run.json");
 
+    // bobcat#1036's replay runs against the samples, whose AnyHistory rule is armed by an environment variable
+    private static readonly string samples = Path.GetFullPath(Path.Combine(
+        Path.GetDirectoryName(WorkerHosts.Locate("Bobcat.Xunit.Samples"))!, "..", "..", "..", "Bobcat.Xunit.Samples.csproj"));
+
+    private static readonly string samplesLastRun = Path.Combine(Path.GetDirectoryName(samples)!, "obj", "bobcat", "last-run.json");
+
     public RunFailedAndRepeatTests() => forget();
 
     public void Dispose() => forget();
@@ -38,7 +44,12 @@ public class RunFailedAndRepeatTests : IDisposable
     private static void forget()
     {
         if (File.Exists(lastRun)) File.Delete(lastRun);
+        if (File.Exists(samplesLastRun)) File.Delete(samplesLastRun);
     }
+
+    private static Task<(int ExitCode, string Output, string Error)> samplesRun(
+        IReadOnlyDictionary<string, string> environment, params string[] arguments)
+        => run([tool, "run", samples, "--no-build", "--configuration", configuration, .. arguments], environment);
 
     private static Task<(int ExitCode, string Output, string Error)> bobcat(params string[] arguments)
         => bobcat(new Dictionary<string, string>(), arguments);
@@ -111,6 +122,47 @@ public class RunFailedAndRepeatTests : IDisposable
 
         // The rerun is itself the last run now, narrowed to what it ran
         strings(recorded()["arguments"]!["selection"]).ShouldBe(["Basics/always fails"]);
+    }
+
+    /// <summary>
+    /// bobcat#1036: a broken <c>AnyHistory</c> rule's seed is kept with the failure in <c>last-run.json</c>, and
+    /// <c>--failed</c> and <c>--repeat</c> start the rule from it, so the history that broke it is the first one
+    /// checked. An explicit <c>BOBCAT_HISTORY_SEED</c> still wins.
+    /// </summary>
+    [Fact]
+    public async Task failed_replays_a_broken_history_from_the_seed_it_broke_on()
+    {
+        var armed = new Dictionary<string, string> { ["BOBCAT_HISTORY_PROBE"] = "true" };
+        var first = await samplesRun(armed, "--feature", "Any account", "--json");
+        first.ExitCode.ShouldNotBe(0, first.Error);
+        first.Output.ShouldNotContain("the first history");
+
+        var seeds = JsonNode.Parse(File.ReadAllText(samplesLastRun))!["historySeeds"]!.AsArray();
+        var seed = seeds.ShouldHaveSingleItem()!;
+        seed["id"]!.GetValue<string>().ShouldBe("Any account/a history stays short");
+        seed["rule"]!.GetValue<string>().ShouldBe("a history stays short");
+        var number = seed["seed"]!.GetValue<int>();
+        number.ShouldBeGreaterThan(1);
+
+        // The results file carries it beside the failure too
+        using (var document = JsonDocument.Parse(first.Output))
+        {
+            document.RootElement.GetProperty("scenarios")[0].GetProperty("historySeeds")[0].GetProperty("seed").GetInt32().ShouldBe(number);
+        }
+
+        var replay = await samplesRun(armed, "--failed", "--json");
+        replay.ExitCode.ShouldNotBe(0, replay.Error);
+        replay.Error.ShouldContain($"BOBCAT_HISTORY_SEED={number}");
+        replay.Output.ShouldContain("the first history");
+        replay.Output.ShouldContain($"BOBCAT_HISTORY_SEED={number}");
+
+        var repeat = await samplesRun(armed, "--repeat");
+        repeat.ExitCode.ShouldNotBe(0, repeat.Output);
+        repeat.Output.ShouldContain("the first history");
+
+        // An explicit seed still wins
+        var chosen = await samplesRun(new Dictionary<string, string>(armed) { ["BOBCAT_HISTORY_SEED"] = "1" }, "--failed", "--json");
+        chosen.Output.ShouldNotContain("the first history");
     }
 
     [Fact]

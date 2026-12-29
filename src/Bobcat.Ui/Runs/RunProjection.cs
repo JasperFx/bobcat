@@ -450,6 +450,8 @@ public class RunProjection
                 // Assigned as sent (bobcat#878): only the terminal event carries it, and null is the
                 // publisher's word for the default lifecycle, Regression.
                 scenario.Lifecycle = e.Lifecycle;
+                // bobcat#1036: assigned as sent, so a later passing attempt clears the seed a failing one carried
+                scenario.HistorySeeds = e.HistorySeeds;
                 scenario.FinishedAt = e.At;
 
                 // SpecLog lines (bobcat#547) arrive at the close, latched like reports, so they are
@@ -728,6 +730,12 @@ public class ScenarioProjection
     /// promote. Null while the scenario runs and from an older publisher.
     /// </summary>
     public string? Lifecycle { get; set; }
+
+    /// <summary>
+    /// The seed each <c>AnyHistory</c> rule that broke failed on (bobcat#1036), from the terminal
+    /// <c>ScenarioFinished</c>; shown beside the failure with how to replay it. Null when none broke.
+    /// </summary>
+    public IReadOnlyList<HistorySeedInfo>? HistorySeeds { get; set; }
 
     /// <summary>1-based attempt currently (or last) running.</summary>
     public int Attempt { get; set; } = 1;

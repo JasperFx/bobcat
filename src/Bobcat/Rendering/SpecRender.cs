@@ -132,6 +132,12 @@ public class SpecRender
     public int SuppressedAttachments { get; init; }
 
     /// <summary>
+    /// The seeds the scenario's <see cref="AnyHistory"/> rules broke on (bobcat#1036), so a reader can replay
+    /// one and <c>bobcat run --failed</c> can hand it back. Empty when no rule broke.
+    /// </summary>
+    public List<HistorySeed> HistorySeeds { get; init; } = new();
+
+    /// <summary>
     /// The rendering model, built from a <b>projected</b> test — an ordinary xUnit or TUnit test
     /// whose steps were declared by marker comments and recorded by <c>[BobcatStep]</c> helpers
     /// (issue #110).
@@ -202,6 +208,7 @@ public class SpecRender
             Steps = steps,
             Attachments = recording.Attachments.Where(x => x.StepId is null).Select(AttachmentRender.From).ToList(),
             SuppressedAttachments = recording.SuppressedAttachments,
+            HistorySeeds = recording.HistorySeeds.ToList(),
             Counts = counts,
             Logs = showLogs ? recording.Log.Lines.ToList() : [],
             SuppressedLogs = showLogs ? recording.Log.Suppressed : 0,

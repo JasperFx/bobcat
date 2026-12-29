@@ -118,6 +118,27 @@ public class FailureStackTests
     }
 
     [Fact]
+    public async Task an_any_history_failure_keeps_its_seed_in_the_ledger()
+    {
+        // bobcat#1036: out of process the message is all there is, and a broken rule names its seed in it
+        var factory = new FakeWorkerFactory
+        {
+            Tests = [FakeWorkerFactory.Test("Carts/at most three")],
+            Outcome = (_, _, _) => WorkerTestState.Failed,
+            ErrorType = (_, _) => "Bobcat.Engine.SpecAssertionException",
+            ErrorMessageFor = (_, _) => "1 specification step failed:\n  Then always a cart holds at most 3 items => histories: broken by 5 events (after 3 that held; replay it with BOBCAT_HISTORY_SEED=4)"
+        };
+
+        var observed = SupervisorLedger.From(await new Supervisor(factory).Run(), "run-1", DateTimeOffset.UnixEpoch)
+            .ShouldHaveSingleItem();
+        observed.HistorySeed.ShouldBe(4);
+
+        var ledger = TestLedger.FromJson(TestLedger.Empty().Record([observed]).ToJson());
+        ledger.Tests.Single().Value.Single().HistorySeed.ShouldBe(4);
+        ledger.Flakiness().ShouldHaveSingleItem().LastHistorySeed.ShouldBe(4);
+    }
+
+    [Fact]
     public async Task a_clean_pass_records_no_failure_text()
     {
         var factory = new FakeWorkerFactory
@@ -131,6 +152,10 @@ public class FailureStackTests
 
         observed.FailureMessage.ShouldBeNull();
         observed.FailureStack.ShouldBeNull();
+        observed.HistorySeed.ShouldBeNull();
+
+        // And a ledger with no seed is the bytes it always was
+        TestLedger.Empty().Record([observed]).ToJson().ShouldNotContain("historySeed");
     }
 
     [Fact]

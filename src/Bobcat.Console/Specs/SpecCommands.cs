@@ -351,6 +351,9 @@ public class SpecRunCommand : JasperFxAsyncCommand<SpecRunInput>
 
         if (!await project.BuildAsync(input.NoBuildFlag)) return false;
 
+        // bobcat#1036: a failed AnyHistory rule is replayed from the seed it broke on
+        if (last is not null) HistorySeedReplays.Hand(project, last);
+
         var chosen = selection is null
             ? await SpecSelectionFlow.ChooseAsync(project, input)
             : await SpecSelectionFlow.IdentitiesAsync(project, selection);
@@ -378,6 +381,7 @@ public class SpecRunCommand : JasperFxAsyncCommand<SpecRunInput>
                 ExitCode = outcome.ExitCode,
                 ResultsRead = outcome.ResultsRead,
                 Failed = outcome.Failed.ToList(),
+                HistorySeeds = outcome.HistorySeeds.ToList(),
                 Seed = supervision?.Seed,
                 Arguments = new LastRunArguments
                 {

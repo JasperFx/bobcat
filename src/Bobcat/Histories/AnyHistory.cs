@@ -28,6 +28,12 @@ public static class AnyHistory
     /// <summary>The seed to start from instead of the specification's own: a number, or <c>random</c>.</summary>
     public const string SeedVariable = "BOBCAT_HISTORY_SEED";
 
+    /// <summary>
+    /// A replay file (bobcat#1036): the seed each specification's rule failed on, written by <c>bobcat run --failed</c>
+    /// and <c>--repeat</c>. A rule it names starts from that seed; <see cref="SeedVariable"/>, when set, still wins.
+    /// </summary>
+    public const string SeedsVariable = "BOBCAT_HISTORY_SEEDS";
+
     /// <summary>How many histories to check, when it is more than the specification asks for.</summary>
     public const string HistoriesVariable = "BOBCAT_HISTORIES";
 

@@ -129,6 +129,40 @@ The seed is always in the report. A failure names the seed of the history that b
 `BOBCAT_HISTORY_SEED` to it makes that history the first one checked. Changing the specification, or the events,
 changes what a seed gives.
 
+## Replaying a failure <Badge type="tip" text="1.7.0" /> {#replaying-a-failure}
+
+You don't have to copy the seed by hand. The seed a rule broke on is kept with the failure:
+
+- in the [results file](bobcat-tool.md#results-file), as the scenario's `historySeeds` (one `{ rule, seed }` per rule
+  that broke);
+- on the monitor, so `bobcat ui` and the HTML results page show it under the failure, with how to replay it;
+- in `obj/bobcat/last-run.json`, beside the identities that failed;
+- in the [test ledger](parallel-ready-suites.md#durations-from-the-last-run-the-ledger-as-a-ci-artifact), as `historySeed` on the run it failed in, which
+  `bobcat flakiness` shows beside the last failure.
+
+`bobcat run --failed` runs each failed specification again, and starts each broken rule from the seed it broke on,
+so the history that broke it is the first one checked. `--repeat` does the same for the run it replays:
+
+```text
+$ bobcat run --failed
+Replaying 1 AnyHistory rule from the seed it broke on:
+  Any cart/a cart never holds more than three items: always a cart holds at most 3 items (BOBCAT_HISTORY_SEED=2)
+```
+
+One test host runs every failed specification, and each may have broken on a different seed, so the tool writes
+the seeds to `obj/bobcat/history-seeds.json` and names that file in `BOBCAT_HISTORY_SEEDS` for the host. A rule
+looks its seed up by the specification's identity and its own words. A rule whose words have changed since, and
+every rule that didn't break, start from their own seed as usual.
+
+Nothing else changes. A plain run, and CI, still start from the specification's own seed. An explicit
+`BOBCAT_HISTORY_SEED` still wins over a replayed seed, so `BOBCAT_HISTORY_SEED=random bobcat run --failed` looks
+for a different history.
+
+| | |
+|---|---|
+| `BOBCAT_HISTORY_SEEDS` | A file of `{ id, rule, seed }` entries: each rule it names starts from that seed. `bobcat run --failed` and `--repeat` write it; `BOBCAT_HISTORY_SEED` wins over it |
+| `HistorySeeds.In(message)` | The seed a failure message names, for a host of your own that reads failures out of process (the ledger's feed uses it) |
+
 ## What it doesn't do
 
 It checks the fold and nothing else. Your command handlers, the event store, projections running in the
