@@ -18,7 +18,13 @@ public static class SoakLedger
     /// The soak's records. <paramref name="soakId"/> is the caller's, a fresh guid for a soak from the
     /// command line; the time is the soak's own <see cref="SoakResults.StartedAt"/>.
     /// </summary>
-    public static IReadOnlyList<LedgerSoak> From(SoakResults results, string soakId)
+    public static IReadOnlyList<LedgerSoak> From(SoakResults results, string soakId) => From(results, soakId, null);
+
+    /// <summary>
+    /// The soak's records, with each capture's directory written relative to <paramref name="ledgerDirectory"/> when
+    /// it is under it (bobcat#1029), so a ledger and its captures can be moved, or kept as one CI artifact, together.
+    /// </summary>
+    public static IReadOnlyList<LedgerSoak> From(SoakResults results, string soakId, string? ledgerDirectory)
     {
         var keys = LedgerKeys.For(results.Tests.Select(t => (t.Uid, t.DisplayName)));
 
@@ -34,10 +40,30 @@ public static class SoakLedger
                     RangeLow = range.Low,
                     RangeHigh = range.High,
                     Commit = results.Commit,
-                    Causes = [.. test.Failures.Select(f => new LedgerSoakCause(f.ErrorType, f.MessageShape, f.Count))]
+                    Causes = [.. test.Failures.Select(f => new LedgerSoakCause(f.ErrorType, f.MessageShape, f.Count))],
+                    Captures = [.. test.Captures.Select(c => new LedgerSoakCapture(c.Repetition, c.Source, pathFrom(ledgerDirectory, c.Directory), c.Error))]
                 };
             })
         ];
+    }
+
+    /// <summary>
+    /// The soak as a console is sent it (bobcat#1029, <see cref="Monitoring.SoakPublisher"/>): the same records the ledger keeps,
+    /// with each test's specification identity, which joins it to the scenarios of that test's runs.
+    /// </summary>
+    public static Monitoring.SoakPublication Publication(SoakResults results, IReadOnlyList<LedgerSoak> records, string soakId,
+        string? suite, string? directory)
+        => Monitoring.SoakPublisher.From(soakId, results.StartedAt, suite, directory, results.Commit, records,
+            results.Tests.Where(t => t.Identity is not null).ToDictionary(t => t.Uid, t => t.Identity!, StringComparer.Ordinal));
+
+    private static string pathFrom(string? ledgerDirectory, string directory)
+    {
+        if (ledgerDirectory is null) return directory;
+
+        var relative = Path.GetRelativePath(Path.GetFullPath(ledgerDirectory), Path.GetFullPath(directory));
+        return relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative)
+            ? directory
+            : relative.Replace('\\', '/');
     }
 
     /// <summary><c>isolated</c>, <c>interleaved</c>, <c>fresh</c>, <c>parallel</c> or <c>serial</c>: see <see cref="LedgerSoak.Mode"/>.</summary>

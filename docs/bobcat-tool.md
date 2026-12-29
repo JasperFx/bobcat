@@ -702,6 +702,63 @@ but it drops the soak records when it writes the file back.
 
 Without `--ledger` a soak writes nothing to any ledger. It was that way in 1.5 too.
 
+### Capturing evidence between failures <Badge type="tip" text="1.7.0" /> {#soak-captures}
+
+A soak tells you a specification fails 3 times in 100. What the store, the queue or the file system looked like
+at that moment is gone by the next repetition. A **soak capture** writes it down: it runs after a failed attempt
+and before that specification's next one.
+
+Register one in the spec suite, where the store lives. Anything that runs before the failure will do: a static
+constructor, an assembly fixture, a module initializer. Outside a soak it does nothing.
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/SoakCaptureSpecs.cs#soak-capture{cs}
+
+```csharp
+SoakCaptures.Register(new OrderBoardCapture());
+// or as a delegate
+SoakCaptures.Register((context, cancellation) =>
+{
+    context.AddText("failure.txt", context.Failure ?? "");
+    return Task.CompletedTask;
+});
+```
+
+The capture is handed a `SoakCaptureContext`: the test (`Test`, `Identity`), the failure, and three ways to
+write: `AddText`, `AddBytes` and `AddFile` (a copy of a file written elsewhere). Bobcat knows nothing about
+what they hold, so a capture can read any store.
+
+Where the captures go:
+
+- with `--ledger`, beside the ledger: `<ledger>.captures/<soak id>/<test>/<repetition>-suite/`;
+- with `--captures <dir>`, under that directory instead;
+- otherwise under the project's `obj/bobcat/soak-captures/`.
+
+Each capture's directory holds its files and a `capture.json` saying what it wrote, what it left out and why it
+stopped early, if it did. The ledger's soak record links each one by repetition, relative to the ledger, so a
+ledger and its captures can be kept as one CI artifact. The text report says how many failed attempts were
+captured and where; the JSON report lists them under each test's `captures`.
+
+A capture never changes the soak:
+
+- one that throws, or runs past its timeout (`SoakCaptures.Timeout`, 30 seconds), is recorded on that attempt
+  with the reason. The soak goes on, and the test's verdict is the test's;
+- its output is capped (`SoakCaptures.Limits`: 1 MiB a file, 4 MiB and 20 files a capture). A file over a cap
+  is listed as omitted, never truncated;
+- at most 10 failed attempts of one specification are captured; the rest are counted as not captured;
+- with no capture registered, nothing is written and the ledger is byte for byte what it was.
+
+From code, `Soak` takes a capture of its own on `Capture`, which runs in the soak's process after each failed
+attempt, beside any the suite registered. It needs a `CaptureDirectory`, which is also what lets the suite's
+captures run. `CaptureTimeout`, `CaptureLimits` and `MaxCapturesPerTest` bound it.
+
+### Soaks in `bobcat ui` <Badge type="tip" text="1.7.0" /> {#soak-ui}
+
+Every soak also goes to each console `BOBCAT_MONITOR_URL` names, the same consoles a run publishes to, as one
+record per specification (`POST /api/soaks`). It is never a run: no run card, and nothing in the run board's
+histories, durations or counts. The [**Flakiness** tab](bobcat-ui.md#the-flakiness-tab) shows each specification's
+newest soak beside the runs that retried it. A console that is not running costs the soak nothing, and
+`BOBCAT_MONITOR=0` sends nothing.
+
 ### `flakiness` <Badge type="tip" text="1.6.0" /> {#flakiness}
 
 `bobcat flakiness <ledger>` reads a ledger file. For each specification that was retried, failed or

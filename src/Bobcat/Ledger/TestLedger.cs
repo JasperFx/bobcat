@@ -653,6 +653,7 @@ public sealed class TestLedger
         public double RangeLow { get; set; }
         public double RangeHigh { get; set; }
         public List<LedgerSoakCause>? Causes { get; set; }
+        public List<LedgerSoakCapture>? Captures { get; set; }
     }
 
     private sealed class DocumentTest
@@ -740,7 +741,8 @@ public sealed class TestLedger
                         Failed = r.Failed,
                         RangeLow = Math.Round(r.RangeLow, 6),
                         RangeHigh = Math.Round(r.RangeHigh, 6),
-                        Causes = r.Causes.Count == 0 ? null : r.Causes.ToList()
+                        Causes = r.Causes.Count == 0 ? null : r.Causes.ToList(),
+                        Captures = r.Captures.Count == 0 ? null : r.Captures.ToList()
                     }).ToList()
                 };
             }
@@ -793,7 +795,8 @@ public sealed class TestLedger
                     RangeLow = r.RangeLow,
                     RangeHigh = r.RangeHigh,
                     Commit = r.Commit,
-                    Causes = r.Causes ?? []
+                    Causes = r.Causes ?? [],
+                    Captures = r.Captures is { Count: > 0 } captures ? captures : Array.Empty<LedgerSoakCapture>()
                 }));
         }
         else

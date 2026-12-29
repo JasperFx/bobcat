@@ -261,6 +261,51 @@ public class RunFailedAndRepeatTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// bobcat#1029: the suite's own capture (<c>SoakCaptureSpecs</c>' order board) runs in the worker as each
+    /// failed attempt closes, lands beside the ledger, and the ledger's soak record links it.
+    /// </summary>
+    [Fact]
+    public async Task soak_keeps_the_suites_capture_of_each_failed_attempt_beside_the_ledger()
+    {
+        var directory = Directory.CreateTempSubdirectory("bobcat-soak-capture-").FullName;
+        try
+        {
+            var ledger = Path.Combine(directory, "ledger.json");
+            var soak = await run([tool, "soak", samples, "--no-build", "--configuration", configuration,
+                "--feature", "Order board", "--times", "2", "--json", "--ledger", ledger],
+                new Dictionary<string, string> { ["BOBCAT_SOAK_PROBE"] = "true" });
+
+            soak.ExitCode.ShouldBe(1, soak.Error);
+            var test = JsonNode.Parse(soak.Output)!["tests"]!.AsArray().ShouldHaveSingleItem()!;
+            test["failed"]!.GetValue<int>().ShouldBe(2, soak.Output);
+
+            var captures = test["captures"]!.AsArray();
+            captures.Select(c => c!["repetition"]!.GetValue<int>()).ShouldBe([1, 2], soak.Output);
+            captures.ShouldAllBe(c => c!["source"]!.GetValue<string>() == "suite" && c["error"] == null);
+
+            var first = captures[0]!["directory"]!.GetValue<string>();
+            first.ShouldStartWith(Path.Combine(directory, "ledger.captures"));
+            File.ReadAllText(Path.Combine(first, "order-board.txt")).ReplaceLineEndings("\n").ShouldBe("order-1\norder-2\norder-1");
+
+            var record = Bobcat.Ledger.TestLedger.Load(ledger).Soaks.ShouldHaveSingleItem().Value.ShouldHaveSingleItem();
+            var link = record.Captures.Select(c => c.Path).ToList();
+            link.Count.ShouldBe(2);
+            link.ShouldAllBe(path => path.StartsWith("ledger.captures/", StringComparison.Ordinal));
+            Directory.Exists(Path.Combine(directory, link[0])).ShouldBeTrue();
+
+            // Outside a soak the same failure captures nothing
+            var ordinary = await samplesRun(new Dictionary<string, string> { ["BOBCAT_SOAK_PROBE"] = "true" }, "--feature", "Order board");
+            ordinary.ExitCode.ShouldNotBe(0, ordinary.Error);
+            Directory.GetDirectories(directory).Select(Path.GetFileName).ShouldBe(["ledger.captures"]);
+        }
+        finally
+        {
+            forget();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task soak_failed_soaks_what_the_last_run_left_red_and_leaves_that_record_alone()
     {

@@ -396,6 +396,18 @@ The UI reads each project's newest `bin/*/*/<project>.dll` and reads it again wh
 build is enough. It never loads or runs the assembly. With no spec project found, the tab says where it looked; start
 the UI with `--specs` to name one. The same page, as one file, is `bobcat preview --html`.
 
+## The Flakiness tab <Badge type="tip" text="1.7.0" /> {#the-flakiness-tab}
+
+The **Flakiness** tab lists each specification that was retried in a run the UI holds, or that
+[`bobcat soak`](bobcat-tool.md#soak-ui) measured, with both side by side:
+
+- **Retries**: how many runs retried it, how many of those still failed, and the last retry's reason;
+- **Newest soak**: how many runs failed and the 95% range, how the soak ran it, when and at which commit, the
+  causes with their counts, and where each [capture](bobcat-tool.md#soak-captures) of a failed attempt is.
+
+A specification only soaked is listed too, which is how one that never needed a retry shows it is stable. The UI
+keeps the last 200 soaks while it runs; `GET /api/flakiness` serves the tab's lines as JSON.
+
 ## The Event Model canvas
 
 At `/event-model`. **The canvas draws the Event Model** -- chapters, slices, and each slice's trigger,
