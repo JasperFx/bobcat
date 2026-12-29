@@ -43,6 +43,29 @@ public static class AnyHistory
     /// <summary>Every history opens with a <typeparamref name="TStart"/>, and has only the one.</summary>
     [StepText("any history starting with {TStart}", Keyword = "Given")]
     public static AnyHistoryEvents StartingWith<TStart>() where TStart : notnull => new(new HistoryPlan(typeof(TStart)));
+
+    /// <summary>
+    /// Any history of <typeparamref name="TAggregate"/>, with its events read from the Event Model (bobcat#1037): a
+    /// history opens with an event of a slice that starts the stream (<c>StartsStream&lt;TAggregate&gt;()</c>) and goes on
+    /// with any number of the events the other slices against it emit. The model's field shapes come first
+    /// (<c>Identity()</c>, <c>[Generated]</c>, <c>[Pii]</c>, <c>Optional()</c>), then declared defaults, then generated values.
+    /// </summary>
+    /// <remarks>
+    /// The model is every <c>EventModelDefinition</c> in the loaded assemblies. A model that declares nothing for the
+    /// aggregate, or never says what starts its stream, fails naming what is missing, rather than checking an empty
+    /// history. <see cref="AnyHistoryEvents.Including{TEvent}"/>, <see cref="AnyHistoryEvents.Each{TEvent, TMember}"/>
+    /// and <c>Allowing</c> work on top, as they do for a history listed by hand.
+    /// </remarks>
+    [StepText("any history of {TAggregate}, from the Event Model", Keyword = "Given")]
+    public static AnyHistoryEvents FromEventModel<TAggregate>() => new(EventModelHistories.PlanFor(typeof(TAggregate)));
+
+    /// <summary>
+    /// The same, from one model: an <c>EventModelDefinition</c> (built here) or an <c>EventModelDescriptor</c>. For a
+    /// process holding several models, or one whose definition has no parameterless constructor.
+    /// </summary>
+    [StepText("any history of {TAggregate}, from the Event Model", Keyword = "Given")]
+    public static AnyHistoryEvents FromEventModel<TAggregate>(object model)
+        => new(EventModelHistories.PlanFor(typeof(TAggregate), model ?? throw new ArgumentNullException(nameof(model))));
 }
 
 /// <summary>The events a history is made of, and the values they take. Each call gives a new one.</summary>

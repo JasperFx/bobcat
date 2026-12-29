@@ -107,6 +107,50 @@ AnyHistory.StartingWith<OrderPlaced>()
 Take every random choice from the `Random` you are given, or the same seed won't give the same history. These
 values are left as they are when a history is made simpler.
 
+## From the Event Model <Badge type="tip" text="1.7.0" /> {#from-the-event-model}
+
+When an [Event Model](tutorials/event-modeling.md) already says which events an aggregate has,
+`AnyHistory.FromEventModel<TAggregate>()` reads them from it instead of a list you keep beside it:
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/AnyHistoryFromEventModelSpecs.cs#any-history-from-model{cs}
+
+with this model:
+
+<<< ../src/Bobcat.Xunit.Samples/Specs/AnyHistoryFromEventModelSpecs.cs#any-history-model{cs}
+
+- **The starting event** is what a slice that starts the stream emits: `StartsStream<Cart>()`. When the model has
+  more than one, each history starts with one of them.
+- **The events that follow** are what every other slice against the aggregate emits (`ForAggregate<Cart>()`,
+  `Against<Cart>()`). A `StartsOrAppendsTo<Cart>()` slice's events can also follow.
+- **The model is every `EventModelDefinition`** in the loaded assemblies, the specification's and the
+  application's. Pass one, or an `EventModelDescriptor`, to read only that:
+  `AnyHistory.FromEventModel<Cart>(new CartEventModel())`.
+
+Field values follow the model first, then your declared defaults, then the values above:
+
+| The model says | The field holds |
+|---|---|
+| `.Identity()` | the stream's id, the starting event's, for the whole history, whatever the field is called |
+| `[Generated]` or `.Generated()` | a value that is never simplified, because the system makes it and the history doesn't choose it |
+| `[Pii]` or `.Pii()` | a placeholder (`pii-alpha`) for a string, so nothing in a failure reads like a real person's data |
+| `.Optional()` | sometimes nothing |
+
+Bobcat generates the values itself, as above. It uses no Bogus or other faker.
+
+`Including<T>()`, `Each(...)`, `UpTo(...)`, `Histories(...)`, `Seed(...)` and `Allowing(...)` work on top, as they
+do for a history you list. `Each` is how one field of one event gets a value of your own.
+
+A model that declares nothing for the aggregate fails the specification and says what's missing, rather than
+checking an empty history:
+
+```text
+The Event Model 'Carts' declares nothing for Wallet: no slice is against it (ForAggregate<Wallet>(), Against<Wallet>())
+or starts its stream (StartsStream<Wallet>()).
+```
+
+The same goes for a model that never says which event starts the stream, and for an event the model names only by
+a string that no loaded type has.
+
 ## Seeds, and checking more
 
 **The same histories are checked on every run**, on every machine, so a build doesn't turn red on a commit that

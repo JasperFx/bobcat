@@ -11,6 +11,19 @@ internal sealed record HistoryPlan(Type Start)
     public int MaxEvents { get; init; } = AnyHistory.DefaultMaxEvents;
     public int Histories { get; init; } = AnyHistory.DefaultHistories;
     public int Seed { get; init; } = 1;
+
+    /// <summary>More events a history may start with, besides <see cref="Start"/> (bobcat#1037): one is drawn per history.</summary>
+    public IReadOnlyList<Type> OtherStarts { get; init; } = [];
+
+    /// <summary>What the Event Model says about each event's fields (bobcat#1037). Empty for a hand-listed history.</summary>
+    public IReadOnlyDictionary<Type, IReadOnlyDictionary<string, FieldShape>> Shapes { get; init; } = new Dictionary<Type, IReadOnlyDictionary<string, FieldShape>>();
+
+    /// <summary>The aggregate and the model the events were read from, for <c>FromEventModel</c>.</summary>
+    public (Type Aggregate, string Model)? FromModel { get; init; }
+
+    public IReadOnlyList<Type> Starts => [Start, .. OtherStarts];
+
+    public string StartNames => string.Join(" or ", Starts.Select(x => x.Name));
 }
 
 /// <summary>One rule checked over many generated histories, and the shortest one that breaks it.</summary>
@@ -65,7 +78,7 @@ internal sealed class HistoryCheck<TState>(
         // A rule that was hardly tried has not been shown to hold, and a green step would say that it had
         if (continued * 2 < wanted)
         {
-            var problem = $"proved too little: only {continued} of {wanted} histories got past {plan.Start.Name}, because Allowing(...) refused the events after it";
+            var problem = $"proved too little: only {continued} of {wanted} histories got past {plan.StartNames}, because Allowing(...) refused the events after it";
             recordWrong(problem);
             throwOutsideAScenario($"always {rule}: {problem}");
             return;
@@ -78,7 +91,12 @@ internal sealed class HistoryCheck<TState>(
 
     private void recordGiven()
     {
-        using (ScenarioRecorder.Step("Given", $"any history starting with {plan.Start.Name}")) { }
+        if (plan.FromModel is { } model)
+        {
+            using (ScenarioRecorder.Step("Given", $"any history of {model.Aggregate.Name}, from the Event Model {model.Model}")) { }
+        }
+
+        using (ScenarioRecorder.Step("Given", $"any history starting with {plan.StartNames}")) { }
 
         foreach (var type in plan.Included)
         {
@@ -92,7 +110,7 @@ internal sealed class HistoryCheck<TState>(
     {
         // Neighbouring seeds give Random neighbouring first numbers, so they are spread apart first
         var random = new Random(unchecked((int)((uint)seed * 2654435769u) ^ (seed >>> 15)));
-        var values = new HistoryValues(random, plan.Each);
+        var values = new HistoryValues(random, plan.Each, plan.Shapes);
 
         // Short histories more often than long ones: they are as likely to break a rule, and quicker to read
         var target = plan.Included.Count == 0 ? 1 : 1 + random.Next(random.Next(plan.MaxEvents) + 1);
@@ -100,7 +118,7 @@ internal sealed class HistoryCheck<TState>(
         return (probing(isHeld =>
         {
             var fold = new Fold();
-            add(fold, values.StartingEvent(plan.Start), isHeld);
+            add(fold, values.StartingEvent(plan.OtherStarts.Count == 0 ? plan.Start : plan.Starts[random.Next(plan.Starts.Count)]), isHeld);
 
             while (fold.Kept.Count < target && !fold.Stopped)
             {
