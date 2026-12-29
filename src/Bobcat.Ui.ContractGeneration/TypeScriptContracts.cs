@@ -235,6 +235,7 @@ public static class TypeScriptContracts
             ("before", "ResultsGap"),
             ("stepId", "ResultsStep"),
             ("mediaType", "ResultsAttachment"),
+            ("seed", "ResultsHistorySeed"),
             ("shortTitle", "ResultsReport"),
             ("description", "ResultsGridRow"),
             ("columns", "ResultsGrid"),

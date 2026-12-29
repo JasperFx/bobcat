@@ -968,6 +968,25 @@ public static class ScenarioRecorder
             }
         }
 
+        private readonly List<HistorySeed> _historySeeds = new();
+
+        /// <summary>
+        /// The seeds this scenario's <see cref="AnyHistory"/> rules broke on, one per rule that broke, in the
+        /// order they broke (bobcat#1036). Empty when none did.
+        /// </summary>
+        public IReadOnlyList<HistorySeed> HistorySeeds
+        {
+            get
+            {
+                lock (_historySeeds) return _historySeeds.ToList();
+            }
+        }
+
+        internal void RecordHistorySeed(HistorySeed seed)
+        {
+            lock (_historySeeds) _historySeeds.Add(seed);
+        }
+
         private readonly List<string> _steplessWrongs = new();
 
         /// <summary>
@@ -1117,7 +1136,10 @@ public static class ScenarioRecorder
                 Logs: Monitoring.MonitorLogs.From(this, scenarioFailed: failure is not null),
                 Attachments: MonitorAttachments.From(Attachments),
                 SuppressedAttachments: SuppressedAttachments > 0 ? SuppressedAttachments : null,
-                Lifecycle: Lifecycle == Lifecycle.Acceptance ? nameof(Lifecycle.Acceptance) : null));
+                Lifecycle: Lifecycle == Lifecycle.Acceptance ? nameof(Lifecycle.Acceptance) : null,
+                HistorySeeds: HistorySeeds is { Count: > 0 } seeds
+                    ? seeds.Select(x => new HistorySeedInfo(x.Rule, x.Seed)).ToList()
+                    : null));
 
             ScenarioCompleted?.Invoke(this);
         }

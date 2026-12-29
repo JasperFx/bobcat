@@ -31,6 +31,12 @@ internal sealed class EachValue(Func<Random, object?> generator, int seed) : Gen
     public override object? Build() => generator(new Random(seed));
 }
 
+/// <summary>A value the system generates, as the Event Model marks it: never simplified, since a history doesn't choose it.</summary>
+internal sealed class HeldValue(GeneratedValue inner) : GeneratedValue
+{
+    public override object? Build() => inner.Build();
+}
+
 /// <summary>A value with simpler ones to try, each strictly simpler than this, so simplifying ends.</summary>
 internal sealed class ScalarValue(object? value, Func<object?, IEnumerable<object?>> simpler) : GeneratedValue
 {
@@ -93,7 +99,10 @@ internal sealed class GeneratedObject(Type type, IReadOnlyList<(string Name, Gen
 /// member the starting event also has (<c>CartId</c>) keeps the value it has there, and any other id is one of a few, so
 /// that an <c>ItemRemoved</c> can name an item an <c>ItemAdded</c> added.
 /// </summary>
-internal sealed class HistoryValues(Random random, IReadOnlyDictionary<(Type Type, string Member), Func<Random, object?>> each)
+internal sealed class HistoryValues(
+    Random random,
+    IReadOnlyDictionary<(Type Type, string Member), Func<Random, object?>> each,
+    IReadOnlyDictionary<Type, IReadOnlyDictionary<string, FieldShape>>? shapes = null)
 {
     private const int MaxDepth = 4;
     private const int IdsPerName = 3;
@@ -104,6 +113,9 @@ internal sealed class HistoryValues(Random random, IReadOnlyDictionary<(Type Typ
 
     private readonly Dictionary<(string Name, Type Type), List<object>> _ids = new();
     private readonly HashSet<(string Name, Type Type)> _streamIds = new();
+
+    // A field the Event Model marks as the stream's identity, by its type: the value the starting event gave it
+    private readonly Dictionary<Type, object> _streamIdentity = new();
 
     public GeneratedObject StartingEvent(Type type)
     {
@@ -143,6 +155,8 @@ internal sealed class HistoryValues(Random random, IReadOnlyDictionary<(Type Typ
     {
         if (each.TryGetValue((declaring, member.Name), out var generator)) return new EachValue(generator, random.Next());
 
+        if (shapeOf(declaring, member.Name) is { } shape && shaped(member, shape, depth, above) is { } fromModel) return fromModel;
+
         if (PartialObjects.UnspecifiedValues is DeclaredDefaults defaults && defaults.Declares(declaring, member.Name)
             && defaults.TryValueFor(new UnspecifiedMember(declaring, member.Name, member.Type, member.AllowsNull), out var declared))
             return new FixedValue(declared);
@@ -156,6 +170,52 @@ internal sealed class HistoryValues(Random random, IReadOnlyDictionary<(Type Typ
     }
 
     private static Type underlying(Type type) => Nullable.GetUnderlyingType(type) ?? type;
+
+    private FieldShape? shapeOf(Type declaring, string member)
+        => shapes is not null && shapes.TryGetValue(declaring, out var fields) && fields.TryGetValue(member, out var shape) ? shape : null;
+
+    /// <summary>
+    /// A value as the Event Model's shape for the field has it (bobcat#1037), or null to generate it as any other:
+    /// the stream's identity agrees across the history, a value the system generates is held rather than simplified,
+    /// personal data is a placeholder nobody could mistake for a person's, and an optional field may be left out.
+    /// </summary>
+    private GeneratedValue? shaped(Part member, FieldShape shape, int depth, IReadOnlyList<Type> above)
+    {
+        var type = underlying(member.Type);
+        if (shape.Identity)
+        {
+            if (_streamIdentity.TryGetValue(type, out var known)) return new FixedValue(known);
+
+            // The starting event's own stream id (CartId on CartCreated), when the model marked no field of it
+            var started = _streamIds.Where(x => x.Type == type).Select(x => _ids[x][0]).Take(2).ToList();
+            if (started.Count == 1)
+            {
+                _streamIdentity[type] = started[0];
+                return new FixedValue(started[0]);
+            }
+
+            if ((idOf(member) ?? freshId(type, 1)) is { } id)
+            {
+                _streamIdentity[type] = id;
+                return new FixedValue(id);
+            }
+        }
+
+        if (shape.Generated) return new HeldValue(valueOf(type, depth, above));
+
+        if (shape.Pii && type == typeof(string))
+        {
+            var placeholder = new ScalarValue("pii-" + _words[random.Next(_words.Length)], x => Equals(x, "pii-" + _words[0]) ? [] : ["pii-" + _words[0]]);
+            return shape.Optional && !type.IsValueType && random.Next(4) == 0 ? new FixedValue(null) : placeholder;
+        }
+
+        if (shape.Optional && !member.AllowsNull && !type.IsValueType)
+        {
+            return random.Next(4) == 0 ? new FixedValue(null) : new OptionalValue(valueOf(type, depth, above), null, x => x);
+        }
+
+        return null;
+    }
 
     private object? idOf(Part member)
     {

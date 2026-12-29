@@ -82,6 +82,13 @@ public sealed record LedgerRun(
     /// (issue #173). A wedge is not a flake: these entries never feed the hint proposals.
     /// </summary>
     public bool StallInduced { get; init; }
+
+    /// <summary>
+    /// The seed an <c>AnyHistory</c> rule broke on in the same failing attempt as <see cref="Failure"/>
+    /// (bobcat#1036), read from its message — replay it with <c>BOBCAT_HISTORY_SEED</c>. Null when the
+    /// failure named none. Optional, so a ledger without it is the bytes it always was.
+    /// </summary>
+    public int? HistorySeed { get; init; }
 }
 
 /// <summary>
@@ -509,6 +516,7 @@ public sealed class TestLedger
             lines.Add(new LedgerFlakiness(key, runs.Count > 0 ? runs[0].DisplayName : soak!.DisplayName, runs.Count, retried, failed)
             {
                 LastFailure = runs.FirstOrDefault(r => r.Failure is not null && !r.StallInduced)?.Failure,
+                LastHistorySeed = runs.FirstOrDefault(r => r.Failure is not null && !r.StallInduced)?.HistorySeed,
                 LatestSoak = soak
             });
         }
@@ -645,6 +653,7 @@ public sealed class TestLedger
         public double RangeLow { get; set; }
         public double RangeHigh { get; set; }
         public List<LedgerSoakCause>? Causes { get; set; }
+        public List<LedgerSoakCapture>? Captures { get; set; }
     }
 
     private sealed class DocumentTest
@@ -670,6 +679,8 @@ public sealed class TestLedger
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool StallInduced { get; set; }
+
+        public int? HistorySeed { get; set; }
     }
 
     /// <summary>Version 1: every observation carried its uid and display name. Read, never written.</summary>
@@ -704,7 +715,8 @@ public sealed class TestLedger
                     FailureMessage = r.FailureMessage,
                     FailureStack = r.FailureStack,
                     ClearedBy = r.ClearedBy,
-                    StallInduced = r.StallInduced
+                    StallInduced = r.StallInduced,
+                    HistorySeed = r.HistorySeed
                 }).ToList()
             };
         }
@@ -729,7 +741,8 @@ public sealed class TestLedger
                         Failed = r.Failed,
                         RangeLow = Math.Round(r.RangeLow, 6),
                         RangeHigh = Math.Round(r.RangeHigh, 6),
-                        Causes = r.Causes.Count == 0 ? null : r.Causes.ToList()
+                        Causes = r.Causes.Count == 0 ? null : r.Causes.ToList(),
+                        Captures = r.Captures.Count == 0 ? null : r.Captures.ToList()
                     }).ToList()
                 };
             }
@@ -767,7 +780,8 @@ public sealed class TestLedger
                     FailureMessage = r.FailureMessage,
                     FailureStack = r.FailureStack,
                     ClearedBy = r.ClearedBy,
-                    StallInduced = r.StallInduced
+                    StallInduced = r.StallInduced,
+                    HistorySeed = r.HistorySeed
                 }));
 
             // Version 2 was keyed by uid, so its key is a uid to re-key from.
@@ -781,7 +795,8 @@ public sealed class TestLedger
                     RangeLow = r.RangeLow,
                     RangeHigh = r.RangeHigh,
                     Commit = r.Commit,
-                    Causes = r.Causes ?? []
+                    Causes = r.Causes ?? [],
+                    Captures = r.Captures is { Count: > 0 } captures ? captures : Array.Empty<LedgerSoakCapture>()
                 }));
         }
         else

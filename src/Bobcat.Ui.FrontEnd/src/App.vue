@@ -14,7 +14,8 @@ onMounted(() => {
 
 const onEventModel = computed(() => route.path.startsWith('/event-model'))
 const onSpecifications = computed(() => route.path.startsWith('/specifications'))
-const onRuns = computed(() => !onEventModel.value && !onSpecifications.value)
+const onFlakiness = computed(() => route.path.startsWith('/flakiness'))
+const onRuns = computed(() => !onEventModel.value && !onSpecifications.value && !onFlakiness.value)
 </script>
 
 <template>
@@ -29,6 +30,8 @@ const onRuns = computed(() => !onEventModel.value && !onSpecifications.value)
         <router-link to="/event-model" class="bm-tab" :class="{ 'is-active': onEventModel }">Event Model</router-link>
         <!-- bobcat#967: every specification read from the build, for review; nothing runs from here -->
         <router-link to="/specifications" class="bm-tab" :class="{ 'is-active': onSpecifications }" data-testid="tab-specifications">Specifications</router-link>
+        <!-- bobcat#1029: each test's retries beside its newest bobcat soak -->
+        <router-link to="/flakiness" class="bm-tab" :class="{ 'is-active': onFlakiness }" data-testid="tab-flakiness">Flakiness</router-link>
       </nav>
       <!-- bobcat#899: Light / Dark / System, remembered per browser; ?theme= or bobcat ui --theme forces it. -->
       <ThemeSwitch class="bm-theme" />

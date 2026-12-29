@@ -179,6 +179,8 @@ public static class ConsoleComposition
         services.AddSingleton<RunnerNotices>();
         services.AddHostedService(sp => sp.GetRequiredService<RunnerNotices>());
         services.AddSingleton<Builds.BuildStatusRegistry>();
+        // bobcat#1029: what soaks found, beside each test's retry history and never among its runs
+        services.AddSingleton<Soaks.SoakRegistry>();
 
         // bobcat#967: the Specifications tab reads what a host supplies; none, and the tab says so
         services.TryAddSingleton<Specifications.ISpecificationSource, Specifications.NoSpecificationSource>();

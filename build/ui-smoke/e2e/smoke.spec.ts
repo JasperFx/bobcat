@@ -211,6 +211,21 @@ test('the Event Model canvas renders the published model', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
+// bobcat#1029: smoke.sh posted a soak (soak.json); the Flakiness tab shows it beside the test's retries.
+test('the Flakiness tab shows a soak beside the retry history', async ({ page }) => {
+  const errors = collectErrors(page)
+
+  await page.goto('/runs')
+  await page.getByTestId('tab-flakiness').click()
+  await expect(page.getByTestId('flakiness-view')).toBeVisible()
+
+  const line = page.getByTestId('flakiness-line').filter({ hasText: 'Wallet.Specs.CreditingAWallet.credits_the_wallet' })
+  await expect(line.getByTestId('flakiness-soak')).toContainText('3 of 100 runs failed')
+  await expect(line.getByTestId('flakiness-captures')).toContainText('repetition 17 (suite)')
+
+  expect(errors).toEqual([])
+})
+
 // The HTML results page (bobcat#541), written by the packed tool from a results file: opened from
 // disk the way a downloaded CI artifact is, with every network request refused, because an archived
 // page that needs anything beside itself is not one.

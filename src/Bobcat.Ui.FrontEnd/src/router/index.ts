@@ -46,6 +46,12 @@ const router = createRouter({
       component: () => import('@/views/SpecificationsView.vue'),
     },
     {
+      // bobcat#1029: each test's retry history beside its newest soak
+      path: '/flakiness',
+      name: 'flakiness',
+      component: () => import('@/views/FlakinessView.vue'),
+    },
+    {
       path: '/event-model',
       name: 'event-model',
       // Lazy-loaded: pulls in the shared @jasperfx/event-model-vue renderer.

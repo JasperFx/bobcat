@@ -52,7 +52,10 @@ public static class SupervisorLedger
                 ClearedBy = test.Outcome == Bobcat.Resilience.RunOutcome.PassOnRetry && test.Attempts.Count > 1
                     ? test.Attempts[^2].Disposition.Kind.ToString()
                     : null,
-                StallInduced = test.Attempts.Any(a => a.StallInduced)
+                StallInduced = test.Attempts.Any(a => a.StallInduced),
+
+                // bobcat#1036: the seed a broken AnyHistory rule names in that attempt's message
+                HistorySeed = HistorySeeds.In(failure?.Outcome.ErrorMessage)
             });
         }
 

@@ -20,6 +20,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 run_fixture="$repo/src/Bobcat.Ui.Tests/Fixtures/crittercrush-supervised-bobcat-0.60.1.ndjson"
 model_fixture="$here/event-model.json"
+soak_fixture="$here/soak.json"
 results_fixture="$repo/src/Bobcat.Ui.FrontEnd/src/results/__tests__/results.fixture.json"
 
 work="$(mktemp -d)"
@@ -73,7 +74,7 @@ while IFS= read -r asset; do
   echo "ok   $asset"
 done <<< "$assets"
 
-for route in /runs /event-model "/runs/00000000-0000-0000-0000-000000000000"; do
+for route in /runs /event-model /flakiness "/runs/00000000-0000-0000-0000-000000000000"; do
   curl -sf "$url$route" | grep -q '<div id="app"' || fail "deep link $route does not serve the SPA"
 done
 echo "ok   deep links serve the SPA"
@@ -95,6 +96,15 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: applicat
 [[ "$code" == "204" ]] || fail "PUT /api/event-model answered $code"
 [[ "$(curl -sf "$url/api/event-model" | jq -r '.name')" == "Wallets" ]] || fail "GET /api/event-model does not serve the pushed model"
 echo "ok   an Event Model publishes"
+
+# bobcat#1029: a soak is its own resource, never a run: it lands on the flakiness view and leaves the run list alone.
+runs_before="$(curl -sf "$url/api/runs" | jq 'length')"
+code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data-binary @"$soak_fixture" "$url/api/soaks")"
+[[ "$code" == "202" ]] || fail "POST /api/soaks answered $code"
+curl -sf "$url/api/flakiness" | jq -e 'any(.[]; .uid == "Wallet/Crediting a wallet" and .latestSoak.test.failed == 3)' > /dev/null \
+  || fail "GET /api/flakiness does not show the posted soak"
+[[ "$(curl -sf "$url/api/runs" | jq 'length')" == "$runs_before" ]] || fail "a soak became a run"
+echo "ok   a soak publishes beside the flakiness history, and is no run"
 
 # --- The CLI queries, against the running UI.
 "$bobcat" list-runs --url "$url" > "$work/list-runs.json" || fail "bobcat list-runs exited non-zero"

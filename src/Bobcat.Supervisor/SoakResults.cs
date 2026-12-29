@@ -61,6 +61,9 @@ public sealed record SoakTest(string Uid, string DisplayName)
     public required int Passed { get; init; }
     public required int Failed { get; init; }
 
+    /// <summary>The specification identity (<c>Feature/Scenario</c>) the test runs; null for a test that has none.</summary>
+    public string? Identity { get; init; }
+
     /// <summary>Repetitions the framework skipped. Not runs: a skip is no evidence either way.</summary>
     public int Skipped { get; init; }
 
@@ -87,6 +90,15 @@ public sealed record SoakTest(string Uid, string DisplayName)
 
     /// <summary>Null when the framework reported no durations. Never zero-filled.</summary>
     public SoakDurations? Durations { get; init; }
+
+    /// <summary>
+    /// What was captured after its failed attempts (bobcat#1029), in repetition order: by <see cref="Soak.Capture"/>
+    /// and by the suite's own <see cref="SoakCaptures"/>. Empty when nothing was registered.
+    /// </summary>
+    public IReadOnlyList<SoakCaptureLink> Captures { get; init; } = [];
+
+    /// <summary>Failed attempts past <see cref="Soak.MaxCapturesPerTest"/>, which were not captured.</summary>
+    public int CapturesSkipped { get; init; }
 
     /// <summary>The repetitions that reached a verdict, which is what the rate is over.</summary>
     public int Runs => Passed + Failed;
@@ -159,5 +171,27 @@ public sealed record SoakResults
 
         var shape = Regex.Replace(SuiteTiming.NormalizeStepText(message), @"\s+", " ").Trim();
         return shape.Length <= 500 ? shape : shape[..500] + "…";
+    }
+}
+
+/// <summary>One capture of one failed attempt of a soaked test (bobcat#1029).</summary>
+/// <param name="Repetition">The repetition that failed, counted from 1.</param>
+/// <param name="Source"><c>host</c> for <see cref="Soak.Capture"/>, <c>suite</c> for a capture the spec suite registered.</param>
+/// <param name="Directory">Where its files and <c>capture.json</c> are.</param>
+/// <param name="Files">What it wrote, and what was omitted.</param>
+/// <param name="Error">Why it did not finish; null when it did.</param>
+public sealed record SoakCaptureLink(
+    int Repetition, string Source, string Directory, IReadOnlyList<SoakCaptureFile> Files, string? Error)
+{
+    /// <summary>A test's folder under the capture directory: its name made safe, and a hash so two tests never share one.</summary>
+    internal static string FolderFor(string displayName, string uid)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var name = new string(displayName.Select(c => invalid.Contains(c) || char.IsWhiteSpace(c) ? '-' : c).ToArray()).Trim('-', '.');
+        if (name.Length > 60) name = name[..60].TrimEnd('-', '.');
+        if (name.Length == 0) name = "test";
+
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(uid));
+        return $"{name}-{Convert.ToHexString(hash, 0, 4).ToLowerInvariant()}";
     }
 }

@@ -1,4 +1,5 @@
 using Bobcat.Ledger;
+using Bobcat.Monitoring;
 using Bobcat.Rendering;
 using Bobcat.Runtime;
 using Bobcat.Supervisor;
@@ -58,6 +59,27 @@ public class SoakInput : SpecTargetInput
     [FlagAlias("ledger", true)]
     public string? LedgerFlag { get; set; }
 
+    [Description("Where the suite's soak captures go (`SoakCaptures.Register`); beside the ledger by default, else obj/bobcat/soak-captures")]
+    [FlagAlias("captures", true)]
+    public string? CapturesFlag { get; set; }
+
+    /// <summary>
+    /// Where this soak's captures go (bobcat#1029): <c>--captures</c>, else <c>{ledger}.captures/{soak}</c> beside
+    /// the ledger, so they travel with it, else under the project's <c>obj/bobcat</c>. Made only when written to.
+    /// </summary>
+    internal string CaptureDirectory(string projectDirectory, string soakId)
+    {
+        if (CapturesFlag is { Length: > 0 } captures) return Path.Combine(Path.GetFullPath(captures), soakId);
+
+        if (LedgerFlag is { Length: > 0 } ledger)
+        {
+            var path = Path.GetFullPath(ledger);
+            return Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + ".captures", soakId);
+        }
+
+        return Path.Combine(projectDirectory, "obj", "bobcat", "soak-captures", soakId);
+    }
+
     internal void RouteConsole()
     {
         if (JsonFlag) routeConsoleToStandardError();
@@ -115,7 +137,8 @@ public class SoakInput : SpecTargetInput
 /// </summary>
 /// <remarks>
 /// It leaves <c>obj/bobcat/last-run.json</c> alone, so <c>--failed</c> means the same thing before and
-/// after it, and publishes nothing to a console: a hundred repetitions would be a hundred run cards.
+/// after it, and publishes no run to a console: a hundred repetitions would be a hundred run cards. What it
+/// found goes to every console as one soak record per specification instead (<c>POST /api/soaks</c>, bobcat#1029).
 /// With <c>--ledger</c> it writes one soak record per specification to a test ledger, a record kind
 /// of its own that no duration, trend or hint is read from.
 /// </remarks>
@@ -165,8 +188,10 @@ public class SoakCommand : JasperFxAsyncCommand<SoakInput>
             [ProjectedSpecConsole.EnvironmentVariable] = "0"
         });
 
+        var soakId = Guid.NewGuid().ToString("N");
         var soak = new Soak(factory)
         {
+            CaptureDirectory = input.CaptureDirectory(project.Directory, soakId),
             Times = input.TimesFlag,
             MaxParallelWorkers = input.WorkersFlag,
             FreshProcesses = input.FreshFlag,
@@ -229,7 +254,12 @@ public class SoakCommand : JasperFxAsyncCommand<SoakInput>
             AnsiConsole.MarkupLine($"[dim]report: {Markup.Escape(path)}[/]");
         }
 
-        if (input.LedgerFlag is { Length: > 0 } ledgerFile) recordIn(ledgerFile, results);
+        var ledgerPath = input.LedgerFlag is { Length: > 0 } ledgerFile ? Path.GetFullPath(ledgerFile) : null;
+        var records = SoakLedger.From(results, soakId, ledgerPath is null ? null : Path.GetDirectoryName(ledgerPath));
+        if (ledgerPath is not null) recordIn(ledgerPath, records);
+
+        // bobcat#1029: beside each test's retry history on every console, never as runs. An absent console costs nothing.
+        await SoakPublisher.PublishAsync(SoakLedger.Publication(results, records, soakId, project.Name, project.Directory));
 
         return results.ExitCode == 0;
     }
@@ -239,12 +269,10 @@ public class SoakCommand : JasperFxAsyncCommand<SoakInput>
     /// so the durations that balance the lanes are untouched. A ledger that cannot be read is reported and
     /// left alone, rather than overwritten with this soak alone.
     /// </summary>
-    private static void recordIn(string file, SoakResults results)
+    private static void recordIn(string path, IReadOnlyList<LedgerSoak> records)
     {
-        var path = Path.GetFullPath(file);
         try
         {
-            var records = SoakLedger.From(results, Guid.NewGuid().ToString("N"));
             TestLedger.Load(path).RecordSoaks(records).Save(path);
             AnsiConsole.MarkupLine($"[dim]ledger: {records.Count} soak record(s) in {Markup.Escape(path)}[/]");
         }

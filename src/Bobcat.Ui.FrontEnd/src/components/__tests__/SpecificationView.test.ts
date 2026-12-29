@@ -388,3 +388,19 @@ describe('SpecificationView — a slow step filling in (stoat#62)', () => {
     expect(nested.element.parentElement?.textContent).toContain('the names are published')
   })
 })
+
+describe('SpecificationView — AnyHistory seeds (bobcat#1036)', () => {
+  it('names the seed a broken rule failed on, so the history can be replayed', () => {
+    const wrapper = render(scenario({ historySeeds: [{ rule: 'a history stays short', seed: 7 }] }))
+
+    const seeds = wrapper.find('[data-testid="history-seeds"]')
+    expect(seeds.exists()).toBe(true)
+    expect(seeds.text()).toContain('seed 7')
+    expect(seeds.text()).toContain('a history stays short')
+    expect(seeds.text()).toContain('BOBCAT_HISTORY_SEED=7')
+  })
+
+  it('shows nothing when no rule broke', () => {
+    expect(render(scenario()).find('[data-testid="history-seeds"]').exists()).toBe(false)
+  })
+})

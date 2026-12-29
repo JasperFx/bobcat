@@ -134,6 +134,8 @@ export interface ResultsScenarioView {
   reports: { title: string; columns: string[]; cells: StepCell[]; suppressedRows: number }[]
   attachments: StepAttachment[]
   suppressedAttachments: number
+  /** The seed each `AnyHistory` rule that broke failed on (bobcat#1036). */
+  historySeeds: { rule: string; seed: number }[]
 }
 
 export function statusOfVerdict(verdict: string | undefined, succeeded: boolean | undefined): ScenarioStatus {
@@ -320,6 +322,7 @@ export function scenarioOf(scenario: ResultsScenario, base: string | null): Resu
     })),
     attachments: attachmentsOf(scenario.attachments, base),
     suppressedAttachments: scenario.suppressedAttachments ?? 0,
+    historySeeds: (scenario.historySeeds ?? []).map((s) => ({ rule: s.rule ?? '', seed: s.seed ?? 0 })),
   }
 }
 

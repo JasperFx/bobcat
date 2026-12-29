@@ -274,6 +274,72 @@ public class AnyHistoryTests
         Should.Throw<SpecCriticalException>(() => checkedWith(null, "x")).Message.ShouldContain("BOBCAT_HISTORY_SEED is 'x'");
     }
 
+    // ---- bobcat#1036: the failing seed, kept and replayed ------------------------------------------
+
+    [Fact]
+    public void a_broken_rule_keeps_its_seed_on_the_recording()
+    {
+        var recording = record(() => anyAccount.Always("the balance is never negative", x => x.Balance >= 0));
+
+        var seed = recording.HistorySeeds.ShouldHaveSingleItem();
+        seed.Rule.ShouldBe("the balance is never negative");
+        HistorySeeds.In(recording.GatheredFailures()).ShouldBe(seed.Seed);
+        Bobcat.Rendering.SpecRender.FromRecording(recording).HistorySeeds.ShouldBe([seed]);
+    }
+
+    [Fact]
+    public void a_rule_that_holds_keeps_no_seed()
+        => record(() => anyAccount.Always("the account keeps its id", x => x.Id != Guid.Empty)).HistorySeeds.ShouldBeEmpty();
+
+    [Fact]
+    public void a_message_names_its_seed_or_none()
+    {
+        HistorySeeds.In("broken (after 3 that held; replay it with BOBCAT_HISTORY_SEED=-12)").ShouldBe(-12);
+        HistorySeeds.In("an ordinary failure").ShouldBeNull();
+        HistorySeeds.In(null).ShouldBeNull();
+    }
+
+    private static string replayedWith(IEnumerable<HistorySeedReplay> seeds, string? explicitSeed = null)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"bobcat-seeds-{Guid.NewGuid():n}.json");
+        HistorySeeds.WriteReplay(file, seeds);
+        Environment.SetEnvironmentVariable(AnyHistory.SeedsVariable, file);
+        Environment.SetEnvironmentVariable(AnyHistory.SeedVariable, explicitSeed);
+        try
+        {
+            var recording = record(() => anyAccount.Always("the balance is never negative", x => x.Balance >= 0));
+            return recording.Steps[4].Cells.ShouldHaveSingleItem().Note!;
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(AnyHistory.SeedsVariable, null);
+            Environment.SetEnvironmentVariable(AnyHistory.SeedVariable, null);
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void a_replay_starts_the_rule_from_the_seed_it_broke_on()
+    {
+        var first = record(() => anyAccount.Always("the balance is never negative", x => x.Balance >= 0)).HistorySeeds.Single().Seed;
+
+        var replayed = replayedWith([new HistorySeedReplay("Any/history", "the balance is never negative", first)]);
+        replayed.ShouldContain("the first history");
+        replayed.ShouldContain($"BOBCAT_HISTORY_SEED={first}");
+    }
+
+    [Fact]
+    public void a_replay_names_its_specification_and_rule_exactly()
+    {
+        replayedWith([new HistorySeedReplay("Any/other", "the balance is never negative", 77)]).ShouldNotContain("SEED=77");
+        replayedWith([new HistorySeedReplay("Any/history", "another rule", 77)]).ShouldNotContain("SEED=77");
+    }
+
+    [Fact]
+    public void an_explicit_seed_wins_over_a_replay()
+        => replayedWith([new HistorySeedReplay("Any/history", "the balance is never negative", 77)], explicitSeed: "500")
+            .ShouldNotContain("SEED=77");
+
     [Fact]
     public void critical_means_stop()
         => Should.Throw<SpecCriticalException>(() => anyAccount.Always("x", _ => throw new SpecCriticalException("stop")));

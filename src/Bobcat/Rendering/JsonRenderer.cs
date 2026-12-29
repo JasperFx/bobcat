@@ -115,7 +115,12 @@ public static class JsonRenderer
 
             // Failure evidence (issue #571): references, never bytes. Latched like reports.
             Attachments = attachmentsToJson(spec.Attachments),
-            SuppressedAttachments = spec.SuppressedAttachments > 0 ? spec.SuppressedAttachments : null
+            SuppressedAttachments = spec.SuppressedAttachments > 0 ? spec.SuppressedAttachments : null,
+
+            // bobcat#1036: the seed each broken AnyHistory rule failed on, for a replay
+            HistorySeeds = spec.HistorySeeds.Count > 0
+                ? spec.HistorySeeds.Select(x => new JsonHistorySeedOutput { Rule = x.Rule, Seed = x.Seed }).ToList()
+                : null
         };
     }
 
@@ -385,6 +390,16 @@ internal class JsonScenarioOutput
 
     [System.ComponentModel.Description("Attachments past the per-scenario cap, counted rather than kept. Absent when none were dropped.")]
     public int? SuppressedAttachments { get; set; }
+
+    [System.ComponentModel.Description("The seed each AnyHistory rule that broke failed on (bobcat#1036): replay one with BOBCAT_HISTORY_SEED. Absent when no rule broke.")]
+    public List<JsonHistorySeedOutput>? HistorySeeds { get; set; }
+}
+
+/// <summary>An AnyHistory rule that broke, and the seed it broke on (bobcat#1036).</summary>
+internal class JsonHistorySeedOutput
+{
+    public string Rule { get; set; } = "";
+    public int Seed { get; set; }
 }
 
 internal class JsonAttachmentOutput

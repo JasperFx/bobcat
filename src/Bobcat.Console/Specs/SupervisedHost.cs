@@ -383,10 +383,12 @@ internal static class SupervisedHost
         if (options.DocsDirectory is { } docs) SpecHost.WriteDocs(docs, written, attachmentsKept: !ownResults);
 
         IReadOnlyList<string> failed = [];
+        IReadOnlyList<HistorySeedReplay> seeds = [];
         var resultsRead = false;
         try
         {
             failed = LastRun.FailedIn(written);
+            seeds = LastRun.HistorySeedsIn(written);
             resultsRead = written.Count > 0;
         }
         catch (Exception e) when (e is IOException or System.Text.Json.JsonException)
@@ -414,7 +416,7 @@ internal static class SupervisedHost
         AnsiConsole.MarkupLine(
             $"{verdict(outcome, counts)} [dim]in {elapsed.TotalSeconds:0.0}s · supervisor log: {Markup.Escape(log)}[/]");
 
-        return new RunOutcome(counts?.ExitCodeFor(outcome) ?? outcome.ExitCode, failed, resultsRead);
+        return new RunOutcome(counts?.ExitCodeFor(outcome) ?? outcome.ExitCode, failed, resultsRead) { HistorySeeds = seeds };
     }
 
     private static string describe(Supervision supervision)

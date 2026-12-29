@@ -39,6 +39,7 @@ public sealed class Soak
     private readonly IWorkerFactory _factory;
     private readonly object _gate = new();
     private Dictionary<string, Tally> _tallies = new(StringComparer.Ordinal);
+    private Dictionary<string, string> _identityByUid = new(StringComparer.Ordinal);
     private IReadOnlyList<WorkerTest> _pool = [];
     private int _seed;
     private string? _abort;
@@ -99,6 +100,33 @@ public sealed class Soak
     /// </summary>
     public int? Seed { get; set; }
 
+    /// <summary>
+    /// Captures evidence after a soaked test's attempt failed and before its next one (bobcat#1029), from this
+    /// process: what it writes goes under <see cref="CaptureDirectory"/> and is linked from the test's
+    /// <see cref="SoakTest.Captures"/>. Null, the default, captures nothing here. A spec suite registers its own
+    /// with <see cref="SoakCaptures.Register(ISoakCapture)"/>, and those run in the worker.
+    /// </summary>
+    public ISoakCapture? Capture { get; set; }
+
+    /// <summary>
+    /// Where captures are written: <see cref="Capture"/>'s, and the suite's own, which run only when this is set.
+    /// Each capture gets a directory of its own, <c>{test}/{repetition}-{host|suite}</c>, made only when
+    /// something is written. Null, the default, runs no suite capture and refuses a <see cref="Capture"/>.
+    /// </summary>
+    public string? CaptureDirectory { get; set; }
+
+    /// <summary>How long <see cref="Capture"/> may run before it is abandoned and the attempt says so. 30 seconds.</summary>
+    public TimeSpan CaptureTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>The caps on what <see cref="Capture"/> writes.</summary>
+    public SoakCaptureLimits CaptureLimits { get; set; } = SoakCaptureLimits.Default;
+
+    /// <summary>
+    /// How many failed attempts of one test are captured, from each source; later ones are counted in
+    /// <see cref="SoakTest.CapturesSkipped"/>. 10 by default, so a test failing every time does not fill a disk.
+    /// </summary>
+    public int MaxCapturesPerTest { get; set; } = 10;
+
     /// <summary>Called after each repetition with how many have finished and how many were asked for.</summary>
     public Action<int, int>? Progress { get; set; }
 
@@ -114,10 +142,15 @@ public sealed class Soak
     public async Task<SoakResults> Run(CancellationToken ct = default)
     {
         if (Times < 1) throw new InvalidOperationException("A soak needs to run each test at least once.");
+        if (Capture is not null && string.IsNullOrWhiteSpace(CaptureDirectory))
+        {
+            throw new InvalidOperationException("A soak with a Capture needs a CaptureDirectory to write it to.");
+        }
 
         var startedAt = Time.GetUtcNow();
         _started = Time.GetTimestamp();
         _tallies = new Dictionary<string, Tally>(StringComparer.Ordinal);
+        _identityByUid = new Dictionary<string, string>(StringComparer.Ordinal);
         _abort = null;
         _outOfTime = false;
         _pool = [];
@@ -155,9 +188,11 @@ public sealed class Soak
             interrupted = true;
         }
 
+        removeIncoming();
+
         return new SoakResults
         {
-            Tests = [.. _tallies.Values.Select(t => t.ToTest(StopAfterFailures))],
+            Tests = [.. _tallies.Values.Select(t => t.ToTest(StopAfterFailures, _identityByUid.GetValueOrDefault(t.Test.Uid)))],
             Times = Times,
             Workers = Math.Max(1, MaxParallelWorkers),
             FreshProcesses = FreshProcesses,
@@ -189,6 +224,9 @@ public sealed class Soak
             IReadOnlyList<WorkerTest> tests;
             await using (var worker = await _factory.Launch(context, ct)) tests = await worker.Discover(ct);
             var all = tests;
+
+            // Joins a suite's capture, which knows its specification by identity, to the test that failed
+            if (File.Exists(path)) _identityByUid = SpecUidJoin.IdentityByUid(SpecManifest.Read(path), tests);
 
             if (Specifications.NarrowsAnything)
             {
@@ -233,13 +271,16 @@ public sealed class Soak
                 {
                     try
                     {
-                        worker ??= new LiveWorker(await _factory.Launch(new WorkerLaunchContext(lane, purpose), ct), Time);
+                        worker ??= new LiveWorker(await _factory.Launch(launchContext(lane, purpose), ct), Time);
                         var uids = purpose == WorkerPurpose.Lane ? interleave(next.Repetition, next.Uids) : next.Uids;
                         var (result, stalled) = await run(worker, uids, ct);
 
                         // A worker that took the same Ctrl+C as this process did not crash.
                         ct.ThrowIfCancellationRequested();
-                        record(next.Repetition, result, stalled, worker.FinishedInOrder());
+                        var failed = record(next.Repetition, result, stalled, worker.FinishedInOrder());
+
+                        // Before this lane claims another repetition, so before the failed test's next attempt
+                        await capture(next.Repetition, lane, purpose, failed);
 
                         if (fresh || result.Crashed || stalled.Count > 0)
                         {
@@ -348,9 +389,11 @@ public sealed class Soak
         return (await running, stalled);
     }
 
-    private void record(int repetition, WorkerRunResult result, IReadOnlyDictionary<string, TimeSpan> stalled,
-        IReadOnlyList<string> finished)
+    /// <returns>The selected tests that failed in this repetition, with what they failed of.</returns>
+    private List<(string Uid, string? Message)> record(int repetition, WorkerRunResult result,
+        IReadOnlyDictionary<string, TimeSpan> stalled, IReadOnlyList<string> finished)
     {
+        var failed = new List<(string Uid, string? Message)>();
         lock (_gate)
         {
             // The order verdicts arrived in, so a failure can name the neighbour that failed just before it.
@@ -403,14 +446,15 @@ public sealed class Soak
                         tally.Fail(repetition, outcome.ErrorType, outcome.ErrorMessage, outcome.StackTrace,
                             failedNeighbourBefore(outcome.Uid));
                         tally.Time(repetition, outcome.Duration);
+                        failed.Add((outcome.Uid, outcome.ErrorMessage));
                         break;
 
                     default:
                         if (stalled.TryGetValue(outcome.Uid, out var elapsed))
                         {
-                            tally.Fail(repetition, null,
-                                FormattableString.Invariant($"Stalled: no verdict after {elapsed.TotalSeconds:0.#}s, so its worker was killed"), null,
-                                failedNeighbourBefore(outcome.Uid));
+                            var message = FormattableString.Invariant($"Stalled: no verdict after {elapsed.TotalSeconds:0.#}s, so its worker was killed");
+                            tally.Fail(repetition, null, message, null, failedNeighbourBefore(outcome.Uid));
+                            failed.Add((outcome.Uid, message));
                         }
                         else if (stalled.Count == 0)
                         {
@@ -423,6 +467,144 @@ public sealed class Soak
                 }
             }
         }
+
+        return failed;
+    }
+
+    /// <summary>
+    /// The launch for a lane: with a capture directory, the worker is told where the suite's own captures go,
+    /// one directory per lane so this lane's are found after each of its repetitions.
+    /// </summary>
+    private WorkerLaunchContext launchContext(int lane, WorkerPurpose purpose)
+    {
+        var context = new WorkerLaunchContext(lane, purpose);
+        return incomingFor(lane, purpose) is { } incoming
+            ? context with { Environment = new Dictionary<string, string> { [SoakCaptures.DirectoryVariable] = incoming } }
+            : context;
+    }
+
+    private string? incomingFor(int lane, WorkerPurpose purpose)
+        => string.IsNullOrWhiteSpace(CaptureDirectory)
+            ? null
+            : Path.Combine(Path.GetFullPath(CaptureDirectory), "incoming", $"{purpose.ToString().ToLowerInvariant()}-{lane}");
+
+    /// <summary>
+    /// After a repetition: the suite's captures of it, moved under the test they followed, then
+    /// <see cref="Capture"/> for each test that failed. A capture never fails the soak.
+    /// </summary>
+    private async Task capture(int repetition, int lane, WorkerPurpose purpose, List<(string Uid, string? Message)> failed)
+    {
+        if (string.IsNullOrWhiteSpace(CaptureDirectory)) return;
+        var root = Path.GetFullPath(CaptureDirectory);
+
+        if (incomingFor(lane, purpose) is { } incoming) claimSuiteCaptures(root, incoming, repetition, failed);
+
+        if (Capture is not { } hook) return;
+
+        foreach (var (uid, message) in failed)
+        {
+            Tally tally;
+            lock (_gate)
+            {
+                tally = _tallies[uid];
+                if (tally.HostCaptures >= MaxCapturesPerTest)
+                {
+                    tally.CapturesSkipped++;
+                    continue;
+                }
+
+                tally.HostCaptures++;
+            }
+
+            var directory = uniqueDirectory(root, tally.Test, repetition, "host");
+            var context = new SoakCaptureContext(directory, tally.Test.DisplayName, _identityByUid.GetValueOrDefault(uid),
+                repetition, lane, message, CaptureLimits);
+            var record = await SoakCaptures.Run([hook], context, "host", CaptureTimeout);
+            if (record.Error is not null) Log?.Invoke($"The capture after repetition {repetition} of {tally.Test.DisplayName} failed: {record.Error}");
+
+            lock (_gate) tally.Captures.Add(new SoakCaptureLink(repetition, "host", directory, record.Files, record.Error));
+        }
+    }
+
+    /// <summary>
+    /// The suite's captures in a lane's incoming directory, each moved to the test it followed: the one its
+    /// identity names, or the only test that failed in the repetition when it names none this soak knows.
+    /// </summary>
+    private void claimSuiteCaptures(string root, string incoming, int repetition, List<(string Uid, string? Message)> failed)
+    {
+        if (!Directory.Exists(incoming)) return;
+
+        foreach (var directory in Directory.GetDirectories(incoming).Order(StringComparer.Ordinal))
+        {
+            try
+            {
+                // A capture.json is written last, so a directory without one is not finished, or not a capture
+                if (SoakCaptures.Read(directory) is not { } captured) continue;
+
+                var uid = failed.Select(f => f.Uid)
+                    .FirstOrDefault(u => captured.Identity is not null && _identityByUid.GetValueOrDefault(u) == captured.Identity);
+                var known = captured.Identity is not null && _identityByUid.ContainsValue(captured.Identity);
+                if (uid is null && !known && failed.Count == 1) uid = failed[0].Uid;
+
+                Tally? tally = null;
+                lock (_gate)
+                {
+                    if (uid is not null) tally = _tallies[uid];
+                    if (tally is not null && tally.SuiteCaptures >= MaxCapturesPerTest)
+                    {
+                        tally.CapturesSkipped++;
+                        tally = null;
+                    }
+                    else if (tally is not null)
+                    {
+                        tally.SuiteCaptures++;
+                    }
+                }
+
+                if (tally is null)
+                {
+                    // Over the cap, or following a test this soak does not count (a neighbour): not kept
+                    Directory.Delete(directory, recursive: true);
+                    continue;
+                }
+
+                var target = uniqueDirectory(root, tally.Test, repetition, "suite");
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                Directory.Move(directory, target);
+                if (captured.Error is not null) Log?.Invoke($"The suite's capture after repetition {repetition} of {tally.Test.DisplayName} failed: {captured.Error}");
+
+                lock (_gate) tally.Captures.Add(new SoakCaptureLink(repetition, "suite", target, captured.Files, captured.Error));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log?.Invoke($"A capture in {directory} could not be kept: {e.Message}");
+            }
+        }
+    }
+
+    /// <summary>What no repetition claimed (a neighbour's capture, or one that never finished) goes with the soak.</summary>
+    private void removeIncoming()
+    {
+        if (string.IsNullOrWhiteSpace(CaptureDirectory)) return;
+
+        try
+        {
+            var incoming = Path.Combine(Path.GetFullPath(CaptureDirectory), "incoming");
+            if (Directory.Exists(incoming)) Directory.Delete(incoming, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log?.Invoke($"The soak's unclaimed captures could not be removed: {e.Message}");
+        }
+    }
+
+    private static string uniqueDirectory(string root, WorkerTest test, int repetition, string source)
+    {
+        var folder = Path.Combine(root, SoakCaptureLink.FolderFor(test.DisplayName, test.Uid));
+        var name = $"{repetition:0000}-{source}";
+        var path = Path.Combine(folder, name);
+        for (var i = 2; Directory.Exists(path); i++) path = Path.Combine(folder, $"{name}-{i}");
+        return path;
     }
 
     /// <summary>A worker and what it is running now.</summary>
@@ -476,6 +658,10 @@ public sealed class Soak
         public int Skipped { get; set; }
         public int NoVerdict { get; set; }
         public string? NoVerdictReason { get; set; }
+        public List<SoakCaptureLink> Captures { get; } = [];
+        public int HostCaptures { get; set; }
+        public int SuiteCaptures { get; set; }
+        public int CapturesSkipped { get; set; }
 
         public void Time(int repetition, TimeSpan? duration)
         {
@@ -496,8 +682,9 @@ public sealed class Soak
             if (failedNeighbour is not null) group.Neighbours[failedNeighbour] = group.Neighbours.GetValueOrDefault(failedNeighbour) + 1;
         }
 
-        public SoakTest ToTest(int? stopAfter) => new(Test.Uid, Test.DisplayName)
+        public SoakTest ToTest(int? stopAfter, string? identity) => new(Test.Uid, Test.DisplayName)
         {
+            Identity = identity,
             Passed = Passed,
             Failed = Failed,
             Skipped = Skipped,
@@ -505,6 +692,8 @@ public sealed class Soak
             NoVerdictReason = NoVerdictReason,
             Isolated = Supervisor.IsIsolated(Test.Traits),
             StoppedEarly = stopAfter is { } limit && Failed >= limit,
+            Captures = [.. Captures.OrderBy(c => c.Repetition).ThenBy(c => c.Source, StringComparer.Ordinal)],
+            CapturesSkipped = CapturesSkipped,
             Failures =
             [
                 .. _failures

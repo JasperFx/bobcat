@@ -22,7 +22,11 @@ internal record RunOptions(string? ResultsDirectory = null, bool Json = false, b
 /// <see cref="ResultsRead"/> is false when the host wrote no results file, and then
 /// <see cref="Failed"/> says nothing.
 /// </summary>
-internal record RunOutcome(int ExitCode, IReadOnlyList<string> Failed, bool ResultsRead);
+internal record RunOutcome(int ExitCode, IReadOnlyList<string> Failed, bool ResultsRead)
+{
+    /// <summary>The seed each failed <c>AnyHistory</c> rule broke on (bobcat#1036), from the same results files.</summary>
+    public IReadOnlyList<HistorySeedReplay> HistorySeeds { get; init; } = [];
+}
 
 /// <summary>
 /// One launch of a spec project's test host with the specification rendering switched on and
@@ -114,10 +118,12 @@ internal static class SpecHost
         if (options.DocsDirectory is { } docs) WriteDocs(docs, written, attachmentsKept: !ownResults);
 
         IReadOnlyList<string> failed = [];
+        IReadOnlyList<HistorySeedReplay> seeds = [];
         var resultsRead = false;
         try
         {
             failed = LastRun.FailedIn(written);
+            seeds = LastRun.HistorySeedsIn(written);
             resultsRead = written.Count > 0;
         }
         catch (Exception e) when (e is IOException or System.Text.Json.JsonException)
@@ -138,7 +144,7 @@ internal static class SpecHost
         AnsiConsole.MarkupLine(
             $"{verdict(code)} [dim]in {elapsed.TotalSeconds:0.0}s · host log: {Markup.Escape(log)}[/]");
 
-        return new RunOutcome(code, failed, resultsRead);
+        return new RunOutcome(code, failed, resultsRead) { HistorySeeds = seeds };
     }
 
     /// <summary>

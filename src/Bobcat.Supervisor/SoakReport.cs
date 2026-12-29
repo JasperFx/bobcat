@@ -57,6 +57,17 @@ public static class SoakReport
                 }
             }
 
+            if (test.Captures.Count > 0 || test.CapturesSkipped > 0)
+            {
+                text.AppendLine($"    captured after {test.Captures.Select(c => c.Repetition).Distinct().Count()} failed attempt(s)"
+                                + (test.CapturesSkipped > 0 ? $", {test.CapturesSkipped} more not captured (the cap)" : "")
+                                + (test.Captures.Count > 0 ? $": {Path.GetDirectoryName(test.Captures[0].Directory)}" : ""));
+                foreach (var capture in test.Captures.Where(c => c.Error is not null).Take(3))
+                {
+                    text.AppendLine($"      repetition {capture.Repetition} ({capture.Source}): {capture.Error}");
+                }
+            }
+
             if (test.Durations is { } d)
             {
                 text.AppendLine($"    median {duration(d.Median)}, p95 {duration(d.P95)}, "
@@ -153,6 +164,19 @@ public static class SoakReport
                     ["slowestRepetition"] = d.SlowestRepetition
                 },
                 ["failures"] = failures,
+                ["captures"] = new JsonArray([
+                    .. test.Captures.Select(c => (JsonNode)new JsonObject
+                    {
+                        ["repetition"] = c.Repetition,
+                        ["source"] = c.Source,
+                        ["directory"] = c.Directory,
+                        ["error"] = c.Error,
+                        ["files"] = new JsonArray([
+                            .. c.Files.Select(f => (JsonNode)new JsonObject { ["name"] = f.Name, ["bytes"] = f.Bytes, ["omitted"] = f.Omitted })
+                        ])
+                    })
+                ]),
+                ["capturesSkipped"] = test.CapturesSkipped,
                 ["evidence"] = test.Runs == 0 ? null : EvidenceLine(results, test)
             });
         }

@@ -175,7 +175,7 @@ public class TypeScriptContractTests
 
         names.ShouldBe([
             "BobcatResults", "ResultsRun", "ResultsSummary", "ResultsScenario", "ResultsTiming", "ResultsReport",
-            "ResultsCounts", "ResultsStep", "ResultsCell", "ResultsAttachment", "ResultsScenarioTiming",
+            "ResultsCounts", "ResultsStep", "ResultsCell", "ResultsAttachment", "ResultsHistorySeed", "ResultsScenarioTiming",
             "ResultsStepCost", "ResultsGap", "ResultsGrid", "ResultsGridRow"
         ], ignoreOrder: true);
 

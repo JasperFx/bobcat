@@ -45,6 +45,12 @@ internal sealed class LastRun
     /// </summary>
     public int? Seed { get; set; }
 
+    /// <summary>
+    /// The seed each failed <c>AnyHistory</c> rule broke on (bobcat#1036), so <c>--failed</c> and <c>--repeat</c>
+    /// replay the history that broke it. Additive; an older file reads as a run with none.
+    /// </summary>
+    public List<HistorySeedReplay> HistorySeeds { get; set; } = new();
+
     public static string PathFor(SpecProject project)
         => Path.Combine(project.Directory, "obj", "bobcat", FileName);
 
@@ -80,8 +86,17 @@ internal sealed class LastRun
     /// writes one file per worker request, so a specification that failed and then passed on retry
     /// appears in both, and it did not fail the run.
     /// </remarks>
-    public static List<string> FailedIn(IEnumerable<string> resultsFiles)
+    public static List<string> FailedIn(IEnumerable<string> resultsFiles) => Read(resultsFiles).Failed;
+
+    /// <summary>
+    /// The seed each failed specification's broken <c>AnyHistory</c> rules failed on (bobcat#1036), by the same
+    /// last-verdict-wins rule as <see cref="FailedIn"/>: a specification that passed on retry carries none.
+    /// </summary>
+    public static List<HistorySeedReplay> HistorySeedsIn(IEnumerable<string> resultsFiles) => Read(resultsFiles).Seeds;
+
+    private static (List<string> Failed, List<HistorySeedReplay> Seeds) Read(IEnumerable<string> resultsFiles)
     {
+        var seeds = new Dictionary<string, List<HistorySeedReplay>>(StringComparer.Ordinal);
         var failed = new List<string>();
 
         foreach (var file in resultsFiles)
@@ -101,18 +116,26 @@ internal sealed class LastRun
                 var acceptance = scenario.TryGetProperty("verdict", out var verdict)
                                  && verdict.GetString() == SpecLifecycle.FailingVerdict;
 
+                seeds.Remove(identity);
                 if (succeeded || acceptance)
                 {
                     failed.Remove(identity);
+                    continue;
                 }
-                else if (!failed.Contains(identity, StringComparer.Ordinal))
+
+                if (!failed.Contains(identity, StringComparer.Ordinal)) failed.Add(identity);
+
+                if (scenario.TryGetProperty("historySeeds", out var historySeeds) && historySeeds.ValueKind == JsonValueKind.Array)
                 {
-                    failed.Add(identity);
+                    seeds[identity] = historySeeds.EnumerateArray()
+                        .Where(x => x.TryGetProperty("rule", out _) && x.TryGetProperty("seed", out var n) && n.ValueKind == JsonValueKind.Number)
+                        .Select(x => new HistorySeedReplay(identity, x.GetProperty("rule").GetString() ?? "", x.GetProperty("seed").GetInt32()))
+                        .ToList();
                 }
             }
         }
 
-        return failed;
+        return (failed, failed.Where(seeds.ContainsKey).SelectMany(x => seeds[x]).ToList());
     }
 }
 

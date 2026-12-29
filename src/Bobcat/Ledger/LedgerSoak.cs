@@ -7,6 +7,16 @@ namespace Bobcat.Ledger;
 public sealed record LedgerSoakCause(string? Type, string Shape, int Count);
 
 /// <summary>
+/// Where the evidence captured after one failed attempt of a soak is (bobcat#1029).
+/// </summary>
+/// <param name="Repetition">The repetition that failed, counted from 1.</param>
+/// <param name="Source"><c>host</c> for a capture registered on the soak, <c>suite</c> for one the spec suite registered.</param>
+/// <param name="Path">The capture's directory: relative to the ledger's own directory when it is under it, so a ledger
+/// and its captures move together.</param>
+/// <param name="Error">Why the capture did not finish; null when it did.</param>
+public sealed record LedgerSoakCapture(int Repetition, string Source, string Path, string? Error = null);
+
+/// <summary>
 /// What one soak (<c>bobcat soak</c>, bobcat#984) found about one test: a record kind of its own, beside
 /// the runs a <see cref="TestLedger"/> keeps, and never mixed with them.
 /// </summary>
@@ -62,6 +72,12 @@ public sealed record LedgerSoak(
     /// <summary>The causes it failed from, the most frequent first. Empty when nothing failed.</summary>
     public IReadOnlyList<LedgerSoakCause> Causes { get; init; } = [];
 
+    /// <summary>
+    /// What was captured after its failed attempts (bobcat#1029), in repetition order. Empty when nothing was
+    /// captured, which is every soak with no capture registered.
+    /// </summary>
+    public IReadOnlyList<LedgerSoakCapture> Captures { get; init; } = [];
+
     /// <summary>The measured failure rate; null when nothing ran.</summary>
     public double? FailureRate => Runs == 0 ? null : (double)Failed / Runs;
 }
@@ -79,6 +95,12 @@ public sealed record LedgerFlakiness(string Key, string DisplayName, int Runs, i
 {
     /// <summary>The failure class of the newest run that failed or was retried; null when none says.</summary>
     public string? LastFailure { get; init; }
+
+    /// <summary>
+    /// The seed an <c>AnyHistory</c> rule broke on in that same newest failing run (bobcat#1036); null when it
+    /// named none.
+    /// </summary>
+    public int? LastHistorySeed { get; init; }
 
     /// <summary>The newest soak of this test; null when it has never been soaked.</summary>
     public LedgerSoak? LatestSoak { get; init; }

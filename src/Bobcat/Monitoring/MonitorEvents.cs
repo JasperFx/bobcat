@@ -190,7 +190,14 @@ public record ScenarioFinished(
     // A failing Acceptance spec arrives with Outcome "AcceptanceFailing" (never "Failed") outside
     // strict mode -- recorded in full, not failing the build; a passing one ("CleanPass" with this
     // set) is ready to promote to Regression. Null from an older publisher. Optional and additive.
-    string? Lifecycle = null) : MonitorEvent(RunId);
+    string? Lifecycle = null,
+    // The seed each AnyHistory rule that broke failed on (bobcat#1036), so a viewer can show it beside
+    // the failure and say how to replay it. Null when no rule broke, and from an older publisher.
+    // Optional and additive.
+    IReadOnlyList<HistorySeedInfo>? HistorySeeds = null) : MonitorEvent(RunId);
+
+/// <summary>An <c>AnyHistory</c> rule that broke, and the seed whose history broke it (bobcat#1036).</summary>
+public record HistorySeedInfo(string Rule, int Seed);
 
 /// <summary>
 /// The log lines one step wrote through <c>SpecLog.Write</c> (bobcat#547), or the scenario's own

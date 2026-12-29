@@ -1,0 +1,23 @@
+{
+  "soakId": "ui-smoke-soak",
+  "startedAt": "2026-12-29T12:00:00Z",
+  "suite": "Wallet.Specs",
+  "repository": null,
+  "branch": null,
+  "commit": "abc1234",
+  "tests": [
+    {
+      "key": "Wallet.Specs.CreditingAWallet.credits_the_wallet",
+      "displayName": "Wallet.Specs.CreditingAWallet.credits_the_wallet",
+      "identity": "Wallet/Crediting a wallet",
+      "mode": "serial",
+      "workers": 1,
+      "runs": 100,
+      "failed": 3,
+      "rangeLow": 0.0103,
+      "rangeHigh": 0.0845,
+      "causes": [ { "type": "System.TimeoutException", "shape": "the projection was not caught up after {n}s", "count": 3 } ],
+      "captures": [ { "repetition": 17, "source": "suite", "path": "ledger.captures/ui-smoke-soak/credits-the-wallet/0017-suite" } ]
+    }
+  ]
+}
